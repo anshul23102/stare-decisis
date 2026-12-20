@@ -110,6 +110,12 @@ export async function reconcileContainerDecisions(meta, extracted) {
     const prev = byHash.get(h);
     if (prev) {
       result.kept++;
+      // Keep source title and link current (pages get renamed; links can be corrected).
+      if (prev.containerTitle !== meta.title || prev.containerUrl !== meta.url) {
+        await sql.prepare(`UPDATE decisions SET container_title = ?, container_url = ?, updated_at = ? WHERE id = ?`)
+          .bindParams((meta.title || '').slice(0, 500), (meta.url || '').slice(0, 1000), ts, prev.id).execute();
+        prev.containerTitle = meta.title; prev.containerUrl = meta.url;
+      }
       // A statement that reappears after being retracted becomes active again.
       if (prev.status === 'RETRACTED') {
         await sql.prepare(`UPDATE decisions SET status = 'ACTIVE', updated_at = ? WHERE id = ?`).bindParams(ts, prev.id).execute();

@@ -7,6 +7,9 @@
 import { fetchConfluencePage, fetchJiraIssue } from './sources.js';
 import { extractDecisions, checkableStatements } from '../engine/extract.js';
 import { findConflicts, LedgerIndex } from '../engine/conflict.js';
+// Bump when indexing logic changes so every source is re-indexed once (hash changes).
+export const INDEX_VERSION = '2';
+
 import {
   sha, reconcileContainerDecisions, candidateDecisions, replaceContainerFindings, getSource, putSource,
 } from '../db/repo.js';
@@ -51,7 +54,7 @@ export async function indexContainer({ product, id, force = false }) {
   if (src.status && src.status !== 'current') return { skipped: `status-${src.status}`, product, id };
 
   const { decisions, statements, hashInput } = analyse(src);
-  const contentHash = sha(hashInput);
+  const contentHash = sha(`${INDEX_VERSION}\n${hashInput}`);
   const prev = await getSource(src.containerKey);
   if (!force && prev && prev.content_hash === contentHash) {
     return { skipped: 'unchanged', containerKey: src.containerKey };

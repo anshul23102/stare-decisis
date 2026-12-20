@@ -8,6 +8,9 @@ Voiceover can be recorded separately and laid over. Keep the mouse slow, pause h
 - A fresh, unpublished Confluence draft titled "Q1 platform plan" (for scene 5).
 - Claude Code terminal already authenticated to the `precedent` MCP server (scene 7).
 - Admin page "Connected apps → precedent" open in a tab (Runs on Atlassian badge, scene 8).
+- Sample page titles end with a timestamp, e.g. "ADR-012: Datastore for the billing service (2026-12-20 19:45)". Either rename them before recording or keep the camera on the left part of the title.
+- Do not click the source link of a Jira-sourced decision (e.g. CLSD-6) on camera until the browse-URL bug is fixed and redeployed: it currently points at api.atlassian.com, not the site.
+- Scene 7 is already verified: `check-statement` returns REVERSAL against ADR-012 (score 0.84) from Claude Code.
 
 | # | Time | On screen | Voiceover |
 |---|---|---|---|

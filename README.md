@@ -112,10 +112,27 @@ The rule layer is **precision-first**: few false alarms, because a guardrail peo
 - SQL candidate retrieval keeps memory flat as the ledger grows.
 - Transient errors (429, 5xx, schema race) are retried by the Async Events API; the schema self-heals if an install event was missed.
 
+## Who it's for
+
+Software teams that write decisions down (ADRs, RFCs, design docs, meeting notes, Jira resolutions) and work across several squads, so the person making a change is often not the person who made the original decision. Engineering managers and architects get a single ledger; everyone else gets a warning in the page or ticket they are already editing.
+
+## Bonus prize eligibility
+
+| Bonus | How Precedent meets it |
+|---|---|
+| **Best Agents (Rovo)** | `rovo:agent` "Precedent" with six `action` modules: `search-decisions`, `check-statement`, `get-decision`, `propose-supersede` (GET, dry run), `confirm-supersede` (UPDATE, needs the one-time code), `record-decision` (CREATE). The actions are reusable by other agents. |
+| **Best app with Atlassian MCP** | `rovo:mcp` exposes the same six actions at `https://mcp.atlassian.com/forge/381760a4-be77-4c7b-97ba-4db29d17040d`. Tested from Claude Code: `check-statement` flags "move billing to MongoDB" as a reversal of ADR-012. |
+| **Best Teamwork Graph integration** | Consumes the Teamwork Graph API with curated queries (`atlassianUserInTeams`, `confluencePageContributors`, `jiraWorkItemGoals`), run as the user, to show who is behind a decision in the ledger's detail view. |
+| **Best Marketplace published app** | Only if a listing or review ticket is submitted before the deadline: `<Marketplace listing link or review ticket>`. |
+| **Runs on Atlassian** | No egress, no external services, no Forge LLM calls. |
+
 ## Testing instructions for judges
 
-1. Install with the installation link from the Devpost submission. Install in **Confluence**, then add **Jira** when prompted.
-2. In Confluence, open **Apps → Decision Ledger** and click **Load sample decisions**. Precedent creates 5 realistic pages and 3 work items in your first space and project, then indexes them (about 30 seconds). Expect around 15 decisions and 5 conflicts.
+**Installation link:** `<paste from Developer Console → Distribution → Start sharing your app>`
+**App ID:** `381760a4-be77-4c7b-97ba-4db29d17040d`
+
+1. Install with the installation link above. Install in **Confluence**, then add **Jira** when prompted. Use a Rovo-enabled site so the agent is available.
+2. In Confluence, open **Apps → Decision Ledger** and click **Load sample decisions**. Precedent creates 5 realistic pages and 3 work items in your first space and project, then indexes them (about 30 seconds). Expect around 15 decisions and 5 conflicts. Sample page titles end with a creation timestamp, so you can load them more than once.
 3. Open **Invoicing v2: technical design**. Under the title you'll see **Precedent: 2 conflicts**; click it.
 4. Open the Jira work item **Set up Azure AD SSO for the partner portal** and expand the **Precedent** panel (the blue P icon).
 5. Open **Rovo chat**, switch to the **Precedent** agent and try:
@@ -135,7 +152,7 @@ The rule layer is **precision-first**: few false alarms, because a guardrail peo
 source ../env.sh          # Node 24 + Forge CLI
 npm install
 npm test                  # engine + pipeline tests
-node eval/run.js eval/heldout2_extraction.json eval/heldout2_conflicts.json
+node eval/run.js heldout2_extraction.json heldout2_conflicts.json
 forge lint && forge deploy -e development
 forge install --site <site>.atlassian.net --product confluence -e development
 forge install --site <site>.atlassian.net --product jira -e development

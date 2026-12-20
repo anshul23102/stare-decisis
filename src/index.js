@@ -15,7 +15,7 @@ import { randomUUID } from 'node:crypto';
 
 import { runMigrations, ensureSchema } from './db/schema.js';
 import * as repo from './db/repo.js';
-import { indexContainer, checkStatements } from './ingest/pipeline.js';
+import { indexContainer, checkStatements, INDEX_VERSION } from './ingest/pipeline.js';
 import { listConfluencePages, listJiraIssues } from './ingest/sources.js';
 import { checkableStatements, extractDecisions } from './engine/extract.js';
 import { filterVisible } from './access.js';
@@ -32,7 +32,7 @@ const BACKFILL_CAP = 1500; // per product, keeps first-install cost bounded on v
 /** avi:forge:installed:app / upgraded:app → apply schema, then backfill existing content. */
 export async function onLifecycle() {
   await migrationQueue.push({ body: { reason: 'lifecycle' } });
-  await kvs.set('backfill:started', { at: new Date().toISOString(), by: 'lifecycle' });
+  await kvs.set(`backfill:started:v${INDEX_VERSION}`, { at: new Date().toISOString(), by: 'lifecycle' });
   await backfillQueue.push([
     { body: { product: 'confluence', cursor: null, seen: 0 }, delayInSeconds: 60 },
     { body: { product: 'jira', cursor: null, seen: 0 }, delayInSeconds: 90 },
@@ -47,9 +47,11 @@ export async function migrationConsumer() {
 /** Scheduled hourly: retry any migration that failed (covers minor-version upgrades too). */
 export async function hourly() {
   await migrationQueue.push({ body: { reason: 'scheduled' } });
-  // If the install-time backfill never started (e.g. the lifecycle event was missed), start it once.
-  if (!(await kvs.get('backfill:started').catch(() => null))) {
-    await kvs.set('backfill:started', { at: new Date().toISOString(), by: 'hourly' });
+  // Start the backfill once if it never started (missed lifecycle event), and again once per
+  // INDEX_VERSION so improved indexing (e.g. corrected links) reaches existing content.
+  const flag = `backfill:started:v${INDEX_VERSION}`;
+  if (!(await kvs.get(flag).catch(() => null))) {
+    await kvs.set(flag, { at: new Date().toISOString(), by: 'hourly' });
     await backfillQueue.push([
       { body: { product: 'confluence', cursor: null, seen: 0 }, delayInSeconds: 30 },
       { body: { product: 'jira', cursor: null, seen: 0 }, delayInSeconds: 60 },

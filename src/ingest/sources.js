@@ -15,6 +15,22 @@ async function json(res, what) {
   return res.json();
 }
 
+let jiraSite = null;
+/**
+ * Public site URL for Jira links. Issues fetched asApp carry an api.atlassian.com "self" URL,
+ * which people cannot open, so ask Jira for its own base URL once per invocation.
+ */
+async function jiraBaseUrl() {
+  if (jiraSite !== null) return jiraSite;
+  try {
+    const res = await api.asApp().requestJira(route`/rest/api/3/serverInfo`);
+    jiraSite = res.ok ? ((await res.json()).baseUrl || '').replace(/\/$/, '') : '';
+  } catch {
+    jiraSite = '';
+  }
+  return jiraSite;
+}
+
 /** A Confluence page (or blog post) with its body in ADF. */
 export async function fetchConfluencePage(pageId) {
   const page = await json(
@@ -68,7 +84,7 @@ export async function fetchJiraIssue(issueIdOrKey) {
     if (startAt >= (page.total ?? 0) || !(page.comments || []).length) break;
   }
 
-  const base = issue.self ? issue.self.replace(/\/rest\/api\/.*$/, '') : '';
+  const base = await jiraBaseUrl();
   return {
     product: 'jira',
     containerId: String(issue.id),

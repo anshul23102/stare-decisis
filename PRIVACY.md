@@ -1,0 +1,40 @@
+# Precedent privacy policy
+
+*Last updated: 21 December 2026*
+
+Precedent is an Atlassian Forge app built by an independent developer for Atlassian's Codegeist 2026 hackathon. This policy explains what data the app handles and where it goes.
+
+## Summary
+
+- Precedent runs entirely on Atlassian Forge. **No data leaves Atlassian's cloud.** The app makes no calls to external servers and uses no third-party services or AI models outside Atlassian.
+- The developer has no access to your content. Data is stored only in the app's Forge storage inside your Atlassian site's environment.
+
+## What the app stores
+
+In Forge SQL and Forge key-value storage, scoped to your site's installation:
+
+| Data | Why |
+|---|---|
+| Sentences recognised as decisions in your Confluence pages, Jira issues and comments, with what was chosen or ruled out | To build the Decision Ledger |
+| Title and link of the page or issue each decision came from | To show where a decision was made |
+| Atlassian account IDs of decision owners and of users who acknowledge or supersede decisions | To show who decided, and for the audit history |
+| Detected conflicts: the conflicting sentence, a score and a reason | To show warnings in Confluence and Jira |
+| An audit log of changes to decisions and conflicts (action, account ID, time) | Accountability |
+| A content hash per page or issue | To skip re-processing unchanged content |
+| Short-lived caches: per-user visibility results (5 minutes), one-time confirmation codes (15 minutes) | Performance and safe confirmations |
+
+The app does not store names, email addresses, passwords, or full page or issue bodies.
+
+## Who can see the data
+
+Users only see decisions and conflicts from pages and issues they already have permission to open in Confluence or Jira. This applies in the app's screens, the Rovo agent and MCP tools.
+
+## Retention and deletion
+
+Data stays in your site's Forge storage while the app is installed. A decision removed from its source page is marked as removed, so the audit history stays intact. When an administrator uninstalls the app, its Forge storage is handled by Atlassian according to Atlassian's Forge data retention policies.
+
+## Your rights and contact
+
+Questions, or a request about data in your installation: open an issue at https://github.com/anshul23102/precedent-forge/issues.
+
+Atlassian's own processing of your data is covered by the Atlassian Privacy Policy: https://www.atlassian.com/legal/privacy-policy.

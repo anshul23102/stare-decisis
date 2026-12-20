@@ -6,6 +6,8 @@
 
 **Category:** Apps for Software Teams
 
+**Why this category:** the failure Precedent prevents is a software-team failure. Architecture decisions (ADRs, RFCs, design docs) get silently reversed by a later design doc, ticket or plan from another squad. The guardrail runs where engineers already work (Confluence design pages, the Jira issue panel), and through Rovo MCP it reaches coding agents such as Claude Code and Cursor before code is written. That is the category's "deployment awareness" and "issue triage that understands what matters", applied to decisions.
+
 **Bonus prizes:** Best Agents (Rovo), Best app with Atlassian MCP, Best apps with Teamwork Graph integration, Best Marketplace published app *(only if the listing or review ticket is submitted)*
 
 **App ID:** `ari:cloud:ecosystem::app/381760a4-be77-4c7b-97ba-4db29d17040d`
@@ -91,7 +93,7 @@ A Forge app (manifest with 10+ module types) integrating **Confluence, Jira, Rov
 ## Bonus prize details
 
 - **Best Agents (Rovo):** `rovo:agent` "Precedent" with six `action` modules (GET search/check/get/propose, UPDATE confirm, CREATE record). Writes use a dry-run → explicit confirmation flow with one-time codes bound to the user. Shown in the video at `<timestamp>`.
-- **Best app with Atlassian MCP:** `rovo:mcp` module exposing all six actions. Endpoint `https://mcp.atlassian.com/forge/381760a4-be77-4c7b-97ba-4db29d17040d`. Video shows Claude Code checking a plan through MCP at `<timestamp>`.
+- **Best app with Atlassian MCP:** `rovo:mcp` module exposing all six actions. Endpoint `https://mcp.atlassian.com/forge/381760a4-be77-4c7b-97ba-4db29d17040d`. Verified from Claude Code: `check-statement` on "We will move the billing service to MongoDB next sprint" returns a REVERSAL of ADR-012 (score 0.84), and `search-decisions` for "single sign-on" returns the Okta and Azure AD decisions with sources. Video shows this at `<timestamp>`.
 - **Best apps with Teamwork Graph integration:** curated queries `atlassianUserInTeams`, `confluencePageContributors` and `jiraWorkItemGoals`, run as the user, power the decision context in the ledger. Video at `<timestamp>`.
 - **Best Marketplace published app:** `<listing link or Marketplace review ticket>`.
 

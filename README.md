@@ -1,0 +1,148 @@
+# Precedent
+
+**Decision memory for Confluence and Jira.** Precedent remembers what your teams decided, and warns the moment new work contradicts it.
+
+> Built on Atlassian Forge for Codegeist 2026 · Category: **Apps for Software Teams** · Eligible for **Runs on Atlassian**
+
+---
+
+## The problem
+
+Teams decide things in ADRs, meeting notes, Jira comments and Confluence pages. Weeks later, someone in another team writes a design doc that quietly reverses one of those decisions. Nobody notices until review, or until production.
+
+- The billing team chose PostgreSQL over MongoDB in an ADR. Three months later, an invoicing design proposes MongoDB.
+- Security standardised on Okta. A partner-portal ticket rolls out Azure AD.
+- Leadership capped Enterprise trials at 14 days. Sales extends them to 30.
+
+The decision existed. It was written down. It just wasn't **in front of the person** making the conflicting change, at the moment they made it.
+
+That is the Codegeist 2026 challenge in one sentence: *"knowing what to do takes context: who's doing what, **what's already been decided**, and what needs to happen next."*
+
+## What Precedent does
+
+1. **Captures decisions automatically.** Confluence decision items (`/decision`), statements under a "Decisions" heading, and sentences like *"We chose Postgres over Mongo"* or *"Azure AD was ruled out"* in pages, Jira issues and comments become entries in a **Decision Ledger**. Each entry records who decided, when, where, what was chosen and what was ruled out.
+2. **Guards new work where it happens.** Every page or work item that is created or edited is checked against active decisions. Conflicts appear:
+   - under the Confluence page title: **Precedent: 2 conflicts**
+   - in the **Jira issue panel**
+   - in the **Decision Ledger** page with search, history and context
+
+   Each conflict shows both sides quoted, the source link, the owner and the reason, for example *"Chooses azure-ad, which an earlier decision ruled out."*
+3. **Resolves with an audit trail.** Acknowledge a conflict, or mark the old decision superseded. Every change is logged with actor and time.
+4. **Works with agents.** The **Precedent Rovo agent** answers "what did we decide about X?" and checks plans before work starts. The same tools are exposed through **Rovo MCP**, so Claude Code, Cursor or any MCP client can ask *"does this plan contradict a decision?"* before writing code. Agents can't silently change the ledger: writes need a **dry-run preview, then explicit user confirmation with a one-time code**.
+
+Judges said this year that gates built into existing workflows beat chat windows. Precedent's main interface is the place you already work: the page byline and the issue panel. Chat is the second way in, not the first.
+
+## Architecture
+
+```
+ Confluence / Jira product events ──► trigger ──► Async Events queue ──► index consumer (900 s)
+   (page created/updated,                         one job per page/issue,     │
+    issue created/updated/commented)              concurrency 1 per item      ▼
+                                                                  fetch ADF (asApp, paginated comments)
+ Install / upgrade ──► migrations + backfill                       │
+ Hourly ──► migration retry + missed-backfill recovery              ▼
+                                                     extract decisions (deterministic engine)
+                                                                    │
+                                                     reconcile with ledger (stable ids, retract removed)
+                                                                    │
+                                                     check every statement ─► SQL inverted index (candidates)
+                                                                    │            ─► BM25 rerank ─► relation judge
+                                                                    ▼
+                                                              Forge SQL: decisions, decision_terms,
+                                                              findings, audit_log, indexed_sources
+                                                                    ▲
+ UI (byline popup, issue panel, ledger page) ── resolvers ─────────┤  results filtered AS THE USER
+ Rovo agent + MCP tools ─────────────── actions ───────────────────┘  (batched Confluence/Jira permission checks)
+ Teamwork Graph (curated queries, as user) ──► owner teams, page contributors, linked goals
+```
+
+### Forge modules
+
+| Module | Use |
+|---|---|
+| `confluence:contentBylineItem` (UI Kit, `dynamicProperties`) | "Precedent: N conflicts" under every page title, popup with conflicts and decisions |
+| `jira:issuePanel` (UI Kit) | Conflicts and decisions for a work item |
+| `confluence:globalPage` (UI Kit) | Decision Ledger: search, filters, detail modal, "Check a draft", one-click sample content |
+| `rovo:agent` + 6 `action`s | Search, check, explain, propose/confirm supersede, record |
+| `rovo:mcp` | The same six actions as MCP tools for external AI clients |
+| `trigger` | Install/upgrade, Confluence page events, Jira issue and comment events |
+| `consumer` ×3 + Async Events | Indexing, schema migrations, backfill |
+| `scheduledTrigger` | Hourly migration retry and backfill recovery |
+| `sql` (Forge SQL) | Ledger, inverted term index, findings, audit log, content hashes |
+| Forge KVS | Per-user permission cache, one-time confirmation codes (TTL) |
+| Teamwork Graph API | Owner teams, page contributors, goals linked to work items |
+
+Compatibility: Confluence (required) + Jira (optional), one installation.
+
+### The engine (no LLM, no egress)
+
+Detection is deterministic and runs inside Forge, so it costs nothing per check, gives the same answer every time, and can explain every flag.
+
+- **Extraction:** walks Atlassian Document Format (Confluence pages and Jira comments share it). Native `decisionItem` nodes are trusted most. Free text is matched by a cue grammar (actors, passive voice, labels like "Decision:" / "Resolution:", replacements "X replaces Y", "moving off X onto Y", negations, reversals). Hedges, questions, quotes and reported speech are excluded.
+- **Normalisation:** product synonyms (`postgresql → postgres`, `single sign-on → sso`, `two-week → fortnightly`), option families (databases, clouds, CI systems, identity providers…), quantities with units.
+- **Retrieval:** SQL inverted index fetches candidates, then BM25 reranks them in memory.
+- **Judgement:** each pair is classified as REVERSAL (picks a ruled-out option, rules out a chosen one, opposite stance), CONFLICT (different option from the same family for the same scope, or a changed number for the same subject), DUPLICATE (restatement, linked not flagged), RELATED or NONE. Scores combine relevance, subject overlap and confidence; plain statements need stronger evidence than explicit decisions.
+
+Reasoning that needs world knowledge (a "headcount freeze" versus "hire six engineers") is handed to the Rovo agent, which reads the same ledger through Precedent's actions.
+
+### Accuracy, honestly
+
+Two held-out sets were written by separate agents that never saw the code. See [EVAL.md](EVAL.md) and run `node eval/run.js`.
+
+| Set | Decision extraction P / R | Conflict detection P / R |
+|---|---|---|
+| Held-out 2 (100 + 50), first look | 90 / 52 | 100 / 14 |
+| Held-out 2, current | 100 / 98 | 91 / 45 |
+
+The rule layer is **precision-first**: few false alarms, because a guardrail people learn to ignore is worthless. It is recall-limited on contradictions that need world knowledge; those go to Rovo.
+
+### Security and data handling
+
+- **Runs on Atlassian:** no egress, no external services, no Forge LLM calls. Atlassian marks the deployed version eligible.
+- **Permission-aware:** indexing runs as the app, but everything shown to a person (UI, Rovo, MCP) is filtered to pages and issues **that person can open**, checked as them with batched API calls and cached for 5 minutes.
+- **Agent writes are two-step:** `propose-supersede` changes nothing and returns a one-time code (15 minutes, bound to the proposing user). `confirm-supersede` applies it. Identity always comes from `context.accountId`, never from LLM-extracted input.
+- **Nothing is hard-deleted:** decisions removed from a page are marked *removed from source*; every state change is in `audit_log`.
+- **Least privilege:** read scopes for indexing; write scopes only for the user-initiated sample-content button.
+
+### Scale and reliability
+
+- Idempotent indexing by content hash: duplicate events and retries cost almost nothing.
+- One concurrency key per page or issue, so the same item is never indexed twice in parallel.
+- Paginated Jira comments, cursor-paginated backfill capped at 1,500 items per product and spread over time.
+- SQL candidate retrieval keeps memory flat as the ledger grows.
+- Transient errors (429, 5xx, schema race) are retried by the Async Events API; the schema self-heals if an install event was missed.
+
+## Testing instructions for judges
+
+1. Install with the installation link from the Devpost submission. Install in **Confluence**, then add **Jira** when prompted.
+2. In Confluence, open **Apps → Decision Ledger** and click **Load sample decisions**. Precedent creates 5 realistic pages and 3 work items in your first space and project, then indexes them (about 30 seconds). Expect around 15 decisions and 5 conflicts.
+3. Open **Invoicing v2: technical design**. Under the title you'll see **Precedent: 2 conflicts**; click it.
+4. Open the Jira work item **Set up Azure AD SSO for the partner portal** and expand the **Precedent** panel (the blue P icon).
+5. Open **Rovo chat**, switch to the **Precedent** agent and try:
+   - *What have we decided about single sign-on?*
+   - *Does this plan contradict any decision: "We will move billing to MongoDB next sprint"?*
+   - *Mark the Okta SSO decision as superseded* (you'll get a preview and a code; nothing changes until you confirm)
+6. Edit any page: add a sentence like *"We will deploy on Fridays from now on."* Publish, wait a few seconds, refresh. The byline shows the conflict.
+7. **MCP (optional):** in admin.atlassian.com → Apps → Sites → your site → Connected apps → Precedent, turn on **Expose tools to MCP-compatible apps**. Then in Claude Code:
+   ```bash
+   claude mcp add --transport http precedent https://mcp.atlassian.com/forge/381760a4-be77-4c7b-97ba-4db29d17040d
+   ```
+   Run `/mcp`, authenticate, and ask it to check a plan against your decisions.
+
+## Development
+
+```bash
+source ../env.sh          # Node 24 + Forge CLI
+npm install
+npm test                  # engine + pipeline tests
+node eval/run.js eval/heldout2_extraction.json eval/heldout2_conflicts.json
+forge lint && forge deploy -e development
+forge install --site <site>.atlassian.net --product confluence -e development
+forge install --site <site>.atlassian.net --product jira -e development
+```
+
+## Limitations and next steps
+
+- Conflict recall on unseen phrasing is about 45%; semantic cases rely on the Rovo agent.
+- English only.
+- Next: a Jira workflow validator that blocks a transition while an unacknowledged conflict is open; a Teamwork Graph connector that publishes decisions as graph objects; Bitbucket pull request checks.

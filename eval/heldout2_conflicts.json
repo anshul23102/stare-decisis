@@ -1,0 +1,221 @@
+{
+ "ledger": [
+  "We will use PostgreSQL as the primary database for the orders service.",
+  "All production deploys are frozen from Dec 20 through Jan 3.",
+  "Customer support P1 tickets get a first human response within 30 minutes.",
+  "The company standardizes on Okta for single sign-on; Azure AD was ruled out.",
+  "Employees work from the office on Tuesdays and Thursdays.",
+  "Backups are retained for 35 days.",
+  "The mobile app does not support Android versions below 10.",
+  "Marketing's H1 paid social budget goes to LinkedIn; Facebook ads are discontinued.",
+  "Expense claims over $500 require VP approval.",
+  "EU customer data is stored only in the eu-west-1 region.",
+  "Line 3 runs two shifts per day.",
+  "We adopt trunk-based development; long-lived feature branches are not allowed.",
+  "The public SDK is released under the Apache-2.0 license.",
+  "The free tier API rate limit is 60 requests per minute.",
+  "Discharge summaries must be co-signed by a consultant before release."
+ ],
+ "cases": [
+  {
+   "t": "Decision: the orders service will move to MongoDB as its primary datastore.",
+   "conflict": 0
+  },
+  {
+   "t": "Reconfirming: the orders service stays on PostgreSQL.",
+   "conflict": null
+  },
+  {
+   "t": "We're lifting the holiday freeze - prod deploys are allowed on Dec 27 and 28.",
+   "conflict": 1
+  },
+  {
+   "t": "The analytics service will use ClickHouse as its datastore.",
+   "conflict": null
+  },
+  {
+   "t": "Agreed: the P1 first response target is now 2 hours.",
+   "conflict": 2
+  },
+  {
+   "t": "Staging deploys continue as normal during the holiday freeze.",
+   "conflict": null
+  },
+  {
+   "t": "We've decided to move SSO to Azure AD after all.",
+   "conflict": 3
+  },
+  {
+   "t": "P2 tickets get a first response within 4 hours.",
+   "conflict": null
+  },
+  {
+   "t": "Office days change to Monday and Wednesday from next month.",
+   "conflict": 4
+  },
+  {
+   "t": "Okta MFA will be enforced for all contractors too.",
+   "conflict": null
+  },
+  {
+   "t": "Backup retention goes back to 90 days, decided at the infra review.",
+   "conflict": 5
+  },
+  {
+   "t": "Office days remain Tuesday and Thursday; teams may add an optional Friday.",
+   "conflict": null
+  },
+  {
+   "t": "Final: the mobile app will support Android 8 and up.",
+   "conflict": 6
+  },
+  {
+   "t": "Backup restores will be tested quarterly.",
+   "conflict": null
+  },
+  {
+   "t": "Approved: we're restarting Facebook ads for H1 with half the paid social budget.",
+   "conflict": 7
+  },
+  {
+   "t": "The iOS app will support iOS 15 and above.",
+   "conflict": null
+  },
+  {
+   "t": "Expense claims up to $2,000 can be approved by the line manager without VP sign-off.",
+   "conflict": 8
+  },
+  {
+   "t": "Marketing will increase LinkedIn spend by 20% within the H1 budget.",
+   "conflict": null
+  },
+  {
+   "t": "We will replicate EU customer data to us-east-1 for disaster recovery.",
+   "conflict": 9
+  },
+  {
+   "t": "Expense claims under $500 can be approved by the line manager.",
+   "conflict": null
+  },
+  {
+   "t": "Line 3 goes back to three shifts starting Monday.",
+   "conflict": 10
+  },
+  {
+   "t": "EU customer data in eu-west-1 will be encrypted with customer-managed keys.",
+   "conflict": null
+  },
+  {
+   "t": "The mobile team will use long-lived release branches going forward.",
+   "conflict": 11
+  },
+  {
+   "t": "Line 4 will run three shifts during peak season.",
+   "conflict": null
+  },
+  {
+   "t": "SDK license is switched to GPL-3.0, effective next release.",
+   "conflict": 12
+  },
+  {
+   "t": "The CLI tool will also be released under Apache-2.0.",
+   "conflict": null
+  },
+  {
+   "t": "Free tier rate limit raised to 120 requests per minute.",
+   "conflict": 13
+  },
+  {
+   "t": "Paid tier rate limit is set to 1,000 requests per minute.",
+   "conflict": null
+  },
+  {
+   "t": "Discharge summaries can now be released by registrars without consultant co-signature.",
+   "conflict": 14
+  },
+  {
+   "t": "Consultant co-signature on discharge summaries can be done electronically.",
+   "conflict": null
+  },
+  {
+   "t": "Fully remote from now on - no mandatory office days.",
+   "conflict": 4
+  },
+  {
+   "t": "We're switching the office coffee supplier to a local roaster.",
+   "conflict": null
+  },
+  {
+   "t": "Orders service is moving to DynamoDB; Postgres will be decommissioned.",
+   "conflict": 0
+  },
+  {
+   "t": "Q3 OKR planning will happen in the first week of July.",
+   "conflict": null
+  },
+  {
+   "t": "The SDK will be released under a proprietary license; open source is off the table.",
+   "conflict": 12
+  },
+  {
+   "t": "The design team adopts Figma variables for theming.",
+   "conflict": null
+  },
+  {
+   "t": "Deploy freeze is cancelled this year; normal release cadence continues through the holidays.",
+   "conflict": 1
+  },
+  {
+   "t": "The careers page will be translated into German and French.",
+   "conflict": null
+  },
+  {
+   "t": "We'll use Google Workspace as our identity provider for SSO company-wide.",
+   "conflict": 3
+  },
+  {
+   "t": "Annual leave carryover is capped at five days.",
+   "conflict": null
+  },
+  {
+   "t": "Support P1 tickets will be answered during business hours only.",
+   "conflict": 2
+  },
+  {
+   "t": "We're picking Snowflake as the data warehouse.",
+   "conflict": null
+  },
+  {
+   "t": "Backups will be kept for 7 days to cut storage cost.",
+   "conflict": 5
+  },
+  {
+   "t": "The orders service Postgres instance will be upgraded to version 16.",
+   "conflict": null
+  },
+  {
+   "t": "During the freeze, on-call will be staffed by two engineers per shift.",
+   "conflict": null
+  },
+  {
+   "t": "SAML apps not yet in Okta must be migrated to it by Q3.",
+   "conflict": null
+  },
+  {
+   "t": "Android minimum stays at 10 for the next release; we'll review again in 2027.",
+   "conflict": null
+  },
+  {
+   "t": "Travel bookings over $1,000 require manager pre-approval.",
+   "conflict": null
+  },
+  {
+   "t": "Feature work merges to main behind flags at least daily.",
+   "conflict": null
+  },
+  {
+   "t": "UK customer data will be stored in eu-west-2 (London).",
+   "conflict": null
+  }
+ ]
+}

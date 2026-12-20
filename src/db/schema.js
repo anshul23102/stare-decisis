@@ -1,0 +1,139 @@
+// Forge SQL schema for Precedent.
+//
+// Tables
+//   decisions       - the Decision Ledger: one row per decision found in a page, issue or comment
+//   decision_terms  - inverted index (term -> decision) used to fetch conflict candidates in SQL,
+//                     so we never load the whole ledger into memory on large sites
+//   findings        - detected conflicts between a statement somewhere and an active decision
+//   audit_log       - every state change (supersede, acknowledge, record), who did it and when
+//   indexed_sources - content hash per page/issue so re-indexing unchanged content is skipped
+//
+// Forge SQL is MySQL-compatible (TiDB). It has no foreign keys, so relationships are kept by the app.
+// Each DDL statement is applied once per installation by migrationRunner, in order, and recorded.
+
+import { migrationRunner } from '@forge/sql';
+import { kvs } from '@forge/kvs';
+
+const CREATE_DECISIONS = `CREATE TABLE IF NOT EXISTS decisions (
+  id VARCHAR(40) PRIMARY KEY,
+  statement TEXT NOT NULL,
+  polarity TINYINT NOT NULL DEFAULT 1,
+  chosen VARCHAR(512) NOT NULL DEFAULT '[]',
+  rejected VARCHAR(512) NOT NULL DEFAULT '[]',
+  subject_terms VARCHAR(1024) NOT NULL DEFAULT '[]',
+  quantities VARCHAR(512) NOT NULL DEFAULT '[]',
+  confidence DOUBLE NOT NULL DEFAULT 0.7,
+  source VARCHAR(16) NOT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE',
+  product VARCHAR(16) NOT NULL,
+  container_id VARCHAR(64) NOT NULL,
+  container_key VARCHAR(80) NOT NULL,
+  container_title VARCHAR(512),
+  container_url VARCHAR(1024),
+  scope_key VARCHAR(64),
+  local_id VARCHAR(64),
+  heading VARCHAR(512),
+  owner_account_id VARCHAR(128),
+  decided_at DATETIME,
+  superseded_by VARCHAR(40),
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL
+)`;
+
+const IDX_DECISIONS_CONTAINER = `CREATE INDEX idx_decisions_container ON decisions (container_key)`;
+const IDX_DECISIONS_STATUS = `CREATE INDEX idx_decisions_status ON decisions (status, updated_at)`;
+
+const CREATE_TERMS = `CREATE TABLE IF NOT EXISTS decision_terms (
+  term VARCHAR(64) NOT NULL,
+  decision_id VARCHAR(40) NOT NULL,
+  weight TINYINT NOT NULL DEFAULT 1,
+  PRIMARY KEY (term, decision_id)
+)`;
+const IDX_TERMS_DECISION = `CREATE INDEX idx_terms_decision ON decision_terms (decision_id)`;
+
+const CREATE_FINDINGS = `CREATE TABLE IF NOT EXISTS findings (
+  id VARCHAR(40) PRIMARY KEY,
+  decision_id VARCHAR(40) NOT NULL,
+  product VARCHAR(16) NOT NULL,
+  container_key VARCHAR(80) NOT NULL,
+  container_title VARCHAR(512),
+  container_url VARCHAR(1024),
+  statement TEXT NOT NULL,
+  statement_hash VARCHAR(64) NOT NULL,
+  relation VARCHAR(16) NOT NULL,
+  score DOUBLE NOT NULL,
+  reason VARCHAR(512),
+  state VARCHAR(16) NOT NULL DEFAULT 'OPEN',
+  resolved_by VARCHAR(128),
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL,
+  UNIQUE KEY uq_finding (decision_id, container_key, statement_hash)
+)`;
+const IDX_FINDINGS_CONTAINER = `CREATE INDEX idx_findings_container ON findings (container_key, state)`;
+const IDX_FINDINGS_DECISION = `CREATE INDEX idx_findings_decision ON findings (decision_id, state)`;
+
+const CREATE_AUDIT = `CREATE TABLE IF NOT EXISTS audit_log (
+  id VARCHAR(40) PRIMARY KEY,
+  actor_account_id VARCHAR(128),
+  actor_kind VARCHAR(16) NOT NULL,
+  action VARCHAR(32) NOT NULL,
+  target_id VARCHAR(40),
+  detail TEXT,
+  created_at DATETIME NOT NULL
+)`;
+const IDX_AUDIT_TARGET = `CREATE INDEX idx_audit_target ON audit_log (target_id, created_at)`;
+
+const CREATE_SOURCES = `CREATE TABLE IF NOT EXISTS indexed_sources (
+  container_key VARCHAR(80) PRIMARY KEY,
+  content_hash VARCHAR(64) NOT NULL,
+  version_number INT,
+  decision_count INT NOT NULL DEFAULT 0,
+  finding_count INT NOT NULL DEFAULT 0,
+  indexed_at DATETIME NOT NULL
+)`;
+
+export const migrations = migrationRunner
+  .enqueue('v001_create_decisions', CREATE_DECISIONS)
+  .enqueue('v002_idx_decisions_container', IDX_DECISIONS_CONTAINER)
+  .enqueue('v003_idx_decisions_status', IDX_DECISIONS_STATUS)
+  .enqueue('v004_create_decision_terms', CREATE_TERMS)
+  .enqueue('v005_idx_terms_decision', IDX_TERMS_DECISION)
+  .enqueue('v006_create_findings', CREATE_FINDINGS)
+  .enqueue('v007_idx_findings_container', IDX_FINDINGS_CONTAINER)
+  .enqueue('v008_idx_findings_decision', IDX_FINDINGS_DECISION)
+  .enqueue('v009_create_audit_log', CREATE_AUDIT)
+  .enqueue('v010_idx_audit_target', IDX_AUDIT_TARGET)
+  .enqueue('v011_create_indexed_sources', CREATE_SOURCES);
+
+/**
+ * Apply pending migrations. Retries for up to 60 s to ride out the per-install DDL rate limit;
+ * if it still fails the error is rethrown so the async events API retries the whole event.
+ */
+export async function runMigrations() {
+  const deadline = Date.now() + 60_000;
+  let lastError;
+  while (Date.now() < deadline) {
+    try {
+      const applied = await migrations.run();
+      console.log('Precedent migrations applied:', applied);
+      return applied;
+    } catch (error) {
+      lastError = error;
+      console.warn('Migration attempt failed, retrying in 2 s:', error?.message || error);
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+  throw lastError;
+}
+
+const SCHEMA_FLAG = 'schema:applied:v011';
+
+/**
+ * Make sure the schema exists before any query. Cheap after the first success (one KVS read).
+ * Self-heals installs where the lifecycle trigger was missed or failed.
+ */
+export async function ensureSchema() {
+  if (await kvs.get(SCHEMA_FLAG).catch(() => null)) return;
+  await runMigrations();
+  await kvs.set(SCHEMA_FLAG, { at: new Date().toISOString() });
+}

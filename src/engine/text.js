@@ -1,0 +1,170 @@
+// Text normalization shared by extraction, indexing and conflict detection.
+// Everything here is deterministic and dependency-free so it runs inside Forge
+// without egress and gives the same answer every time (explainable flags).
+
+const STOPWORDS = new Set(`a an the and or but if then else of to for in on at by with from into onto
+over under about as is are was were be been being this that these those it its we our us you your
+they their them he she his her i me my mine will would shall should can could may might must do does
+did done have has had having not no yes all any some each every both few more most other such only
+own same so than too very just also via per new use used using team teams decided decide decision
+agreed agree going go chose choose chosen pick picked select selected adopt adopted standard
+standardize standardise moving move switch switching plan plans planned approach option options
+instead rather keep keeping stay stick continue lets let now from-now onward going-forward
+which what when where who why how there here been get got make made`.split(/\s+/));
+
+// Canonical names for common variants so "Postgres" and "PostgreSQL" match.
+const SYNONYMS = new Map(Object.entries({
+  postgresql: 'postgres', pg: 'postgres', psql: 'postgres',
+  mongodb: 'mongo', dynamodb: 'dynamo', mssql: 'sqlserver',
+  k8s: 'kubernetes', kube: 'kubernetes',
+  js: 'javascript', ts: 'typescript', golang: 'go',
+  aws: 'aws', 'amazon-web-services': 'aws', gcp: 'gcp', 'google-cloud': 'gcp', azure: 'azure',
+  reactjs: 'react', 'react.js': 'react', vuejs: 'vue', 'vue.js': 'vue', nextjs: 'next', 'next.js': 'next',
+  nodejs: 'node', 'node.js': 'node',
+  rest: 'rest', restful: 'rest', graphql: 'graphql', grpc: 'grpc',
+  biweekly: 'fortnightly', 'bi-weekly': 'fortnightly', fortnightly: 'fortnightly',
+  monorepo: 'monorepo', 'mono-repo': 'monorepo', polyrepo: 'polyrepo', 'multi-repo': 'polyrepo',
+  wfh: 'remote', onsite: 'office', 'on-site': 'office', inoffice: 'office',
+  saml: 'sso', oidc: 'sso', okta: 'okta',
+  gh: 'github', 'github-actions': 'github-actions', gha: 'github-actions',
+}));
+
+export const FAMILIES = [
+  ['postgres', 'mysql', 'mongo', 'dynamo', 'sqlserver', 'oracle', 'cassandra', 'sqlite', 'mariadb', 'cockroachdb', 'firestore'],
+  ['aws', 'gcp', 'azure', 'on-prem', 'heroku', 'vercel', 'netlify'],
+  ['react', 'vue', 'angular', 'svelte', 'solid'],
+  ['rest', 'graphql', 'grpc'],
+  ['monorepo', 'polyrepo'],
+  ['kubernetes', 'ecs', 'nomad', 'lambda', 'serverless'],
+  ['github', 'bitbucket', 'gitlab'],
+  ['github-actions', 'jenkins', 'circleci', 'bitbucket-pipelines', 'gitlab-ci'],
+  ['javascript', 'typescript'],
+  ['python', 'go', 'java', 'rust', 'kotlin', 'node', 'ruby', 'php', 'c#'],
+  ['weekly', 'fortnightly', 'monthly', 'daily', 'quarterly'],
+  ['remote', 'office', 'hybrid'],
+  ['slack', 'teams', 'discord'],
+  ['datadog', 'new-relic', 'grafana', 'splunk', 'honeycomb', 'dynatrace', 'prometheus'],
+  ['google-workspace', 'microsoft-365'],
+  ['jira', 'linear', 'asana', 'trello'],
+  ['kafka', 'rabbitmq', 'sqs', 'pubsub', 'kinesis'],
+  ['redis', 'memcached'],
+  ['stripe', 'adyen', 'paypal', 'braintree'],
+  ['okta', 'auth0', 'cognito', 'keycloak', 'google-workspace', 'azure-ad', 'onelogin'],
+  ['zendesk', 'freshdesk', 'intercom', 'jira-service-management', 'servicenow'],
+  ['mixpanel', 'amplitude', 'google-analytics', 'heap', 'posthog'],
+  ['heroku', 'fargate', 'ecs', 'cloud-run', 'app-engine'],
+  ['circleci', 'jenkins', 'github-actions', 'bitbucket-pipelines', 'gitlab-ci', 'travis', 'buildkite'],
+  ['scrum', 'kanban'],
+];
+
+const PROTECTED = new Set([...SYNONYMS.values(), ...FAMILIES.flat()]);
+export const KNOWN_OPTIONS = new Set(FAMILIES.flat());
+
+/** Light suffix stemmer (Porter-lite). Keeps short tokens and known names intact. */
+export function stem(token) {
+  if (token.length <= 4 || SYNONYMS.has(token) || PROTECTED.has(token)) return token;
+  const rules = [
+    ['ational', 'ate'], ['ization', 'ize'], ['isation', 'ize'], ['fulness', 'ful'],
+    ['iveness', 'ive'], ['ements', 'ement'], ['ments', 'ment'], ['ings', ''], ['ing', ''],
+    ['ies', 'y'], ['edly', ''], ['ed', ''], ['ers', 'er'], ['es', 'e'], ['s', ''],
+  ];
+  for (const [suf, rep] of rules) {
+    if (token.endsWith(suf) && token.length - suf.length >= 3) {
+      if (suf === 's' && /(ss|us|is)$/.test(token)) return token;
+      return token.slice(0, token.length - suf.length) + rep;
+    }
+  }
+  return token;
+}
+
+export function canonical(token) {
+  const t = token.toLowerCase();
+  return SYNONYMS.get(t) ?? t;
+}
+
+const PHRASES = [
+  [/github\s+actions/g, 'github-actions'], [/bitbucket\s+pipelines/g, 'bitbucket-pipelines'],
+  [/gitlab\s+ci/g, 'gitlab-ci'], [/google\s+cloud(\s+platform)?/g, 'gcp'],
+  [/amazon\s+web\s+services/g, 'aws'], [/on[\s-]prem(ise|ises)?/g, 'on-prem'],
+  [/sql\s+server/g, 'sqlserver'], [/microsoft\s+teams|ms\s+teams/g, 'teams'],
+  [/pub\s*\/\s*sub/g, 'pubsub'], [/new\s+relic/g, 'new-relic'], [/google\s+workspace|g\s*suite/g, 'google-workspace'],
+  [/microsoft\s+365|office\s+365|o365/g, 'microsoft-365'], [/google\s+analytics/g, 'google-analytics'],
+  [/azure\s+(?:ad|active\s+directory)|entra(?:\s+id)?/g, 'azure-ad'], [/react\s+native/g, 'react-native'],
+  [/(?:two|2)[\s-]weeks?|every\s+(?:two|other)\s+weeks?|bi-?weekly/g, 'fortnightly'],
+  [/remote[\s-]first|fully\s+remote|work\s+from\s+anywhere/g, 'remote'], [/return\s+to\s+(?:the\s+)?office|in[\s-]office|on[\s-]site/g, 'office'],
+  [/free\s+tiers?/g, 'free-tier'], [/single\s+sign[\s-]on/g, 'sso'], [/cloud\s+run/g, 'cloud-run'], [/app\s+engine/g, 'app-engine'],
+  [/service\s+now/g, 'servicenow'], [/jira\s+service\s+management|jsm/g, 'jira-service-management'],
+];
+
+/** Raw word tokens (lowercased, keeps dots/hyphens inside names like node.js). */
+export function words(text) {
+  let t = String(text || '').toLowerCase();
+  for (const [re, rep] of PHRASES) t = t.replace(re, rep);
+  return (t.match(/[a-z0-9][a-z0-9.+#-]*[a-z0-9+#]|[a-z0-9]/g) || [])
+    .map((w) => w.replace(/\.$/, ''));
+}
+
+/** Content terms: canonicalized, stop-worded, stemmed. */
+export function terms(text) {
+  const out = [];
+  for (const w of words(text)) {
+    const c = canonical(w);
+    if (STOPWORDS.has(c) || c.length < 2 || /^\d+$/.test(c)) continue;
+    out.push(stem(c));
+  }
+  return out;
+}
+
+export function isStopword(w) {
+  return STOPWORDS.has(w);
+}
+
+/** Normalize an option phrase ("PostgreSQL 16", "the Postgres", "deploy on Fridays") to a comparable key. */
+const OPTION_FILLER = new Set(['permanent', 'new', 'additional', 'all', 'primary', 'existing', 'current', 'default', 'single', 'main', 'entire', 'whole', 'internal', 'external']);
+const OPTION_VERBS = new Set(['deploy', 'release', 'ship', 'run', 'hold', 'do', 'use', 'host', 'store', 'build', 'meet', 'work', 'push', 'merge', 'adopt', 'migrate', 'move', 'switch', 'stay', 'remain', 'be', 'have']);
+export function optionKey(phrase) {
+  const t = terms(phrase).filter((x) => !/^v?\d/.test(x) && !/^\d+(am|pm)$/.test(x) && !(x in NUMBER_WORDS));
+  const known = t.find((x) => KNOWN_OPTIONS.has(x));
+  if (known) return known;
+  const content = t.filter((x) => !OPTION_VERBS.has(x) && !OPTION_FILLER.has(x));
+  return (content.length ? content : t).slice(0, 3).join(' ');
+}
+
+export function sentences(text) {
+  return String(text || '')
+    .replace(/\s+/g, ' ')
+    .split(/(?<=[.!?;])\s+(?=[A-Z0-9"“(])|\n+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+}
+
+export function jaccard(a, b) {
+  const A = new Set(a), B = new Set(b);
+  if (!A.size || !B.size) return 0;
+  let inter = 0;
+  for (const x of A) if (B.has(x)) inter++;
+  return inter / (A.size + B.size - inter);
+}
+
+const NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, sixty: 60, ninety: 90, hundred: 100 };
+const UNIT_RE = /^(days?\s+a\s+week|business\s+days?|days?|weeks?|months?|years?|hours?|minutes?|seconds?|percent|%|[a-z]{3,})/;
+const NOT_UNITS = new Set(['and', 'or', 'of', 'the', 'to', 'for', 'per', 'a', 'an', 'in', 'on', 'at', 'by', 'with', 'from', 'more', 'less', 'times', 'am', 'pm', 'st', 'nd', 'rd', 'th']);
+/** Numeric commitments in a sentence: [{value, unit}] e.g. "14 days", "$15", "three days a week". */
+export function quantities(text) {
+  const out = [];
+  const t = String(text || '').toLowerCase();
+  const re = /(\$|€|£)?\s*(\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|sixty|ninety|hundred)\s*(%|[a-z]+(?:\s+(?:a|per)\s+week|\s+days?)?)?/g;
+  let m;
+  while ((m = re.exec(t))) {
+    const value = Number.isFinite(Number(m[2])) ? Number(m[2]) : NUMBER_WORDS[m[2]];
+    let unit = m[1] ? 'money' : (m[3] || '').trim();
+    if (!m[1]) {
+      const um = unit.match(UNIT_RE);
+      if (!um) continue;
+      if (NOT_UNITS.has(um[1])) continue;
+      unit = stem(um[1]).replace(/s$/, '').replace('percent', '%');
+    }
+    out.push({ value, unit });
+  }
+  return out;
+}

@@ -1,0 +1,270 @@
+modules:
+  # ---------------------------------------------------------------- UI
+  confluence:contentBylineItem:
+    - key: precedent-byline
+      resource: byline
+      render: native
+      resolver:
+        function: resolver
+      title: Precedent
+      tooltip: Decisions and conflicts on this page
+      icon: resource:icons;precedent.svg
+      dynamicProperties:
+        function: byline-props
+      viewportSize: large
+  jira:issuePanel:
+    - key: precedent-issue-panel
+      resource: issue
+      render: native
+      resolver:
+        function: resolver
+      title: Precedent
+      icon: resource:icons;precedent.svg
+  confluence:globalPage:
+    - key: precedent-ledger
+      resource: ledger
+      render: native
+      resolver:
+        function: resolver
+      title: Decision Ledger
+      icon: resource:icons;precedent.svg
+      route: decision-ledger
+
+  # ---------------------------------------------------------------- Rovo agent, actions, MCP
+  rovo:agent:
+    - key: precedent-agent
+      name: Precedent
+      description: Remembers what your teams decided and warns when new work contradicts it.
+      icon: resource:icons;precedent.svg
+      prompt: resource:agent;prompt.txt
+      conversationStarters:
+        - What have we decided about our database choices?
+        - Does this plan contradict any earlier decision?
+        - Which decisions does this page conflict with?
+        - Record a decision for my team
+      actions:
+        - search-decisions
+        - check-statement
+        - get-decision
+        - propose-supersede
+        - confirm-supersede
+        - record-decision
+  action:
+    - key: search-decisions
+      name: Search decisions
+      function: action-search
+      actionVerb: GET
+      description: |
+        Search the Decision Ledger for decisions about a topic (for example "database for billing", "deploy policy", "SSO").
+        Returns matching decisions with their source page or issue, link, date, and what was chosen or ruled out.
+      inputs:
+        query:
+          title: Topic
+          type: string
+          required: true
+          description: Words describing the topic to search for.
+        status:
+          title: Status
+          type: string
+          required: false
+          description: ACTIVE (default), SUPERSEDED, RETRACTED or ALL.
+    - key: check-statement
+      name: Check against decisions
+      function: action-check
+      actionVerb: GET
+      description: |
+        Check a plan, proposal or sentence against every active decision and return the decisions it reverses or conflicts with,
+        with the reason and a confidence score.
+      inputs:
+        statement:
+          title: Statement or plan
+          type: string
+          required: true
+          description: The text to check, for example "We will move billing to MongoDB next sprint".
+    - key: get-decision
+      name: Get decision
+      function: action-get
+      actionVerb: GET
+      description: Get one decision by id with its history and the number of open conflicts against it.
+      inputs:
+        decisionId:
+          title: Decision id
+          type: string
+          required: true
+          description: The id of the decision, as returned by search-decisions (starts with dec-).
+    - key: propose-supersede
+      name: Propose superseding a decision
+      function: action-propose
+      actionVerb: GET
+      description: |
+        Dry run. Describe what marking a decision as superseded would change and return a one-time confirmation code.
+        Changes nothing. Show the preview to the user and ask for approval before calling confirm-supersede.
+      inputs:
+        decisionId:
+          title: Decision id
+          type: string
+          required: true
+          description: The decision to supersede.
+        reason:
+          title: Reason
+          type: string
+          required: true
+          description: Why the decision no longer applies, in the user's words.
+    - key: confirm-supersede
+      name: Confirm superseding a decision
+      function: action-confirm
+      actionVerb: UPDATE
+      description: |
+        Apply a change previously proposed with propose-supersede. Only call after the user explicitly approved the preview.
+        Requires the confirmation code; codes expire after 15 minutes and only work for the user who proposed the change.
+      inputs:
+        confirmationCode:
+          title: Confirmation code
+          type: string
+          required: true
+          description: The code returned by propose-supersede.
+    - key: record-decision
+      name: Record a decision
+      function: action-record
+      actionVerb: CREATE
+      description: |
+        Add a decision to the ledger when the user asks to record one. Returns the saved decision and any earlier decisions it conflicts with.
+      inputs:
+        statement:
+          title: Decision
+          type: string
+          required: true
+          description: The decision as one full sentence, for example "We will use Okta for SSO in the partner portal".
+        context:
+          title: Context
+          type: string
+          required: false
+          description: Optional short note on where or why it was decided.
+  rovo:mcp:
+    - key: precedent-mcp
+      name: Precedent decisions
+      tools:
+        - search-decisions
+        - check-statement
+        - get-decision
+        - record-decision
+        - propose-supersede
+        - confirm-supersede
+
+  # ---------------------------------------------------------------- events, queues, schedules
+  trigger:
+    - key: precedent-lifecycle
+      function: on-lifecycle
+      events:
+        - avi:forge:installed:app
+        - avi:forge:upgraded:app
+    - key: precedent-confluence-events
+      function: on-confluence
+      events:
+        - avi:confluence:created:page
+        - avi:confluence:updated:page
+    - key: precedent-jira-events
+      function: on-jira
+      events:
+        - avi:jira:created:issue
+        - avi:jira:updated:issue
+        - avi:jira:commented:issue
+  scheduledTrigger:
+    - key: precedent-hourly
+      function: hourly
+      interval: hour
+  consumer:
+    - key: precedent-index-consumer
+      queue: precedent-index
+      function: index-consumer
+    - key: precedent-migration-consumer
+      queue: precedent-migrations
+      function: migration-consumer
+    - key: precedent-backfill-consumer
+      queue: precedent-backfill
+      function: backfill-consumer
+  sql:
+    - key: main
+      engine: mysql
+
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: byline-props
+      handler: index.bylineProperties
+    - key: on-lifecycle
+      handler: index.onLifecycle
+    - key: on-confluence
+      handler: index.onConfluenceEvent
+    - key: on-jira
+      handler: index.onJiraEvent
+    - key: hourly
+      handler: index.hourly
+    - key: index-consumer
+      handler: index.indexConsumer
+      timeoutSeconds: 900
+    - key: migration-consumer
+      handler: index.migrationConsumer
+      timeoutSeconds: 900
+    - key: backfill-consumer
+      handler: index.backfillConsumer
+      timeoutSeconds: 300
+    - key: action-search
+      handler: index.actionSearchDecisions
+    - key: action-check
+      handler: index.actionCheckStatement
+    - key: action-get
+      handler: index.actionGetDecision
+    - key: action-propose
+      handler: index.actionProposeSupersede
+    - key: action-confirm
+      handler: index.actionConfirmSupersede
+    - key: action-record
+      handler: index.actionRecordDecision
+
+resources:
+  - key: byline
+    path: src/frontend/byline.jsx
+  - key: issue
+    path: src/frontend/issue.jsx
+  - key: ledger
+    path: src/frontend/ledger.jsx
+  - key: icons
+    path: resources/icons
+  - key: agent
+    path: resources/agent
+
+permissions:
+  scopes:
+    - storage:app
+    - read:page:confluence
+    - write:page:confluence
+    - read:space:confluence
+    - read:confluence-content.summary
+    - read:jira-work
+    - write:jira-work
+    - read:graph:user:atlassian
+    - read:graph:team:atlassian
+    - read:graph:page:confluence
+    - read:graph:issue:jira
+    - read:graph:goal:atlassian
+
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 512
+    architecture: arm64
+  compatibility:
+    confluence:
+      required: true
+    jira:
+      required: false
+  rovo:
+    tag: prec
+    description: Decision memory - find past decisions and catch work that contradicts them
+    keywords:
+      - decisions
+      - adr
+      - conflicts
+      - governance
+  id: ari:cloud:ecosystem::app/381760a4-be77-4c7b-97ba-4db29d17040d

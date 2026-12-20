@@ -1,0 +1,28 @@
+{
+ "ledger": [
+  "We decided to use PostgreSQL over MongoDB for the billing service.",
+  "The team agreed not to deploy on Fridays.",
+  "Decision: release trains move to a fortnightly cadence.",
+  "We chose Okta over Auth0 for SSO.",
+  "After the spike, the team agreed to standardise on React for all new frontends.",
+  "We rejected Kafka for the events pipeline because the ops burden is too high.",
+  "Agreed: contractors get read-only access to production dashboards.",
+  "We will not support Internet Explorer 11 from Q2."
+ ],
+ "cases": [
+  {"t":"For the billing service we will use MongoDB to store invoices.","conflict":0},
+  {"t":"Going forward we will deploy on Fridays after 4pm.","conflict":1},
+  {"t":"Decision: release trains move to a weekly cadence.","conflict":2},
+  {"t":"We decided to roll out Auth0 for SSO in the partner portal.","conflict":3},
+  {"t":"The new admin frontend will be built with Vue, the team decided.","conflict":4},
+  {"t":"We're going with Kafka for the events pipeline.","conflict":5},
+  {"t":"We decided to give contractors write access to production dashboards.","conflict":null,"note":"semantic change not expressible as options; known miss"},
+  {"t":"Agreed: billing stays on Postgres.","conflict":null},
+  {"t":"We decided the analytics warehouse uses MySQL.","conflict":null},
+  {"t":"Decision: the mobile app uses Kotlin for Android.","conflict":null},
+  {"t":"We will use React Native for the mobile app.","conflict":null},
+  {"t":"Decision: onboarding emails go out weekly.","conflict":null},
+  {"t":"We chose Okta for SSO.","conflict":null},
+  {"t":"The team agreed to deploy on Tuesdays and Thursdays.","conflict":null}
+ ]
+}

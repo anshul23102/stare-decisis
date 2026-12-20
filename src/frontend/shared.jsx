@@ -1,0 +1,181 @@
+// Shared UI Kit pieces for the Confluence byline popup, the Jira issue panel and the ledger page.
+// UI Kit renders natively with Atlassian Design System components, so the app looks like Jira/Confluence.
+
+import React, { useEffect, useState } from 'react';
+import {
+  Box, Button, ButtonGroup, Heading, Inline, Link, Lozenge, SectionMessage, SectionMessageAction, Spinner,
+  Stack, Strong, Em, Text, User, EmptyState, TextArea, xcss,
+} from '@forge/react';
+import { invoke, rovo } from '@forge/bridge';
+
+export const AGENT = { type: 'forge', agentKey: 'precedent-agent', agentName: 'Precedent' };
+
+const quote = xcss({
+  borderLeftWidth: 'border.width.outline',
+  borderLeftStyle: 'solid',
+  borderLeftColor: 'color.border.discovery',
+  paddingInlineStart: 'space.150',
+  paddingBlock: 'space.050',
+});
+
+const RELATION_COPY = {
+  REVERSAL: { label: 'Reverses a decision', appearance: 'removed' },
+  CONFLICT: { label: 'Conflicts with a decision', appearance: 'moved' },
+  DUPLICATE: { label: 'Restates a decision', appearance: 'default' },
+};
+
+export function RelationLozenge({ relation }) {
+  const c = RELATION_COPY[relation] || { label: relation, appearance: 'default' };
+  return <Lozenge appearance={c.appearance}>{c.label}</Lozenge>;
+}
+
+export function Quote({ children }) {
+  return (
+    <Box xcss={quote}>
+      <Text><Em>{`“${children}”`}</Em></Text>
+    </Box>
+  );
+}
+
+export function formatDate(s) {
+  if (!s) return '';
+  const d = new Date(String(s).replace(' ', 'T') + (String(s).endsWith('Z') ? '' : 'Z'));
+  return Number.isNaN(d.getTime()) ? String(s) : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+/** One conflict card: what this content says, what was decided, where, by whom, and what to do. */
+export function FindingCard({ finding, onChanged }) {
+  const [busy, setBusy] = useState(null);
+  const d = finding.decision;
+  const act = async (name, payload) => {
+    setBusy(name);
+    try { await invoke(name, payload); await onChanged?.(); } finally { setBusy(null); }
+  };
+  const askRovo = () => rovo.open({
+    ...AGENT,
+    prompt: `This content says: "${finding.statement}". An earlier decision (${d.id}) says: "${d.statement}". Explain the conflict, who decided it, and what I should do.`,
+  });
+
+  return (
+    <SectionMessage
+      appearance={finding.relation === 'REVERSAL' ? 'warning' : 'discovery'}
+      title={finding.state === 'ACKNOWLEDGED' ? 'Acknowledged conflict' : 'Possible conflict with an earlier decision'}
+      actions={[
+        <SectionMessageAction key="rovo" onClick={askRovo}>Ask Precedent</SectionMessageAction>,
+        ...(finding.state === 'OPEN'
+          ? [<SectionMessageAction key="ack" onClick={() => act('acknowledgeFinding', { id: finding.id })}>
+              {busy === 'acknowledgeFinding' ? 'Saving…' : 'Acknowledge'}
+            </SectionMessageAction>]
+          : []),
+        <SectionMessageAction key="sup" onClick={() => act('supersedeDecision', { decisionId: d.id, byContainerKey: finding.containerKey, note: 'Superseded from conflict card' })}>
+          {busy === 'supersedeDecision' ? 'Saving…' : 'This replaces the old decision'}
+        </SectionMessageAction>,
+      ]}
+    >
+      <Stack space="space.100">
+        <RelationLozenge relation={finding.relation} />
+        <Text><Strong>Here:</Strong></Text>
+        <Quote>{finding.statement}</Quote>
+        <Text><Strong>Decided earlier</Strong>{d.decidedAt ? ` on ${formatDate(d.decidedAt)}` : ''}{d.title ? ' in ' : ''}{d.url ? <Link href={d.url} openNewTab>{d.title}</Link> : d.title}</Text>
+        <Quote>{d.statement}</Quote>
+        {d.ownerAccountId ? <Inline space="space.050" alignBlock="center"><Text>Owner:</Text><User accountId={d.ownerAccountId} /></Inline> : null}
+        <Text size="small">{finding.reason} Confidence {Math.round(finding.score * 100)}%.</Text>
+      </Stack>
+    </SectionMessage>
+  );
+}
+
+export function DecisionList({ decisions }) {
+  if (!decisions.length) return <Text>No decisions recorded here yet. Use the Confluence /decision element or write “We decided…”.</Text>;
+  return (
+    <Stack space="space.100">
+      {decisions.map((d) => (
+        <Inline key={d.id} space="space.100" alignBlock="start">
+          <Lozenge appearance={d.source === 'native' ? 'success' : 'inprogress'}>{d.source === 'native' ? 'Decision' : 'Detected'}</Lozenge>
+          <Text>{d.statement}</Text>
+        </Inline>
+      ))}
+    </Stack>
+  );
+}
+
+/** Full view used by both the byline popup and the issue panel. */
+export function ContainerView() {
+  const [state, setState] = useState({ loading: true });
+  const load = async () => {
+    try { setState({ loading: false, data: await invoke('getContainerView') }); }
+    catch (e) { setState({ loading: false, error: String(e?.message || e) }); }
+  };
+  const recheck = async () => { setState((s) => ({ ...s, rechecking: true })); await invoke('reindex'); await load(); };
+  useEffect(() => { load(); }, []);
+
+  if (state.loading) return <Spinner label="Checking decisions" />;
+  if (state.error || state.data?.error) return <SectionMessage appearance="error" title="Precedent could not load"><Text>{state.error || state.data.error}</Text></SectionMessage>;
+
+  const { decisions, findings, indexedAt } = state.data;
+  const open = findings.filter((f) => f.state === 'OPEN');
+  return (
+    <Stack space="space.200">
+      {findings.length ? (
+        <Stack space="space.150">
+          <Heading size="small">{open.length ? `${open.length} possible conflict${open.length > 1 ? 's' : ''}` : 'Conflicts (acknowledged)'}</Heading>
+          {findings.map((f) => <FindingCard key={f.id} finding={f} onChanged={load} />)}
+        </Stack>
+      ) : (
+        <SectionMessage appearance="success" title="Consistent with earlier decisions">
+          <Text>Nothing here contradicts an active decision you can see.</Text>
+        </SectionMessage>
+      )}
+      <Stack space="space.100">
+        <Heading size="small">Decisions recorded here ({decisions.length})</Heading>
+        <DecisionList decisions={decisions} />
+      </Stack>
+      <Inline space="space.100" alignBlock="center" spread="space-between">
+        <Text size="small">{indexedAt ? `Checked ${formatDate(indexedAt)}` : 'Not checked yet'}</Text>
+        <ButtonGroup>
+          <Button appearance="subtle" onClick={() => rovo.open({ ...AGENT, prompt: 'What has already been decided that is relevant to this page or work item?' })}>Ask Precedent</Button>
+          <Button onClick={recheck} isDisabled={state.rechecking}>{state.rechecking ? 'Re-checking…' : 'Re-check now'}</Button>
+        </ButtonGroup>
+      </Inline>
+    </Stack>
+  );
+}
+
+/** "Check before you write": paste a plan or a sentence and see which decisions it would contradict. */
+export function CheckBox() {
+  const [text, setText] = useState('');
+  const [res, setRes] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const run = async () => { setBusy(true); try { setRes(await invoke('checkText', { text })); } finally { setBusy(false); } };
+  return (
+    <Stack space="space.150">
+      <TextArea placeholder="Paste a plan, a proposal or a sentence, e.g. “We will move billing to MongoDB next sprint.”" value={text} onChange={(e) => setText(e.target.value)} />
+      <Inline><Button appearance="primary" onClick={run} isDisabled={busy || text.trim().length < 8}>{busy ? 'Checking…' : 'Check against decisions'}</Button></Inline>
+      {res ? (
+        res.findings.filter((f) => f.flagged).length ? (
+          <Stack space="space.100">
+            {res.findings.filter((f) => f.flagged).map((f, i) => (
+              <SectionMessage key={i} appearance="warning" title="Conflicts with an earlier decision">
+                <Stack space="space.100">
+                  <RelationLozenge relation={f.relation} />
+                  <Quote>{f.decision.statement}</Quote>
+                  <Text size="small">{f.reason} {f.decision.url ? <Link href={f.decision.url} openNewTab>{f.decision.title}</Link> : f.decision.title}</Text>
+                </Stack>
+              </SectionMessage>
+            ))}
+          </Stack>
+        ) : <SectionMessage appearance="success" title="No conflict found"><Text>No active decision you can see contradicts this. For subtle cases, ask the Precedent agent.</Text></SectionMessage>
+      ) : null}
+    </Stack>
+  );
+}
+
+export function Empty({ onSeed, busy }) {
+  return (
+    <EmptyState
+      header="Your decision ledger is empty"
+      description="Precedent fills it automatically from Confluence decision items and from decisions written in pages, issues and comments. Load sample content to see it work in one click."
+      primaryAction={<Button appearance="primary" onClick={onSeed} isDisabled={busy}>{busy ? 'Creating sample pages…' : 'Load sample decisions'}</Button>}
+    />
+  );
+}

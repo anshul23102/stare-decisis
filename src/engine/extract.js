@@ -1,0 +1,273 @@
+// Decision extraction: turns ADF blocks or plain text into structured decision
+// candidates. Native Confluence decision items are high confidence; free-text
+// statements are matched with a pattern grammar and scored.
+//
+// A decision candidate:
+// {
+//   statement,           // the sentence, trimmed
+//   polarity,            // +1 = adopt/do, -1 = reject/stop/don't
+//   chosen: [optionKey], // what was picked ("postgres")
+//   rejected: [optionKey],// what was ruled out ("mongo")
+//   subjectTerms,        // content terms describing what the decision is about
+//   confidence,          // 0..1
+//   source: 'native'|'pattern',
+//   evidence: { text, heading }
+// }
+
+import { blocksFromAdf } from './adf.js';
+import { sentences, terms, optionKey, quantities, KNOWN_OPTIONS } from './text.js';
+
+// Cue phrases. Order matters: more specific first. Each yields polarity and a
+// capture group for the object of the decision.
+// Actors that can make decisions: we / the team / a named group / a role / a person.
+const ACTOR = String.raw`(?:we|the\s+team|team|everyone|leadership|management|engineering|product|design|legal|finance|hr|ops|security|sales|marketing|support|it|the\s+board|the\s+(?:cfo|ceo|cto|coo|vp|director|head)(?:\s+of\s+\w+)?|(?:cfo|ceo|cto|coo)|the\s+[\w-]+(?:\s+[\w-]+)?\s+(?:committee|council|board|group|team|guild|leads?|squad|org)|[A-Z][a-z]+(?:\s+(?:and|&)\s+[A-Z][a-z]+)?)`;
+const A = (s) => new RegExp(s.replace(/ACTOR/g, ACTOR), 'i');
+
+const CUES = [
+  // explicit labels ("Decision:", "Agreed with Priya:", "Final call from X:", "Signed off by Y:")
+  { re: /^\s*(?:final\s+)?decision(?:\s+\([^)]*\))?\s*[:\-–]\s*(.+)$/i, pol: +1, w: 0.95 },
+  { re: /^\s*(?:status\s*:\s*accepted\.?|adr[-\s]?\d+\s*:|resolution|locked\s+in|settled|approved|decision\s+recorded|final|ruling|per\s+(?:today'?s|the|this\s+week'?s)\s+[\w\s-]{2,30}?|agreed\s+in\s+[\w\s-]{2,30}?|consensus\s+reached|moving\s+forward|confirmed)\s*[:,\-–]?\s+(.{4,})$/i, pol: +1, w: 0.85 },
+  { re: /^\s*(?:resolved|outcome|agreed(?:\s+with\s+[^:]{1,60})?|conclusion|consensus|ruling|verdict|ok,?\s+final\s+answer|final\s+(?:call|answer|word)(?:\s+from\s+[^:]{1,60})?|(?:signed\s+off|approved|ratified)\s+by\s+[^:]{1,60})\s*[:\-–]\s*(.+)$/i, pol: +1, w: 0.9 },
+  { re: /^([^:]{3,60}?)\s+(?:approved|agreed|decided|ratified|signed\s+off|adopted)\s*[:\-–]\s*(.+)$/i, pol: +1, w: 0.85, obj: (m) => `${m[1]} ${m[2]}` },
+  // "X is now Y" / "X now require(s) Y" / "X changes to Y" / "X goes A instead of B" / "X moves from A to B"
+  { re: /^(.+?)\s+(?:is|are)\s+now\s+(.+)$/i, pol: +1, w: 0.75, obj: (m) => m[2] },
+  { re: /^(.+?)\s+now\s+(?:require|requires|need|needs|must|go(?:es)?|run|runs)\s+(.+)$/i, pol: +1, w: 0.75, obj: (m) => m[2] },
+  { re: /^(.+?)\s+(?:changes?|switch(?:es)?|goes|go|moves?|shifts?)\s+(?:back\s+)?(?:from\s+(.+?)\s+)?to\s+(.+)$/i, pol: +1, w: 0.75, obj: (m) => (m[2] ? `${m[3]} over ${m[2]}` : m[3]) },
+  { re: /^(.+?)\s+(?:goes|go|moves?|switch(?:es)?)\s+(\S+(?:\s+\S+)?)\s+instead\s+of\s+(.+)$/i, pol: +1, w: 0.75, obj: (m) => `${m[2]} over ${m[3]}` },
+  { re: /^(.+?)\s+(?:will\s+be|is|are)\s+capped\s+at\s+(.+)$/i, pol: +1, w: 0.75, obj: (m) => `${m[1]} ${m[2]}` },
+  { re: /\b(?:resolved|ruled|determined)\s+that\s+(.+)/i, pol: +1, w: 0.85 },
+  { re: /\b(?:going|we\s+are\s+going)\s+(?:with|w\/)\s+(.+)/i, pol: +1, w: 0.75 },
+  { re: A(String.raw`\bACTOR\s+(?:picked|selected|chose|adopted|adopt|approved)\s+(.+)`), pol: +1, w: 0.85 },
+  { re: /^(.+?)\s+(?:will|shall)\s+(?:drop|stop|discontinue|end|cut)\s+(.+?)(?:\s+(?:entirely|completely))?(?:\s+and\s+(?:reallocate|move|shift)\s+it\s+to\s+(.+))?$/i, pol: +1, w: 0.75, obj: (m) => (m[3] ? `${m[3]} over ${m[2]}` : `no ${m[2]}`) },
+  { re: /;\s*(?:signed\s+off|approved|agreed|confirmed)\s+by\s+.+$/i, pol: +1, w: 0.8, obj: (m) => m.input.replace(/;\s*(?:signed\s+off|approved|agreed|confirmed)\s+by\s+.+$/i, '') },
+  { re: /\s[-–—]\s*(?:finance|legal|hr|ops|security|leadership|product|management|the\s+\w+\s+team)\s+(?:confirmed|approved|signed\s+off|agreed)\b.*$/i, pol: +1, w: 0.8, obj: (m) => m.input.replace(/\s[-–—]\s*.+$/, '') },
+  // rejection forms
+  { re: A(String.raw`\bACTOR\s+(?:have\s+|has\s+)?(?:decided|agreed|voted)\s+(?:not\s+to|against)\s+(.+)`), pol: -1, w: 0.9 },
+  { re: A(String.raw`\bACTOR\s+(?:are|is)\s+not\s+going\s+to\s+(.+)`), pol: -1, w: 0.85 },
+  { re: A(String.raw`\bACTOR\s+(?:won't|will\s+not|will\s+no\s+longer|shall\s+not|must\s+not|do\s+not|don't|never)\s+(?:use|adopt|support|allow|accept|ship|build|do|run|deploy|go\s+with|offer|fund|hire|approve)\s+(.+)`), pol: -1, w: 0.8 },
+  { re: A(String.raw`\bACTOR\s+(?:have\s+|has\s+)?(?:rejected|ruled\s+out|dropped|deprecated|sunset|banned|abandoned|cancelled|canceled|killed|vetoed|declined)\s+(.+)`), pol: -1, w: 0.85 },
+  { re: A(String.raw`\bACTOR\s+(?:are|is|will\s+be)\s+(?:dropping|sunsetting|deprecating|retiring|removing|ending)\s+(?:support\s+for\s+)?(.+)`), pol: -1, w: 0.85 },
+  { re: A(String.raw`\bACTOR\s+(?:have\s+|has\s+)?decided\s+to\s+(?:sunset|deprecate|retire|drop|remove|end|stop|cancel|discontinue)\s+(.+)`), pol: -1, w: 0.9 },
+  { re: /\b(?:stop|stopped|no\s+longer)\s+(?:using|doing|supporting|running|accepting|offering)\s+(.+)/i, pol: -1, w: 0.7 },
+  { re: /(?:^|;\s*)([^;]+?)\s+(?:has\s+been|have\s+been|was|were|is|are)\s+(?:rejected|ruled\s+out|cancelled|canceled|deprecated|banned|vetoed|discontinued|retired|decommissioned|sunset)\b/i, pol: -1, w: 0.85 },
+  // adoption: trailing "..., the team decided." / "..., as agreed with sales on Tuesday."
+  { re: A(String.raw`^(.{6,}?),?\s+ACTOR\s+(?:has\s+|have\s+)?(?:decided|agreed|approved)\s*$`), pol: +1, w: 0.8 },
+  { re: /^(.{6,}?),?\s+as\s+(?:agreed|decided|approved)\b.*$/i, pol: +1, w: 0.85 },
+  // adoption: "X replaces Y" / "X will replace Y"
+  { re: /^(?!(?:we|the\s+team|team)\s)(?:the\s+)?(.+?)\s+(?:replaces|will\s+replace|is\s+replacing|supersedes|(?:has\s+been|was|is)\s+chosen\s+to\s+replace)\s+(.+)$/i, pol: +1, w: 0.8, obj: (m) => `${m[1]} over ${m[2]}` },
+  // adoption: passive "X was chosen / selected / approved (as Y) (over Z)"
+  { re: /^(?:the\s+)?(.+?)\s+(?:has\s+been|have\s+been|was|were|got|is\s+now)\s+(?!chosen\s+to\s+replace)(?:chosen|selected|picked|approved|adopted|agreed|mandated|confirmed|standardi[sz]ed|set|changed|updated(?:\s+and\s+approved)?|signed\s+off)\b\s*(.*)$/i,
+    pol: +1, w: 0.85, obj: (m) => `${m[1]} ${/^(?:over|instead\s+of|rather\s+than|replacing)\b/i.test(m[2]) ? m[2] : ''}` },
+  { re: /\b(?:the\s+)?(?:vendor\s+evaluation|evaluation|rfp|bake-?off|spike|review)\s+(?:is|was|has\s+been)\s+(?:closed|complete|done|finished)\b[^,;]*[,;]?\s*(?:and\s+)?(.+)/i, pol: +1, w: 0.85 },
+  { re: A(String.raw`\bACTOR\s+(?:will\s+|are\s+going\s+to\s+|plan\s+to\s+)?((?:replace|replacing)\s+.+\s+with\s+.+)`), pol: +1, w: 0.8 },
+  // adoption: move/switch from X to Y (also "off X onto Y")
+  { re: A(String.raw`\bACTOR\s+(?:are|is|will(?:\s+be)?|have|has)?\s*((?:moving|migrating|switching|moved|migrated|switched|move|migrate|switch)\s+(?:.+?\s+)?(?:from|off)\s+.+?\s+(?:to|onto)\s+.+)`), pol: +1, w: 0.85 },
+  // adoption: actor approved / signed off on / ratified / mandated X
+  { re: A(String.raw`\bACTOR\s+(?:has\s+|have\s+)?(?:approved|signed\s+off\s+on|signed\s+off|ratified|mandated|green-?lit|greenlit|endorsed)\s+(.+)`), pol: +1, w: 0.85 },
+  { re: /\bconsensus\s+(?:in\s+the\s+\w+\s+)?(?:was|is)\s+(?:to\s+|that\s+)?(.+)/i, pol: +1, w: 0.8 },
+  // adoption: decided / agreed / chose
+  { re: A(String.raw`\bACTOR\s+(?:have\s+|has\s+)?(?:decided|agreed|chose|chosen|opted|settled|committed|voted)\s+(?:to\s+|on\s+|for\s+|that\s+|with\s+[\w\s]{1,40}?\s+that\s+)?(.+)`), pol: +1, w: 0.9 },
+  { re: A(String.raw`\bACTOR\s+(?:are|is|will\s+be)\s+(?:going\s+with|moving\s+to|switching\s+to|migrating\s+to|standardi[sz]ing\s+on|adopting|keeping|sticking\s+with|rolling\s+out)\s+(.+)`), pol: +1, w: 0.8 },
+  { re: A(String.raw`\bACTOR\s+(?:are|is|will\s+be)\s+(switching|moving|changing)\s+(.+?\s+to\s+.+)`), pol: +1, w: 0.75, obj: (m) => m[2].replace(/^.+?\s+to\s+/i, '') },
+  { re: A(String.raw`\bACTOR\s+will\s+(?:move|migrate|switch)\s+.*?\s+(?:to|onto)\s+(.+)`), pol: +1, w: 0.75 },
+  { re: A(String.raw`\bACTOR\s+will\s+(?:use|adopt|standardi[sz]e\s+on|go\s+with|move\s+to|switch\s+to|migrate\s+to|run|deploy\s+(?:on|to)|ship|keep|require|enforce|offer)\s+(.+)`), pol: +1, w: 0.7 },
+  { re: A(String.raw`\bACTOR\s+(?:will\s+)?(?:keep|keeps)\s+(.+)`), pol: +1, w: 0.65 },
+  { re: /\b(?:going\s+forward|from\s+now\s+on|effective\s+immediately)[, ]+(.+)/i, pol: +1, w: 0.65 },
+  { re: /^(.+?)\s+(?:will|must|shall)\s+(?:now\s+)?(?:be\s+)?(?:managed|handled|hosted|built|written|approved|required|mandatory|owned)\b.*?(?:going\s+forward|from\s+now\s+on|exclusively|effective)/i, pol: +1, w: 0.7, obj: (m) => m[0] },
+  { re: /^(?!(?:we|i|you|they)\s)(.+?)\s+(?:will|must|shall)\s+(?:go\s+through|run\s+on|use|live\s+in|be\s+(?:hosted|built|written|stored|managed|deployed|handled)\s+(?:on|in|with|through|by))\s+(.+)$/i, pol: +1, w: 0.6, obj: (m) => m[2] },
+  { re: /\blet'?s\s+(?:go\s+with|use|stick\s+with|move\s+to|switch\s+to)\s+(.+)/i, pol: +1, w: 0.6 },
+];
+
+// "X over Y", "X instead of Y", "X rather than Y", "X, not Y"
+const ALTERNATIVE = /^(.*?)\s+(?:over|instead\s+of|rather\s+than|in\s+favou?r\s+of|vs\.?|versus|,\s*not)\s+(.+)$/i;
+// "replace Y with X", "move from Y to X", "migrate off Y to X"
+const REPLACE = /\b(?:replace|replacing)\s+(.+?)\s+with\s+(.+)/i;
+const FROM_TO = /\b(?:from|off)\s+(.+?)\s+(?:to|onto)\s+(.+)/i;
+
+const HEDGES = /\b(?:hypothetically|if\s+we|unless|probably|nothing'?s\s+final|not\s+final|would|option\s+[a-z0-9]\b|maybe|perhaps|might|could|consider|considering|proposal|propose|proposed|suggest|should we|what if|tbd|to be decided|open question|\?)/i;
+
+function clean(s) {
+  return s.replace(/[.;!]+$/, '').replace(/\s+/g, ' ').trim();
+}
+
+function splitOptions(phrase) {
+  return phrase
+    .split(/\s*(?:,|\band\b|\bor\b|\/)\s*/i)
+    .map(optionKey)
+    .filter(Boolean)
+    .slice(0, 4);
+}
+
+/** Parse the object of a decision into chosen / rejected options. */
+const NEG_CLAUSE = /(?:^|[;,]|\band\b|\bbut\b)\s*(?:no\s+(?:new\s+|more\s+)?|not\s+|retire\s+|retiring\s+|drop\s+|dropping\s+|deprecate\s+|deprecating\s+|stop\s+using\s+|sunset\s+|remove\s+|phase\s+out\s+|move\s+(?:away\s+)?off\s+)(?:the\s+)?([^;,.]+)/gi;
+const REVERSAL_VERB = /^(?:revers(?:e|ing)|revert(?:ing)?|roll(?:ing)?\s+back|scrap(?:ping)?|undo(?:ing)?|abolish(?:ing)?|end(?:ing)?|cancel(?:l?ing)?|freez(?:e|ing))\s+(?:the\s+)?/i;
+
+export function parseOptions(object, polarity) {
+  let obj = clean(object).replace(/^(?:we|the\s+team|team)\s+(?:are|is|will|have|has)?\s*(?:be\s+)?/i, '').replace(/^(?:to|on|for|that|with|use|using|adopt|the)\s+/i, '');
+  if (REVERSAL_VERB.test(obj)) { polarity = -polarity; obj = obj.replace(REVERSAL_VERB, ''); }
+  let chosen = [], rejected = [];
+  // Pull negative sub-clauses ("...; no new Angular code", "... and retire Jenkins") into rejected.
+  const negs = [];
+  obj = obj.replace(NEG_CLAUSE, (_, x) => { negs.push(optionKey(cut(x))); return ' '; }).trim();
+  const done = (r) => {
+    const res = polarity < 0 ? { chosen: [], rejected: [...r.chosen, ...r.rejected] } : r;
+    res.rejected = [...new Set([...res.rejected, ...negs.filter(Boolean)])];
+    return res;
+  };
+  if (!obj) return { ...done({ chosen: [], rejected: [] }), polarity };
+
+  let m = obj.match(REPLACE);
+  if (m) {
+    rejected = splitOptions(m[1]);
+    chosen = splitOptions(cut(m[2]));
+  } else if ((m = obj.match(FROM_TO))) {
+    rejected = splitOptions(m[1]);
+    chosen = splitOptions(cut(m[2]));
+  } else if ((m = obj.match(ALTERNATIVE))) {
+    chosen = splitOptions(cutLeft(m[1]));
+    rejected = splitOptions(cut(m[2]));
+  } else {
+    chosen = [optionKey(cut(obj))].filter(Boolean);
+  }
+  return { ...done({ chosen, rejected }), polarity };
+}
+
+// Trim trailing clauses ("because ...", "for the billing service", "by Q3").
+function cut(s) {
+  return s.split(/\s+(?:because|since|as|so\s+that|due\s+to|for\s+now|until|by\s+q\d|by\s+\d|starting|from\s+q\d|effective|after|before|which|who|where|when|unless|except|across|going\s+forward|through|on\s+the|for\s+(?:the|all|our)|in\s+(?:the|all|our)|within)\b/i)[0];
+}
+// For the left side of "X over Y": keep the last noun-ish chunk ("use Postgres" -> "Postgres").
+function cutLeft(s) {
+  const parts = s.split(/\s+(?:use|using|adopt|with|on|to)\s+/i);
+  return parts[parts.length - 1];
+}
+
+/** Extract decision candidates from one sentence. */
+const CONTRACTIONS = [[/\bwe've\b/gi, 'we have'], [/\bwe're\b/gi, 'we are'], [/\bwe'll\b/gi, 'we will'],
+  [/\bwon't\b/gi, 'will not'], [/\bdon't\b/gi, 'do not'], [/\bthey've\b/gi, 'they have'], [/\bit's\b/gi, 'it is'],
+  [/[’‘]/g, "'"]];
+function normalize(s) {
+  let t = s;
+  for (const [re, rep] of CONTRACTIONS) t = t.replace(re, rep);
+  return t;
+}
+// Reported speech is not our decision: customer quotes, "X said ...", text in quotation marks.
+const HISTORICAL = /^\s*(?:last|in)\s+(?:year|quarter|month|20\d\d)\b|\bback\s+in\s+20\d\d\b/i;
+const REPORTED = /\b(?:vendor|customer|client|partner|they|he|she|analyst)s?\s+(?:said|says|told\s+us|mentioned|claimed)\b|^\s*(?:customer|client|user|prospect)s?\s+(?:quote|said|says|feedback|wrote)\b|^\s*["“]|\b(?:said|says|told\s+us|wrote)\s*[:,]?\s*["“]/i;
+
+export function extractFromSentence(sentence, { native = false, heading = '' } = {}) {
+  const s = clean(normalize(sentence));
+  if (s.length < 8 || s.length > 400) return null;
+  if (!native && (REPORTED.test(s) || HISTORICAL.test(s))) return null;
+
+  for (const cue of (native && s.includes(';') ? [] : CUES)) {
+    const m = s.match(cue.re);
+    if (!m) continue;
+    const object = cue.obj ? cue.obj(m) : m[1];
+    if (!object || object.trim().length < 2) continue;
+    const hedged = HEDGES.test(s);
+    if (hedged && !native) return null;
+    const { chosen, rejected, polarity } = parseOptions(object, cue.pol);
+    const subjectTerms = [...new Set(terms(`${heading} ${s}`))].slice(0, 16);
+    if (!chosen.length && !rejected.length) continue;
+    return {
+      statement: s,
+      polarity,
+      chosen,
+      rejected,
+      subjectTerms,
+      confidence: native ? Math.max(0.95, cue.w) : cue.w,
+      source: native ? 'native' : 'pattern',
+      quantities: quantities(s),
+      evidence: { text: s, heading },
+    };
+  }
+
+  if (native) {
+    // Native decision items are decisions even without a cue phrase:
+    // "Postgres for the billing service" / "No Friday deploys" / "Backups are retained for 35 days".
+    // Split clauses so "Okta for SSO; Azure AD was ruled out" yields chosen okta, rejected azure-ad.
+    const clauses = s.split(/\s*;\s*/);
+    let polarity = +1;
+    const chosen = [], rejected = [];
+    clauses.forEach((cl, i) => {
+      const negPassive = cl.match(/^(.+?)\s+(?:was|were|is|are|has\s+been)\s+(?:ruled\s+out|rejected|discontinued|banned|not\s+allowed|prohibited|dropped|deprecated|retired|decommissioned|sunset|replaced)\b/i);
+      if (negPassive) { rejected.push(optionKey(negPassive[1])); return; }
+      const neg = /^\s*(?:no|never|don't|do\s+not|stop|avoid|ban)\b|\b(?:does|do|is|are|will|can)\s+not\b|\bnot\s+allowed\b/i.test(cl);
+      // Only named options become options; other words stay in the subject.
+      const named = terms(cl).filter((t) => KNOWN_OPTIONS.has(t));
+      if (neg) {
+        rejected.push(...(named.length ? named : [optionKey(cut(cl.replace(/^\s*(?:no|never|don't|do\s+not|stop|avoid|ban)\s+/i, '')))]));
+        if (i === 0 && !named.length) polarity = -1;
+      } else chosen.push(...named);
+    });
+    return {
+      statement: s,
+      polarity,
+      chosen: [...new Set(chosen)].filter(Boolean),
+      rejected: [...new Set(rejected)].filter(Boolean),
+      subjectTerms: [...new Set(terms(`${heading} ${s}`))].slice(0, 20),
+      confidence: 0.95,
+      quantities: quantities(s),
+      source: 'native',
+      evidence: { text: s, heading },
+    };
+  }
+  return null;
+}
+
+/**
+ * Extract decisions from an ADF document or plain text.
+ * @param {object|string} body ADF object/JSON string, or plain text when opts.plain
+ * @returns {object[]} decision candidates (deduplicated by statement)
+ */
+export function extractDecisions(body, { plain = false, native = false } = {}) {
+  const blocks = plain
+    ? sentences(body).map((text) => ({ kind: native ? 'decision' : 'text', text, heading: '' }))
+    : blocksFromAdf(body);
+  const seen = new Set();
+  const out = [];
+  const DECISION_HEADING = /\b(?:decisions?|decision\s+outcome|outcomes?|resolutions?|agreed|what\s+we\s+decided)\b/i;
+  for (const b of blocks) {
+    if (b.isHeading) continue;
+    if (b.kind === 'decision' || (!plain && DECISION_HEADING.test(b.heading || ''))) {
+      if (b.state && b.state !== 'DECIDED') continue;
+      const d = extractFromSentence(b.text, { native: true, heading: b.heading });
+      if (d && !seen.has(d.statement)) {
+        seen.add(d.statement);
+        out.push({ ...d, localId: b.localId, mentions: b.mentions });
+      }
+      continue;
+    }
+    for (const sent of sentences(b.text)) {
+      const d = extractFromSentence(sent, { heading: b.heading });
+      if (d && !seen.has(d.statement)) {
+        seen.add(d.statement);
+        out.push({ ...d, mentions: b.mentions });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Statements to check against the ledger. A guardrail must catch any sentence
+ * that contradicts an active decision, not only sentences phrased as decisions,
+ * so every sentence is parsed; cue-phrased decisions keep their higher confidence.
+ */
+export function checkableStatements(body, { plain = false } = {}) {
+  const decided = extractDecisions(body, { plain });
+  const seen = new Set(decided.map((d) => d.statement));
+  const blocks = plain ? sentences(body).map((text) => ({ text, heading: '' })) : blocksFromAdf(body).filter((b) => !b.isHeading);
+  const extra = [];
+  for (const b of blocks) {
+    for (const sent of sentences(b.text)) {
+      const d = extractFromSentence(sent, { native: true, heading: b.heading });
+      if (!d || seen.has(d.statement)) continue;
+      if (/\?\s*$/.test(sent) || HEDGES.test(sent) || REPORTED.test(sent)) continue;
+      seen.add(d.statement);
+      extra.push({ ...d, source: 'statement', confidence: 0.7 });
+    }
+  }
+  return [...decided, ...extra];
+}

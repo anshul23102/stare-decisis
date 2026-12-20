@@ -1,0 +1,402 @@
+[
+ {
+  "t": "Decision: we're moving the nightly ETL from Airflow to Dagster starting Q2.",
+  "dec": true
+ },
+ {
+  "t": "Should we consider moving the ETL to Dagster? Thoughts?",
+  "dec": false
+ },
+ {
+  "t": "Agreed in standup - no more force-pushes to main, branch protection goes on today.",
+  "dec": true
+ },
+ {
+  "t": "I propose we add branch protection to main - can folks weigh in by Friday?",
+  "dec": false
+ },
+ {
+  "t": "After review with Legal, we will use the Apache-2.0 license for the public SDK.",
+  "dec": true
+ },
+ {
+  "t": "Maybe we could try LinkedIn ads instead of Facebook next quarter.",
+  "dec": false
+ },
+ {
+  "t": "Final call: support tickets tagged P1 get a human response within 30 minutes, 24/7.",
+  "dec": true
+ },
+ {
+  "t": "If legal approves Apache-2.0, then we'd publish the SDK under it.",
+  "dec": false
+ },
+ {
+  "t": "The committee approved switching our payroll provider to Deel effective March 1.",
+  "dec": true
+ },
+ {
+  "t": "Action item: Priya to draft the password policy update by Thursday.",
+  "dec": false
+ },
+ {
+  "t": "We've decided to retire the on-prem Exchange server and migrate all mailboxes to Microsoft 365.",
+  "dec": true
+ },
+ {
+  "t": "Deployed v2.3.1 to staging, smoke tests passing.",
+  "dec": false
+ },
+ {
+  "t": "Going with Postgres over Mongo for the orders service. Closing this.",
+  "dec": true
+ },
+ {
+  "t": "Last year the team decided to use MongoDB for the catalog service.",
+  "dec": false
+ },
+ {
+  "t": "Status: Accepted. We adopt OpenTelemetry as the single tracing standard across all services.",
+  "dec": true
+ },
+ {
+  "t": "Sarah mentioned that finance might require VP approval for large expenses.",
+  "dec": false
+ },
+ {
+  "t": "Marketing will drop the Facebook ads budget entirely and reallocate it to LinkedIn for H1.",
+  "dec": true
+ },
+ {
+  "t": "I think Postgres would be a better fit than Mongo here, personally.",
+  "dec": false
+ },
+ {
+  "t": "Per today's sync, the minimum password length is now 14 characters for all staff accounts.",
+  "dec": true
+ },
+ {
+  "t": "Meeting moved to 3pm Thursday, same Zoom link.",
+  "dec": false
+ },
+ {
+  "t": "Line 3 will run two shifts instead of three from next Monday; this has been signed off by the plant manager.",
+  "dec": true
+ },
+ {
+  "t": "Option A: Okta. Option B: Azure AD. Pros and cons below.",
+  "dec": false
+ },
+ {
+  "t": "The clinical governance board resolved that all discharge summaries must be co-signed by a consultant.",
+  "dec": true
+ },
+ {
+  "t": "Can someone confirm whether we're still supporting Android 9?",
+  "dec": false
+ },
+ {
+  "t": "ok we're going w/ Vite, webpack config gets deleted in this PR",
+  "dec": true
+ },
+ {
+  "t": "We'll revisit the deploy freeze question in next week's retro.",
+  "dec": false
+ },
+ {
+  "t": "Expense claims over $500 now require VP approval - finance confirmed this morning.",
+  "dec": true
+ },
+ {
+  "t": "Still waiting on procurement to get back to us on Supplier B's quote.",
+  "dec": false
+ },
+ {
+  "t": "We chose Okta as the IdP; Azure AD is out.",
+  "dec": true
+ },
+ {
+  "t": "Per the vendor, Freshdesk could be migrated in about six weeks.",
+  "dec": false
+ },
+ {
+  "t": "Decided: the mobile app will not support Android versions below 10.",
+  "dec": true
+ },
+ {
+  "t": "It would be nice if PRs had two approvals, but no one has agreed to that yet.",
+  "dec": false
+ },
+ {
+  "t": "The team agreed to freeze all non-critical deploys from Dec 20 through Jan 3.",
+  "dec": true
+ },
+ {
+  "t": "Blocked on infra - the Terraform state bucket permissions aren't set up.",
+  "dec": false
+ },
+ {
+  "t": "Remote work policy: everyone is expected in office Tuesdays and Thursdays, effective February.",
+  "dec": true
+ },
+ {
+  "t": "Context: the current backup retention is 90 days, which costs about $3k/month.",
+  "dec": false
+ },
+ {
+  "t": "We will standardize on Terraform for all new infra; CloudFormation stacks stay as-is until decommissioned.",
+  "dec": true
+ },
+ {
+  "t": "Recommendation (pending approval): cap the booth budget at $40k.",
+  "dec": false
+ },
+ {
+  "t": "Resolution: refunds will be issued as store credit only for orders older than 60 days.",
+  "dec": true
+ },
+ {
+  "t": "We need to decide on the warehouse before end of month.",
+  "dec": false
+ },
+ {
+  "t": "Locked in: the conference booth budget is capped at $40k.",
+  "dec": true
+ },
+ {
+  "t": "Not sure going biweekly on the newsletter is a good idea, open to discussion.",
+  "dec": false
+ },
+ {
+  "t": "Going forward, all customer contracts will use the new MSA template v4.",
+  "dec": true
+ },
+ {
+  "t": "Agenda: 1) on-call rotation 2) Q3 OKRs 3) AOB.",
+  "dec": false
+ },
+ {
+  "t": "We are keeping the monolith for now and will not split out the billing service this year.",
+  "dec": true
+ },
+ {
+  "t": "The plant manager asked whether two shifts would be enough for Line 3.",
+  "dec": false
+ },
+ {
+  "t": "ADR-017: Use Kafka for inter-service events. Decision outcome: chosen option Kafka, because of replay support.",
+  "dec": true
+ },
+ {
+  "t": "Draft ADR: use Kafka for inter-service events. Status: Proposed, under review.",
+  "dec": false
+ },
+ {
+  "t": "Settled - tier-2 support moves from Zendesk to Freshdesk at end of quarter.",
+  "dec": true
+ },
+ {
+  "t": "Ticket reassigned to the billing team for triage.",
+  "dec": false
+ },
+ {
+  "t": "Leadership approved a 4% merit increase pool for this cycle.",
+  "dec": true
+ },
+ {
+  "t": "Hypothetically, if we dropped IE11 we'd save about two sprints a year.",
+  "dec": false
+ },
+ {
+  "t": "From now on, every PR needs two approvals before merge on the payments repo.",
+  "dec": true
+ },
+ {
+  "t": "John will follow up with the CFO about the capex threshold.",
+  "dec": false
+ },
+ {
+  "t": "The ward will switch to electronic MAR charts on 1 April, paper charts to be withdrawn.",
+  "dec": true
+ },
+ {
+  "t": "Reminder: please submit your leave requests before the 15th.",
+  "dec": false
+ },
+ {
+  "t": "Approved: we'll vendor the GraphQL client instead of depending on the upstream fork.",
+  "dec": true
+ },
+ {
+  "t": "In 2019 the hospital piloted electronic MAR charts on two wards.",
+  "dec": false
+ },
+ {
+  "t": "We've agreed the launch date for the rebrand is May 12.",
+  "dec": true
+ },
+ {
+  "t": "Let's discuss rate limits for the free tier at Tuesday's API review.",
+  "dec": false
+ },
+ {
+  "t": "Supplier B is selected for the stainless fasteners contract; Supplier A was rejected on lead time.",
+  "dec": true
+ },
+ {
+  "t": "Customer reported that refunds are taking longer than 10 days.",
+  "dec": false
+ },
+ {
+  "t": "Decision recorded: backups will be retained for 35 days, not 90.",
+  "dec": true
+ },
+ {
+  "t": "Could we standardize on trunk-based development? It might help with merge conflicts.",
+  "dec": false
+ },
+ {
+  "t": "On-call rotation changes to weekly handoffs on Wednesdays, starting next sprint.",
+  "dec": true
+ },
+ {
+  "t": "Open question: does the EU data residency requirement also apply to logs?",
+  "dec": false
+ },
+ {
+  "t": "We're dropping IE11 support. Done deal.",
+  "dec": true
+ },
+ {
+  "t": "Thanks everyone for joining, notes are below.",
+  "dec": false
+ },
+ {
+  "t": "The newsletter goes biweekly instead of weekly from January.",
+  "dec": true
+ },
+ {
+  "t": "The torque spec for M8 bolts is currently 22 Nm according to the work instruction.",
+  "dec": false
+ },
+ {
+  "t": "Legal signed off: we will not store EU customer data outside eu-west-1.",
+  "dec": true
+ },
+ {
+  "t": "Some people on the team prefer Linear, others want to stay on Jira.",
+  "dec": false
+ },
+ {
+  "t": "Interview loops will be capped at four rounds for all engineering roles.",
+  "dec": true
+ },
+ {
+  "t": "Unless something changes, we'll probably keep the monolith, but nothing's final.",
+  "dec": false
+ },
+ {
+  "t": "We are adopting trunk-based development; long-lived feature branches are no longer allowed.",
+  "dec": true
+ },
+ {
+  "t": "Next steps: gather quotes from three payroll providers and present at the next steering meeting.",
+  "dec": false
+ },
+ {
+  "t": "Closing as Won't Fix - we decided the legacy CSV export stays unsupported.",
+  "dec": true
+ },
+ {
+  "t": "Benchmark results attached - Snowflake was 2.1x faster on our query set.",
+  "dec": false
+ },
+ {
+  "t": "The team picked Linear over Jira for the design org's tracking.",
+  "dec": true
+ },
+ {
+  "t": "HR is exploring whether to cap interview loops at four rounds.",
+  "dec": false
+ },
+ {
+  "t": "Annual leave carryover is limited to five days, as agreed at the HR policy review.",
+  "dec": true
+ },
+ {
+  "t": "FYI the rebrand launch was originally pencilled in for April.",
+  "dec": false
+ },
+ {
+  "t": "We will use Stripe Billing for subscriptions; the Chargebee evaluation is closed.",
+  "dec": true
+ },
+ {
+  "t": "+1, looks good to me",
+  "dec": false
+ },
+ {
+  "t": "Agreed with the CFO: capex threshold raised to $10,000.",
+  "dec": true
+ },
+ {
+  "t": "We tried Vite on a branch last sprint and the build was faster.",
+  "dec": false
+ },
+ {
+  "t": "Final: API rate limit for the free tier is 60 requests per minute.",
+  "dec": true
+ },
+ {
+  "t": "Would it make sense to issue store credit instead of cash refunds for older orders?",
+  "dec": false
+ },
+ {
+  "t": "We decided that the help center will be English-only at launch.",
+  "dec": true
+ },
+ {
+  "t": "Postmortem for INC-2291 is in progress; draft expected Monday.",
+  "dec": false
+ },
+ {
+  "t": "Quality sign-off: torque spec for the M8 bolts changes to 25 Nm across all lines.",
+  "dec": true
+ },
+ {
+  "t": "Leadership is considering a merit pool somewhere between 3% and 5%.",
+  "dec": false
+ },
+ {
+  "t": "Moving forward, incident postmortems are blameless and published within five business days.",
+  "dec": true
+ },
+ {
+  "t": "If the customer signs by Friday, we'd need to use the v4 MSA template.",
+  "dec": false
+ },
+ {
+  "t": "Consensus reached - we will deprecate the v1 REST API on June 30.",
+  "dec": true
+ },
+ {
+  "t": "Pending security review, the team leans toward Stripe Billing.",
+  "dec": false
+ },
+ {
+  "t": "Pricing page will show annual prices by default; signed off by product and marketing.",
+  "dec": true
+ },
+ {
+  "t": "Our competitor recently announced they're deprecating their v1 API.",
+  "dec": false
+ },
+ {
+  "t": "We're going to use Snowflake as the warehouse - the Redshift migration is cancelled.",
+  "dec": true
+ },
+ {
+  "t": "Discussed annual-vs-monthly default on the pricing page; no conclusion yet.",
+  "dec": false
+ }
+]

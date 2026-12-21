@@ -91,6 +91,7 @@ async function plan(id, context) {
   if (got.error) return got;
   const { f, d } = got;
   if (!['OPEN', 'ACKNOWLEDGED'].includes(f.state) || d.status !== 'ACTIVE') return { error: 'This conflict is already settled.' };
+  if (Number(f.came_first)) return { error: 'This decision was recorded first. The newer page or work item is the one to change.' };
   const fix = fixFor(f.statement, d.statement);
   if (!fix) return { error: 'There is no single safe change to suggest here.' };
   const content = await readContent(f.container_key);
@@ -109,7 +110,7 @@ const guarded = async (fn) => { try { return await fn(); } catch (e) { return { 
 export const previewFix = (id, context) => guarded(async () => {
   const p = await plan(id, context);
   if (p.error) return { error: p.error };
-  return { before: p.fix.before, after: p.fix.after, changes: p.fix.changes, checkReason: p.fix.checkReason, where: p.content.product === 'jira' ? 'work item' : 'page', decision: p.d.statement };
+  return { before: p.fix.before, after: p.fix.after, changes: p.fix.changes, checkReason: p.fix.checkReason, checkApproval: p.fix.checkApproval, where: p.content.product === 'jira' ? 'work item' : 'page', decision: p.d.statement };
 });
 
 export const applyFix = (id, expected, context) => guarded(async () => {

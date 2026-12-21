@@ -305,7 +305,7 @@ export async function findingsForContainer(containerKey, { includeResolved = fal
   const res = await sql
     .prepare(`SELECT f.*, d.statement AS decision_statement, d.container_title AS decision_title, d.container_url AS decision_url,
                      d.container_key AS decision_container_key, d.owner_account_id AS decision_owner,
-                     d.decided_at AS decision_decided_at, d.status AS decision_status
+                     d.decided_at AS decision_decided_at, d.status AS decision_status, ${CAME_FIRST} AS came_first
               FROM findings f JOIN decisions d ON d.id = f.decision_id
               WHERE f.container_key = ? AND f.state <> 'DISMISSED' ${includeResolved ? '' : "AND f.state <> 'RESOLVED'"}
               ORDER BY f.score DESC LIMIT 50`)
@@ -316,10 +316,15 @@ export async function findingsForContainer(containerKey, { includeResolved = fal
 
 // The same disagreement is often found from both sides: page A's statement conflicts with the decision recorded on
 // page B, and page B's statement conflicts with the decision recorded on page A. Those two findings are mirrors.
-// Lists and counts show one of them (the older id), and judging one judges both.
+// Lists and counts show the one that measures the newer content against the EARLIER decision, and judging one judges both.
+// decided_at is set once, when a decision is first recorded, so later edits to a page do not change which came first.
+/** 1 when the content of this finding is itself a decision recorded BEFORE the one it is measured against: the other side is the newcomer. */
+const CAME_FIRST = `EXISTS (
+  SELECT 1 FROM decisions o WHERE o.container_key = f.container_key AND o.statement = f.statement AND o.decided_at < d.decided_at)`;
+
 const NOT_MIRRORED_DUPLICATE = `NOT EXISTS (
   SELECT 1 FROM findings m JOIN decisions md ON md.id = m.decision_id
-  WHERE m.state = f.state AND m.id < f.id
+  WHERE m.state = f.state AND (md.decided_at < d.decided_at OR (md.decided_at = d.decided_at AND m.id < f.id))
     AND m.container_key = d.container_key AND m.statement = d.statement
     AND md.container_key = f.container_key AND md.statement = f.statement)`;
 
@@ -330,7 +335,7 @@ const NOT_MIRRORED_DUPLICATE = `NOT EXISTS (
 export async function listOpenFindings({ limit = 25, offset = 0, state = 'OPEN' } = {}) {
   const res = await sql
     .prepare(`SELECT f.*, d.statement AS decision_statement, d.container_title AS decision_title, d.container_url AS decision_url,
-                     d.container_key AS decision_container_key, d.owner_account_id AS decision_owner, d.decided_at AS decision_decided_at, d.status AS decision_status
+                     d.container_key AS decision_container_key, d.owner_account_id AS decision_owner, d.decided_at AS decision_decided_at, d.status AS decision_status, ${CAME_FIRST} AS came_first
               FROM findings f JOIN decisions d ON d.id = f.decision_id
               WHERE f.state = ? AND d.status = 'ACTIVE' AND ${NOT_MIRRORED_DUPLICATE}
               ORDER BY f.score DESC, f.updated_at DESC LIMIT ${(Number(limit) | 0) + 1} OFFSET ${Number(offset) | 0}`)
@@ -404,7 +409,7 @@ export async function setFindingState(id, state, { actorAccountId, actorKind = '
 }
 
 export async function getFinding(id) {
-  const res = await sql.prepare(`SELECT * FROM findings WHERE id = ?`).bindParams(id).execute();
+  const res = await sql.prepare(`SELECT f.*, ${CAME_FIRST} AS came_first FROM findings f LEFT JOIN decisions d ON d.id = f.decision_id WHERE f.id = ?`).bindParams(id).execute();
   return res.rows[0] || null;
 }
 

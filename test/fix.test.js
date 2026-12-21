@@ -28,6 +28,13 @@ test('a sentence that announces a change says that nothing changes', () => {
   assert.equal(fix('We are cutting the onboarding course to one week', 'The onboarding course lasts 2 weeks'), 'We are keeping the onboarding course at 2 weeks');
 });
 
+test('an approval in front of the sentence does not hide the fix, but is pointed out', () => {
+  const f = suggestFix('Sales leadership approved this: Enterprise trials will be extended to 30 days starting next month', D(TRIAL));
+  assert.equal(f.after, 'Sales leadership approved this: Enterprise trials will stay at 14 days');
+  assert.equal(f.checkApproval, true);
+  assert.equal(suggestFix('Partners will sign in with Azure AD', D(SSO)).checkApproval, false);
+});
+
 test('facts about the past and destinations are left alone', () => {
   assert.equal(fix("We refunded Contoso's annual plan after 5 months", 'Annual plans are refundable only within 30 days of purchase'), null);
   assert.equal(fix('Orders to Spain are shipped with UPS', 'We ship orders only with DHL'), null);

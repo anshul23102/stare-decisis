@@ -69,7 +69,8 @@ test('nothing is written when it should not be', async () => {
   w.writeStatus = 200; w.hidden = ['confluence:page:1']; await refuse(/access to both sides/);
   w.hidden = []; w.decision.status = 'SUPERSEDED'; await refuse(/already settled/);
   w.decision.status = 'ACTIVE'; w.finding.state = 'DISMISSED'; await refuse(/already settled/);
-  w.finding.state = 'OPEN'; w.page.status = 'draft'; await refuse(/not published/);
+  w.finding.state = 'OPEN'; w.finding.came_first = 1; await refuse(/recorded first/);
+  w.finding.came_first = 0; w.page.status = 'draft'; await refuse(/not published/);
 });
 
 test('only the person who applied a change can undo it here', async () => {

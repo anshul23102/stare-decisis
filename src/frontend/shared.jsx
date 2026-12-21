@@ -116,6 +116,7 @@ export function FixButton({ id, onDone, appearance = 'primary' }) {
                     <Text>Changes {data.changes.map((c) => `“${c.from}” to “${c.to}”`).join(' and ')}, to match the earlier decision:</Text>
                     <Quote>{data.decision}</Quote>
                     {data.checkReason ? <SectionMessage appearance="warning" title="Check the reason too"><Text>The sentence explains the old choice. Its reason may need rewriting by hand.</Text></SectionMessage> : null}
+                    {data.checkApproval ? <SectionMessage appearance="warning" title="Check with whoever agreed to this"><Text>The sentence says someone approved or agreed to the old wording. Make sure they are fine with the corrected one.</Text></SectionMessage> : null}
                     <Text size="small">Only this sentence changes. It is saved under your name in the {data.where} history.</Text>
                   </>
                 ) : null}
@@ -162,7 +163,7 @@ export function FindingCard({ finding, onChanged }) {
   return (
     <SectionMessage
       appearance={finding.relation === 'REVERSAL' ? 'warning' : 'discovery'}
-      title={finding.state === 'ACKNOWLEDGED' ? 'Acknowledged conflict' : 'Possible conflict with an earlier decision'}
+      title={finding.state === 'ACKNOWLEDGED' ? 'Acknowledged conflict' : finding.cameFirst ? 'Newer content contradicts this decision' : 'Possible conflict with an earlier decision'}
       actions={[
         <SectionMessageAction key="rovo" onClick={askRovo}>Ask Stare Decisis</SectionMessageAction>,
         ...(finding.state === 'OPEN'
@@ -188,7 +189,7 @@ export function FindingCard({ finding, onChanged }) {
         {finding.explain ? <Text size="small">{finding.explain.points.join(' ')}</Text> : null}
         <Text><Strong>Here:</Strong></Text>
         <Quote>{finding.statement}</Quote>
-        <Text><Strong>Decided earlier</Strong>{d.decidedAt ? ` on ${formatDate(d.decidedAt)}` : ''}{d.title ? ' in ' : ''}{d.url ? <Link href={d.url} openNewTab>{d.title}</Link> : d.title}</Text>
+        <Text><Strong>{finding.cameFirst ? 'Written later' : 'Decided earlier'}</Strong>{d.decidedAt ? ` on ${formatDate(d.decidedAt)}` : ''}{d.title ? ' in ' : ''}{d.url ? <Link href={d.url} openNewTab>{d.title}</Link> : d.title}</Text>
         <Quote>{d.statement}</Quote>
         {d.ownerAccountId ? <Inline space="space.050" alignBlock="center"><Text>Owner:</Text><User accountId={d.ownerAccountId} /></Inline> : null}
         {finding.explain ? <Text size="small"><Strong>Next step:</Strong> {finding.explain.nextSteps[0]}</Text> : <Text size="small">{finding.reason}</Text>}

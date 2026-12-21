@@ -138,7 +138,8 @@ export function reverseEdits(text, edits) {
 export function suggestFix(statement, decision) {
   const text = String(statement || '');
   if (!text || !decision?.statement) return null;
-  if (REPORTS_PAST.test(text)) return null;
+  // "Sales approved this: trials will be extended": the part after the colon is what the sentence says
+  if (REPORTS_PAST.test(text.replace(/^[^:]{1,60}:\s+/, ''))) return null;
   const found = candidate(text, decision);
   const c = found && asNoChange(text, found);
   if (!c) return null;
@@ -148,7 +149,9 @@ export function suggestFix(statement, decision) {
   if (!nu || ['CONFLICT', 'REVERSAL'].includes(relate(nu, decision, { sim: 0.7 }).relation)) return null;
   return { kind: c.kind, before: text, after, edits: c.edits, changes: c.edits.map((e) => ({ from: text.slice(e.start, e.end), to: e.to })),
     // the author's reason may have been about the old choice ("..., because the document model fits")
-    checkReason: /\b(?:because|since|due\s+to|so\s+that|as\s+it)\b/i.test(text) };
+    checkReason: /\b(?:because|since|due\s+to|so\s+that|as\s+it)\b/i.test(text),
+    // people agreed to the old wording, not to the corrected one
+    checkApproval: /\b(?:approved|agreed|decided|signed\s+off|confirmed|voted|committed)\b/i.test(text) };
 }
 
 const HOLDS_TEXT = (n) => Array.isArray(n?.content) && n.content.some((c) => c.type === 'text');

@@ -9,6 +9,8 @@ mistake would happen, when new work contradicts an earlier decision. It needs no
 Teamwork Graph integration, Best Marketplace published app.
 **App ID:** `ari:cloud:ecosystem::app/381760a4-be77-4c7b-97ba-4db29d17040d`
 
+> **Right after installing:** the app scans your whole site in the background at about two pages a second (roughly 10 minutes for 650 pages). Open the Ledger straight away and load the sample (step 1); it appears within about 30 seconds. Questions put to the Rovo agent or the MCP tools can say "nothing found" until the first scan reaches the relevant pages, so give a fresh install a few minutes if you start there. The Ledger's *Pages and issues checked* counter shows the progress.
+
 ## The golden journey
 
 1. **Load the sample.** Confluence → Apps → **Decision Ledger** → *Decisions* tab → **Add sample content**. A progress bar

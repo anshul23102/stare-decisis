@@ -7,7 +7,8 @@
 //   3. Score = retrieval relevance x relation strength x confidences; flag only
 //      above a threshold, always returning the quoted evidence for both sides.
 
-import { terms, jaccard, FAMILIES, KNOWN_OPTIONS, quantitiesDiffer } from './text.js';
+import { terms, stem, jaccard, FAMILIES, KNOWN_OPTIONS, quantitiesDiffer } from './text.js';
+import { stanceOf, valueClash, complementaryRanges, geographiesIn } from './stance.js';
 import { compatibleOptions } from './concepts.js';
 import { inForce } from './facets.js';
 
@@ -182,6 +183,35 @@ function relateCore(nu, old, sim = 0) {
     }
   }
 
+  // Stance layer: a permission flip or a clash of weekdays, regions or licences, on a clearly shared subject.
+  if (nu.statement && old.statement) {
+    const sharedTopic = nuTopic.filter((t) => oldTopic.includes(t));
+    // The option itself ("office") is removed from the subject, so a shared option counts as shared ground; so does a shared
+    // restriction noun ("freeze" in "frozen ..." and "lifting the freeze").
+    if (anySame(nChosen, oChosen)) sharedTopic.push('(same option)', '(same option)');
+    if (/\b(?:freez|froz|moratorium|ban\b|lockdown)/.test(nu.statement.toLowerCase()) && /\b(?:freez|froz|moratorium|ban\b|lockdown)/.test(old.statement.toLowerCase())) sharedTopic.push('(same restriction)');
+    const clearlyShared = sharedTopic.length >= 2 || (sharedTopic.length >= 1 && lexical >= 0.3) || sim >= SEMANTIC_STRONG_SIM;
+    // Different jurisdictions ("UK customers" and "EU customers") are different scopes, like plans and audiences.
+    const geoA = geographiesIn(old.statement), geoB = geographiesIn(nu.statement);
+    const otherJurisdiction = geoA.size && geoB.size && [...geoA].every((g) => !geoB.has(g));
+    if (clearlyShared && !otherJurisdiction) {
+      // Values only clash between two positive claims: "deploy on Tuesdays" does not contradict "do not deploy on Fridays".
+      const clash = nu.polarity === old.polarity ? valueClash(nu.statement, old.statement) : null;
+      if (clash) {
+        const label = { days: 'days', regions: 'regions', licences: 'licences' }[clash.kind];
+        return { relation: 'CONFLICT', strength: 0.95, floor: 0.7, bypassOnlyFor: true, overlap, reason: `Names ${label} ${clash.b.join(', ')} where an earlier decision named ${clash.a.join(', ')}.` };
+      }
+      const before = stanceOf(old.statement), now = stanceOf(nu.statement);
+      if (before && now && before !== now && !complementaryRanges(old.statement, nu.statement)) {
+        // An exclusive rule ("only for internal staff", "stored only in eu-central-1") is broken by anyone else being let in, so the
+        // scope guards in relate() must not clear it.
+        const exclusive = before === 'RESTRICT' && /\bonly\s+(?:for|to|by|available|enabled|allowed|open)\b/i.test(old.statement);
+        return { relation: 'CONFLICT', strength: 0.95, floor: 0.7, bypassOnlyFor: exclusive, bypassAudience: exclusive, overlap,
+          reason: before === 'RESTRICT' ? 'Loosens a rule that an earlier decision set (it permits what that decision restricted).' : 'Restricts something that an earlier decision allowed.' };
+      }
+    }
+  }
+
   // Same choice, same stance: a re-decision / duplicate (useful to link, not flag).
   hit = anySame(nChosen, oChosen) || anySame(nRej, oRej);
   if (hit && nu.polarity === old.polarity) {
@@ -202,7 +232,10 @@ const heads = (xs) => (xs || []).map((o) => String(o).split(' ')[0]);
  * @returns {{relation:string, strength:number, reason:string, overlap:number}}
  */
 export const TIER_TERMS = new Set(['free', 'basic', 'starter', 'premium', 'pro', 'enterprise', 'business', 'trial', 'paid', 'gold', 'silver', 'platinum']);
-export const AUDIENCE_TERMS = new Set(['employee', 'contractor', 'partner', 'vendor', 'customer', 'intern', 'admin', 'student']);
+export const AUDIENCE_TERMS = new Set(['employee', 'contractor', 'partner', 'vendor', 'customer', 'intern', 'admin', 'student',
+  'marketing', 'finance', 'sales', 'legal', 'engineering', 'analytics', 'mobile', 'web', 'desktop', 'internal', 'external', 'staging', 'production',
+  // kinds of artifact: an API and an SDK are different subjects even when both are "licensed under ..."
+  'api', 'sdk', 'library', 'documentation', 'docs', 'plugin', 'cli', 'website']);
 
 export function relate(nu, old, { sim = 0 } = {}) {
   const nuTerms = new Set([...(nu.subjectTerms || []), ...terms(nu.statement)]);
@@ -228,14 +261,18 @@ export function relate(nu, old, { sim = 0 } = {}) {
   const carvedBack = hit(nu.facets?.exceptions, oldTerms);
   if (carvedBack.length) return { relation: 'RELATED', strength: 0.2, overlap: base.overlap, reason: `This excludes the case the earlier decision covers (${carvedBack.join(', ')}).` };
 
+  const bypassAudience = !!base.bypassAudience, bypassOnlyFor = !!base.bypassOnlyFor || bypassAudience;
   // Different customer tiers or audiences ("Premium customers" versus "Free customers", employees versus partners) make
   // two rules about the same topic, not a clash. Only applies when both sides name one, so it stays cautious.
-  for (const [kind, group] of [['tier', TIER_TERMS], ['audience', AUDIENCE_TERMS]]) {
+  for (const [kind, group] of bypassAudience ? [] : [['tier', TIER_TERMS], ['audience', AUDIENCE_TERMS]]) {
     // A group named only as an exception ("except for contractors") is who the rule leaves out, not who it is for.
     const left = new Set([...(old.facets?.exceptions || []), ...(nu.facets?.exceptions || [])]);
-    const a = [...group].filter((t) => oldTerms.has(t) && !left.has(t));
-    const b = [...group].filter((t) => nuTerms.has(t) && !left.has(t));
-    if (a.length && b.length && !a.some((t) => nuTerms.has(t))) {
+    // The text pipeline stems words ("marketing" becomes "market"), so compare stems, not the words in the list.
+    // "free tier" is merged into one token ("free-tier") by the text pipeline, so look inside hyphenated tokens too.
+    const has = (set, t) => set.has(stem(t)) || [...set].some((x) => x.includes('-') && x.split('-').includes(t));
+    const a = [...group].filter((t) => has(oldTerms, t) && !left.has(stem(t)) && !left.has(t));
+    const b = [...group].filter((t) => has(nuTerms, t) && !left.has(stem(t)) && !left.has(t));
+    if (a.length && b.length && !a.some((t) => has(nuTerms, t))) {
       return { relation: 'RELATED', strength: 0.2, overlap: base.overlap, reason: `These cover different ${kind === 'tier' ? 'plans' : 'audiences'} (${a.join(', ')} versus ${b.join(', ')}).` };
     }
   }
@@ -243,14 +280,15 @@ export function relate(nu, old, { sim = 0 } = {}) {
   // A decision limited to one scope does not bind another.
   let factor = 1;
   const limited = old.facets?.onlyFor;
-  if (limited?.length && !hit(limited, nuTerms).length) {
+  if (!bypassOnlyFor && limited?.length && !hit(limited, nuTerms).length) {
     return { relation: 'RELATED', strength: 0.2, overlap: base.overlap, reason: `The earlier decision applies only to ${limited.join(' ')}, which this does not cover.` };
   }
   const limitedNew = nu.facets?.onlyFor;
-  if (limitedNew?.length && !hit(limitedNew, oldTerms).length) {
+  if (!bypassOnlyFor && limitedNew?.length && !hit(limitedNew, oldTerms).length) {
     return { relation: 'RELATED', strength: 0.2, overlap: base.overlap, reason: `This applies only to ${limitedNew.join(' ')}, which the earlier decision does not cover.` };
   }
 
+  if (base.floor) return { ...base, strength: Math.round(base.strength * 100) / 100 };
   // A preference is weaker to contradict than a requirement.
   factor *= MODALITY_WEIGHT[old.facets?.modality || 'WILL'] ?? 1;
   factor *= Math.sqrt(MODALITY_WEIGHT[nu.facets?.modality || 'WILL'] ?? 1);
@@ -297,7 +335,7 @@ export function findConflicts(newDecisions, index, { threshold = 0.45, excludeId
       const sim = sims?.get(c.id) || 0;
       const rel = relate(nu, old, { sim });
       const relevance = Math.max(Math.min(1, c.score / top) * 0.5 + Math.min(1, rel.overlap * 2) * 0.5, semanticRelevance(sim));
-      const score = rel.strength * (0.55 + 0.45 * relevance) * Math.sqrt((nu.confidence ?? 0.7) * (old.confidence ?? 0.7));
+      const score = rel.strength * (0.55 + 0.45 * Math.max(relevance, rel.floor || 0)) * Math.sqrt((nu.confidence ?? 0.7) * (old.confidence ?? 0.7));
       if (rel.relation === 'NONE') continue;
       findings.push({
         decisionId: c.id,

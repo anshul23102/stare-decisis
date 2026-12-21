@@ -6,7 +6,7 @@
 import { extractFromSentence } from './extract.js';
 import { relate, subjectOf, GENERIC_STEMS, TIER_TERMS, AUDIENCE_TERMS } from './conflict.js';
 import { inForce } from './facets.js';
-import { terms, jaccard } from './text.js';
+import { terms, stem, jaccard } from './text.js';
 import { confidenceBand } from './explain.js';
 
 const list = (xs) => (xs || []).filter(Boolean).join(', ');
@@ -51,10 +51,10 @@ export function buildEvidence(finding, decision, { sim = null } = {}) {
     { title: 'The rule that fired', detail: rel.reason || 'The statements are related but do not clearly disagree.' },
   ];
 
-  const nuTier = [...TIER_TERMS].filter((t) => new Set(terms(finding.statement)).has(t));
-  const oldTier = [...TIER_TERMS].filter((t) => new Set([...(old.subjectTerms || []), ...terms(old.statement)]).has(t));
-  const nuAud = [...AUDIENCE_TERMS].filter((t) => new Set(terms(finding.statement)).has(t));
-  const oldAud = [...AUDIENCE_TERMS].filter((t) => new Set([...(old.subjectTerms || []), ...terms(old.statement)]).has(t));
+  const nuTier = [...TIER_TERMS].filter((t) => new Set(terms(finding.statement)).has(stem(t)));
+  const oldTier = [...TIER_TERMS].filter((t) => new Set([...(old.subjectTerms || []), ...terms(old.statement)]).has(stem(t)));
+  const nuAud = [...AUDIENCE_TERMS].filter((t) => new Set(terms(finding.statement)).has(stem(t)));
+  const oldAud = [...AUDIENCE_TERMS].filter((t) => new Set([...(old.subjectTerms || []), ...terms(old.statement)]).has(stem(t)));
   const nuSet = new Set([...(nu.subjectTerms || []), ...terms(nu.statement)]);
   const oldSet = new Set([...(old.subjectTerms || []), ...terms(old.statement)]);
   const clashing = (a, b) => a.length && b.length && !a.some((t) => b.includes(t));

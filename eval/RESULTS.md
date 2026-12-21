@@ -173,3 +173,41 @@ null bytes, emoji and right-to-left text, comma and parenthesis soup. **No input
 5,000-paragraph page, 214 ms). Over-long sentences are rejected immediately, so a second probe aims at the dangerous case, 12,702
 pathological sentences just under the 400-character cap run through every cue: **worst case 7 ms**, no catastrophic backtracking.
 The guard test in `test/robustness.test.js` keeps a future cue from reintroducing a slow pattern.
+
+## Conflict recall on ordinary wording: the stance layer (`src/engine/stance.js`)
+
+The weakest number in the project was conflict recall on everyday wording (50% to 67% on the held-out sets). Reading the misses showed
+the engine usually recognised the subject ("same topic", score 0.22 to 0.25) but had nothing to say the statements *disagree* when no
+named technology or number clashed. Two general mechanisms were added, both deterministic and explainable:
+
+1. **A permission flip**: one side restricts (frozen, only, must be approved, not allowed, shut down) and the other permits
+   (lifted, cancelled, without approval, no longer required, optional, allowed, stays on, open to everyone).
+2. **A value-set clash**: weekdays, cloud regions or software licences that differ on the same subject.
+
+Both require a clearly shared subject, and the existing guards still apply (other plan, audience or scope; exceptions; expiry). Guards
+added while building it, each found by a failing benchmark case: value sets must be *disjoint* (adding a region is not a clash) and
+between two positive claims ("deploy on Tuesdays" does not contradict "do not deploy on Fridays"); "under $500" and "over $500" are
+complementary; jurisdictions (UK, EU) are scopes; kinds of artifact (API, SDK, docs) are different subjects; an exclusive rule ("only
+for internal staff") is broken by letting others in, so scope guards do not clear it.
+
+Three bugs found on the way, which weakened comparisons everywhere: `$2,000` was read as 2; `8 business hours` was not read as a
+duration; `200 dollars` and `$500` were different units. Also, "free tier" was merged into one token (`free-tier`) so the plan guard
+never saw "free", and stemmed words ("marketing" to "market") never matched the scope list.
+
+| Set | Before | After |
+|---|---|---|
+| Author set (conflicts, 14) | 100% / 100% | 100% / 100% |
+| Held-out set 1 (40): precision / recall | 100% / 66.7% | 100% / 66.7% |
+| Held-out set 2 (50): precision / recall | 91.7% / 50.0% | **100% / 81.8%** |
+| Blind set 4 (18 conflicts, 14 others), used while building | 1 of 18, 0 false alarms | 15 of 18, 0 false alarms |
+| **Blind set 5** (15 conflicts, 16 others), written after the layer, run once | 2 of 15, 0 false alarms | **13 of 15**, 1 false alarm (the trap "SDK vs API"), later fixed, then 14 of 15 |
+
+Read the table fairly: held-out sets 1 and 2 and blind set 4 were all looked at while the layer was built, so they are no longer blind.
+Blind set 5 is the honest generalisation check, and its first, unaltered result was 13 of 15 conflicts and one false alarm. The 14th
+came from adding one phrasing ("open to the whole company") after seeing that miss, and the false alarm was removed with the
+artifact-type guard, so those two improvements are not clean evidence. The remaining miss is hedged by design ("may work remotely").
+Two blind-set labels were first off by one and were corrected before reporting. Not caught by rules, and left to the meaning layer:
+paraphrases with no shared words ("DPO sign-off" versus "approved by the data protection officer").
+
+No regressions: all 4,098 metamorphic relations hold, the PEP stress test still produces 0 flags in 15,147 sentences, the fuzz
+and ReDoS probes pass, the demo content extracts identically, and there are 143 tests (`test/stance.test.js`).

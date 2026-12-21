@@ -27,6 +27,7 @@ const SYNONYMS = new Map(Object.entries({
   wfh: 'remote', onsite: 'office', 'on-site': 'office', inoffice: 'office',
   saml: 'sso', oidc: 'sso', okta: 'okta',
   kept: 'retain',
+    frozen: 'freeze', froze: 'freeze', freezes: 'freeze', freezing: 'freeze',
     gh: 'github', 'github-actions': 'github-actions', gha: 'github-actions', 'ms-teams': 'teams',
 }));
 
@@ -190,16 +191,18 @@ export function quantitiesDiffer(a, b) {
 export function quantities(text) {
   const out = [];
   const t = String(text || '').toLowerCase();
-  const re = /(\$|€|£)?\s*(\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|sixty|ninety|hundred)\s*(%|[a-z]+(?:\s+(?:a|per)\s+week|\s+days?)?)?/g;
+  const re = /(\$|€|£)?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|sixty|ninety|hundred)\s*(%|(?:(?:business|working|calendar|consecutive)\s+)?[a-z]+(?:\s+(?:a|per)\s+week|\s+days?)?)?/g;
   let m;
   while ((m = re.exec(t))) {
-    const value = Number.isFinite(Number(m[2])) ? Number(m[2]) : NUMBER_WORDS[m[2]];
+    const value = Number.isFinite(Number(m[2].replace(/,/g, ''))) ? Number(m[2].replace(/,/g, '')) : NUMBER_WORDS[m[2]];
     let unit = m[1] ? 'money' : (m[3] || '').trim();
     if (!m[1]) {
+      unit = unit.replace(/^(?:business|working|calendar|consecutive)\s+/, '');
       const um = unit.match(UNIT_RE);
       if (!um) continue;
       if (NOT_UNITS.has(um[1])) continue;
       unit = stem(um[1]).replace(/s$/, '').replace('percent', '%');
+      if (/^(?:dollar|euro|pound|usd|eur|gbp|inr|rupee|cent)/.test(unit)) unit = 'money';
     }
     const q = { value, unit };
     if (TIME_DAYS[unit] !== undefined) q.days = value * TIME_DAYS[unit];

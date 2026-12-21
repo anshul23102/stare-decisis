@@ -21,15 +21,21 @@ Teamwork Graph integration, Best Marketplace published app.
    conflict twice, once from each side (for example Azure AD), so expect 5 to 6 rows. The header also counts any other
    decisions already on your site.
 2. **Needs attention tab.** Each row shows both sides, a confidence label and the next step. Click **Known, keep it** on
-   one and **Not a conflict** on another. The *Health* tab then shows how your reviews were counted.
+   one and **Not a conflict** on another. Click **Why?** on any row to see how the engine got there: what each side says,
+   whether they share a topic, which rule fired, and the checks that could have cleared it. The *Health* tab then shows how
+   your reviews were counted.
 3. **See it where people work.** Open the page *Invoicing v2: technical design*. The byline under the title reads
    *Stare Decisis: 2 conflicts*; click it for the earlier decision, who owns it, and the reason.
 4. **Check a draft** (*Check a draft* tab). Paste: `Customer invoices will be stored in a document database.` It shares no
    words with the PostgreSQL ADR and is still flagged against it, because the bundled model understands that invoices are
    billing and MongoDB is a document database. Then paste `Customer invoices are kept in a relational database.` It is not
-   flagged against the ADR (PostgreSQL is relational).
+   flagged against the ADR (PostgreSQL is relational); the only thing it flags is the *Invoicing v2* page, which already
+   says MongoDB. Finally try a tentative draft, `Maybe we could store invoices in MongoDB.` It appears only as a blue
+   *lower confidence, worth a look* hint, never as a warning.
 5. **Jira.** Open the work item *Extend Enterprise trial length*. The *Stare Decisis* panel shows the conflict with the
    14-day rule.
+   Optional: the *Decisions* tab has **Export as Markdown** (a table of decisions with source links), and the *Health* tab
+   lists decisions that have not changed for over a year.
 6. **Ask the agent.** In Rovo chat choose **Stare Decisis** and ask: *What needs attention?* then *Where do we stand on our
    single sign-on choice?* then *What is at risk if we keep the billing database decision?*
 7. **Use it from a coding agent (MCP).** Atlassian Administration → Apps → Sites → your site → Connected apps → *Stare

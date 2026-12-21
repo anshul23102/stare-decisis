@@ -10,7 +10,7 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { rovo } from '@forge/bridge';
 import { call } from './api.js';
-import { AGENT, CheckBox, Empty, Quote, formatDate } from './shared.jsx';
+import { AGENT, CheckBox, Empty, Quote, WhyButton, formatDate } from './shared.jsx';
 
 const pad = xcss({ paddingBlock: 'space.200' });
 const card = xcss({ backgroundColor: 'color.background.neutral.subtle', borderRadius: 'border.radius', padding: 'space.200' });
@@ -160,6 +160,7 @@ function ConflictInbox({ onChanged }) {
       { key: 'actions', content: <ButtonGroup>
         <Button onClick={() => judge(c.id, 'acknowledgeFinding')} isDisabled={busy === c.id}>Known, keep it</Button>
         <Button appearance="subtle" onClick={() => judge(c.id, 'dismissFinding')} isDisabled={busy === c.id}>Not a conflict</Button>
+        <WhyButton id={c.id} />
         <Button appearance="subtle" onClick={() => rovo.open({ ...AGENT, prompt: `This content says: "${c.statement}". An earlier decision (${c.decision.id}) says: "${c.decision.statement}". Explain the conflict, who decided it, and what I should do.` })}>Ask Stare Decisis</Button>
       </ButtonGroup> },
     ],

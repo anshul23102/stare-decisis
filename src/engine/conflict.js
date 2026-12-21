@@ -45,7 +45,7 @@ const PROCESS_WORDS = new Set(['approv', 'approve', 'sign', 'off', 'offer', 'cap
   'call', 'confirm', 'mandat', 'select', 'chose', 'pick', 'org', 'everyone', 'employee', 'policy', 'goes', 'go', 'back',
   'after', 'now', 'raised', 'rais', 'lower', 'chang', 'moved', 'mov', 'switch', 'review', 'infra', 'sync', 'standup', 'meet',
   'start', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'next', 'company', 'wide', 'company-wide']);
-const GENERIC_STEMS = new Set(['retai', 'reten', 'kept', 'keep', 'limit', 'maxim', 'minim', 'cappe']);
+export const GENERIC_STEMS = new Set(['retai', 'reten', 'kept', 'keep', 'limit', 'maxim', 'minim', 'cappe']);
 export function subjectOf(d) {
   // Only named options (Postgres, Okta) are removed from the subject; generic option text stays.
   const optWords = new Set([...(d.chosen || []), ...(d.rejected || [])].flatMap((o) => o.split(' ')).filter((w) => KNOWN_OPTIONS.has(w)));
@@ -197,8 +197,8 @@ const heads = (xs) => (xs || []).map((o) => String(o).split(' ')[0]);
  * Classify how a new decision relates to an existing ledger decision, taking the qualifiers into account.
  * @returns {{relation:string, strength:number, reason:string, overlap:number}}
  */
-const TIER_TERMS = new Set(['free', 'basic', 'starter', 'premium', 'pro', 'enterprise', 'business', 'trial', 'paid', 'gold', 'silver', 'platinum']);
-const AUDIENCE_TERMS = new Set(['employee', 'contractor', 'partner', 'vendor', 'customer', 'intern', 'admin', 'student']);
+export const TIER_TERMS = new Set(['free', 'basic', 'starter', 'premium', 'pro', 'enterprise', 'business', 'trial', 'paid', 'gold', 'silver', 'platinum']);
+export const AUDIENCE_TERMS = new Set(['employee', 'contractor', 'partner', 'vendor', 'customer', 'intern', 'admin', 'student']);
 
 export function relate(nu, old, { sim = 0 } = {}) {
   const nuTerms = new Set([...(nu.subjectTerms || []), ...terms(nu.statement)]);

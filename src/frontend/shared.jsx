@@ -3,7 +3,8 @@
 
 import React, { useEffect, useState } from 'react';
 import {
-  Box, Button, ButtonGroup, Heading, Inline, Link, Lozenge, SectionMessage, SectionMessageAction, Spinner,
+  Box, Button, ButtonGroup, Heading, Inline, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition,
+  SectionMessage, SectionMessageAction, Spinner,
   Stack, Strong, Em, Text, User, EmptyState, TextArea, xcss,
 } from '@forge/react';
 import { rovo } from '@forge/bridge';
@@ -42,6 +43,46 @@ export function formatDate(s) {
   if (!s) return '';
   const d = new Date(String(s).replace(' ', 'T') + (String(s).endsWith('Z') ? '' : 'Z'));
   return Number.isNaN(d.getTime()) ? String(s) : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+/** "Why was this flagged?": what each layer of the engine saw, including the checks that could have cleared it. */
+export function WhyButton({ id, label = 'Why?' }) {
+  const [open, setOpen] = useState(false);
+  const [data, setData] = useState(null);
+  const show = async () => { setOpen(true); if (!data) { try { setData(await call('whyFlagged', { id })); } catch (e) { setData({ error: String(e?.message || e) }); } } };
+  return (
+    <>
+      <Button appearance="subtle" onClick={show}>{label}</Button>
+      <ModalTransition>
+        {open ? (
+          <Modal onClose={() => setOpen(false)} width="large">
+            <ModalHeader><ModalTitle>Why was this flagged?</ModalTitle></ModalHeader>
+            <ModalBody>
+              {!data ? <Spinner label="Reading both sides" /> : data.error ? (
+                <SectionMessage appearance="error" title="Could not explain this"><Text>{data.error}</Text></SectionMessage>
+              ) : (
+                <Stack space="space.200">
+                  <Stack space="space.050"><Text><Strong>{data.headline}</Strong></Text><Text size="small">{data.confidence}.</Text></Stack>
+                  {data.steps.map((st, i) => (
+                    <Stack key={i} space="space.050"><Heading size="xsmall">{`${i + 1}. ${st.title}`}</Heading><Text>{st.detail}</Text></Stack>
+                  ))}
+                  <Heading size="xsmall">Checks that could have cleared it</Heading>
+                  {data.checks.map((c, i) => (
+                    <Inline key={i} space="space.100" alignBlock="start">
+                      <Lozenge appearance={c.cleared ? 'success' : 'default'}>{c.cleared ? 'Points the other way' : 'Did not clear it'}</Lozenge>
+                      <Stack space="space.0"><Text><Strong>{c.name}</Strong></Text><Text size="small">{c.result}</Text></Stack>
+                    </Inline>
+                  ))}
+                  <Text size="small">Computed now from the same rules that raised the warning, so it always matches the current engine. Nothing leaves Atlassian.</Text>
+                </Stack>
+              )}
+            </ModalBody>
+            <ModalFooter><Button appearance="subtle" onClick={() => setOpen(false)}>Close</Button></ModalFooter>
+          </Modal>
+        ) : null}
+      </ModalTransition>
+    </>
+  );
 }
 
 /** One conflict card: what this content says, what was decided, where, by whom, and what to do. */
@@ -101,6 +142,7 @@ export function FindingCard({ finding, onChanged }) {
         <Text size="small">Confidence {Math.round(finding.score * 100)}%.</Text>
         {finding.learned ? <Text size="small">Based on {finding.learned.basedOn} reviews on this site, warnings like this turn out to be real about {finding.learned.p}% of the time.</Text> : null}
         {error ? <Text size="small">Could not save: {error}</Text> : null}
+        <Inline><WhyButton id={finding.id} /></Inline>
       </Stack>
     </SectionMessage>
   );

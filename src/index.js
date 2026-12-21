@@ -23,6 +23,10 @@ import { checkableStatements, extractDecisions } from './engine/extract.js';
 import { terms } from './engine/text.js';
 import { explainFinding, explainInWords, stanceOf } from './engine/explain.js';
 import { contestedPairs } from './engine/conflict.js';
+import { buildEvidence } from './engine/evidence.js';
+import { embedTexts } from './semantic/embedder.js';
+import { cosine } from './semantic/vectors.js';
+import { maskOptions } from './semantic/mask.js';
 import { fitSiteModel, predict, describe } from './engine/learn.js';
 import { filterVisible } from './access.js';
 import { decisionContext } from './twg.js';
@@ -404,6 +408,22 @@ define('exportLedger', async ({ payload, context }) => {
     lines.push(`| ${cell(d.statement)} | ${d.containerUrl ? `[${cell(d.containerTitle)}](${d.containerUrl})` : cell(d.containerTitle)} | ${d.status} | ${day(d.decidedAt)} |`);
   }
   return { markdown: lines.join('\n'), count: visible.length, more: rows.more };
+});
+
+/** "Why was this flagged?": the evidence behind one finding. Read-only, permission-checked as the asking user. */
+define('whyFlagged', async ({ payload, context }) => {
+  const f = await repo.getFinding(String(payload?.id || ''));
+  if (!f) return { error: 'That finding no longer exists.' };
+  const d = await repo.getDecision(f.decision_id);
+  if (!d) return { error: 'The decision it was checked against no longer exists.' };
+  const seen = await filterVisible(context.accountId, [{ containerKey: f.container_key }, { containerKey: d.containerKey }]);
+  if (seen.length < 2) return { error: 'You do not have access to both sides of this conflict.' };
+  let sim = null;
+  try {
+    const v = await embedTexts([maskOptions(f.statement), maskOptions(d.statement)], { budgetMs: 8000 });
+    if (v && v[0] && v[1]) sim = Math.round(cosine(v[0], v[1]) * 100) / 100;
+  } catch (e) { console.warn('why: similarity skipped', String(e?.message || e).slice(0, 100)); }
+  return buildEvidence({ statement: f.statement, relation: f.relation, score: Number(f.score) }, d, { sim });
 });
 
 define('listConflicts', async ({ payload, context }) => {

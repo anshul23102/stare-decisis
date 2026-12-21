@@ -71,6 +71,22 @@ function HealthPanel({ refreshKey }) {
       </Inline>
       <Text size="small">Of the conflicts people have judged, this is how many were false alarms. If it climbs, set Sensitivity to Strict in Confluence administration → Precedent.</Text>
 
+      <Heading size="small">What this site has taught Precedent</Heading>
+      {h.learning ? (
+        h.learning.valid ? (
+          <SectionMessage appearance="success" title="Learning from your reviews">
+            <Stack space="space.100">
+              <Text>{h.learning.summary}</Text>
+              <Text size="small">{h.learning.labels} reviewed warnings so far ({h.learning.real} real). The promise holds for warnings like the ones your team has judged. Keep judging, and it keeps adapting.</Text>
+            </Stack>
+          </SectionMessage>
+        ) : (
+          <SectionMessage appearance="information" title={h.learning.labels >= h.learning.needed ? 'Learning, not confident enough yet' : `${h.learning.labels} of ${h.learning.needed} reviews`}>
+            <Text>{h.learning.summary} Every “Known, keep it” and “Not a conflict” teaches Precedent what a real conflict looks like on this site.</Text>
+          </SectionMessage>
+        )
+      ) : <Text size="small">No reviews yet.</Text>}
+
       <Heading size="small">Audit trail</Heading>
       {a.broken.length ? (
         <SectionMessage appearance="error" title={`${a.broken.length} audit entries failed verification`}>
@@ -125,7 +141,7 @@ function ConflictInbox({ onChanged }) {
         <Text>{c.decision.statement.length > 120 ? `${c.decision.statement.slice(0, 120)}…` : c.decision.statement}</Text>
         {c.decision.url ? <Link href={c.decision.url} openNewTab>{c.decision.title}</Link> : <Text size="small">{c.decision.title}</Text>}
       </Stack> },
-      { key: 'why', content: <Stack space="space.050"><Lozenge appearance={c.relation === 'REVERSAL' ? 'removed' : 'moved'}>{c.relation === 'REVERSAL' ? 'Reverses' : 'Conflicts'}</Lozenge><Text size="small">{c.explain ? c.explain.confidence.label : `${Math.round(c.score * 100)}%`}</Text><Text size="small">{c.reason}</Text>{c.explain ? <Text size="small"><Strong>Next:</Strong> {c.explain.nextSteps[0]}</Text> : null}</Stack> },
+      { key: 'why', content: <Stack space="space.050"><Lozenge appearance={c.relation === 'REVERSAL' ? 'removed' : 'moved'}>{c.relation === 'REVERSAL' ? 'Reverses' : 'Conflicts'}</Lozenge><Text size="small">{c.explain ? c.explain.confidence.label : `${Math.round(c.score * 100)}%`}</Text><Text size="small">{c.reason}</Text>{c.learned ? <Text size="small">Real here about {c.learned.p}% of the time ({c.learned.basedOn} reviews).</Text> : null}{c.explain ? <Text size="small"><Strong>Next:</Strong> {c.explain.nextSteps[0]}</Text> : null}</Stack> },
       { key: 'actions', content: <ButtonGroup>
         <Button onClick={() => judge(c.id, 'acknowledgeFinding')} isDisabled={busy === c.id}>Known, keep it</Button>
         <Button appearance="subtle" onClick={() => judge(c.id, 'dismissFinding')} isDisabled={busy === c.id}>Not a conflict</Button>

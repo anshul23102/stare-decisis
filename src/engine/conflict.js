@@ -7,8 +7,9 @@
 //   3. Score = retrieval relevance x relation strength x confidences; flag only
 //      above a threshold, always returning the quoted evidence for both sides.
 
-import { terms, jaccard, FAMILIES, KNOWN_OPTIONS } from './text.js';
+import { terms, jaccard, FAMILIES, KNOWN_OPTIONS, quantitiesDiffer } from './text.js';
 import { compatibleOptions } from './concepts.js';
+import { inForce } from './facets.js';
 
 // Mutually exclusive option families: choosing two different members of the
 // same family for the same subject is a conflict even without explicit "not".
@@ -61,7 +62,7 @@ export class LedgerIndex {
   }
   static docTerms(d) {
     return [...(d.subjectTerms || terms(d.statement)), ...(d.chosen || []).flatMap((o) => o.split(' ')),
-      ...(d.rejected || []).flatMap((o) => o.split(' '))];
+      ...(d.rejected || []).flatMap((o) => o.split(' ')), ...(d.facets?.requires || [])];
   }
   add(id, decision) {
     if (this.docs.has(id)) this.remove(id);
@@ -110,7 +111,7 @@ export class LedgerIndex {
  * Classify how a new decision relates to an existing ledger decision.
  * @returns {{relation:string, strength:number, reason:string, overlap:number}}
  */
-export function relate(nu, old) {
+function relateCore(nu, old) {
   const overlap = jaccard(subjectOf(nu), subjectOf(old));
   const oChosen = old.chosen || [], oRej = old.rejected || [];
   const nChosen = nu.chosen || [], nRej = nu.rejected || [];
@@ -150,7 +151,7 @@ export function relate(nu, old) {
   // Same subject, same unit, different number ("trials capped at 14 days" vs "extended to 30 days").
   if (overlap >= 0.2) {
     for (const q of nu.quantities || []) {
-      const o = (old.quantities || []).find((x) => x.unit === q.unit && x.value !== q.value);
+      const o = (old.quantities || []).find((x) => quantitiesDiffer(q, x) === true);
       if (o) return { relation: 'CONFLICT', strength: 0.8, overlap,
         reason: `Sets ${q.value} ${q.unit} where an earlier decision set ${o.value} ${o.unit}.` };
     }
@@ -164,6 +165,56 @@ export function relate(nu, old) {
 
   if (overlap >= 0.25) return { relation: 'RELATED', strength: 0.3, overlap, reason: 'Covers the same topic.' };
   return { relation: 'NONE', strength: 0, overlap, reason: '' };
+}
+
+
+// ---------- qualifiers: exceptions, scope limits, how binding a decision is, and what it depends on
+const MODALITY_WEIGHT = { MUST: 1, WILL: 1, SHOULD: 0.8, MAY: 0.6 };
+const heads = (xs) => (xs || []).map((o) => String(o).split(' ')[0]);
+
+/**
+ * Classify how a new decision relates to an existing ledger decision, taking the qualifiers into account.
+ * @returns {{relation:string, strength:number, reason:string, overlap:number}}
+ */
+export function relate(nu, old) {
+  const nuTerms = new Set([...(nu.subjectTerms || []), ...terms(nu.statement)]);
+  const oldTerms = new Set([...(old.subjectTerms || []), ...terms(old.statement)]);
+  const hit = (list, set) => (list || []).filter((t) => set.has(t));
+
+  // Dependencies: ruling out something an earlier decision depends on (or depending on something it ruled out).
+  const base = relateCore(nu, old);
+  const rule = anySame(heads(nu.rejected), heads(old.facets?.requires));
+  if (rule && nu.polarity !== undefined) {
+    const strength = base.overlap >= 0.1 ? 0.85 : 0.6;
+    return { relation: 'CONFLICT', strength, overlap: base.overlap, reason: `Rules out "${rule[0]}", which an earlier decision depends on ("${(old.statement || '').slice(0, 80)}").` };
+  }
+  const bad = anySame(heads(nu.facets?.requires), heads(old.rejected));
+  if (bad) {
+    return { relation: 'REVERSAL', strength: base.overlap >= 0.1 ? 0.85 : 0.6, overlap: base.overlap, reason: `Depends on "${bad[0]}", which an earlier decision ruled out.` };
+  }
+  if (base.relation !== 'CONFLICT' && base.relation !== 'REVERSAL') return base;
+
+  // An explicit exception says the decision does not cover this case.
+  const carved = hit(old.facets?.exceptions, nuTerms);
+  if (carved.length) return { relation: 'RELATED', strength: 0.2, overlap: base.overlap, reason: `The earlier decision explicitly excludes this case (${carved.join(', ')}).` };
+  const carvedBack = hit(nu.facets?.exceptions, oldTerms);
+  if (carvedBack.length) return { relation: 'RELATED', strength: 0.2, overlap: base.overlap, reason: `This excludes the case the earlier decision covers (${carvedBack.join(', ')}).` };
+
+  // A decision limited to one scope does not bind another.
+  let factor = 1;
+  const limited = old.facets?.onlyFor;
+  if (limited?.length && !hit(limited, nuTerms).length) {
+    return { relation: 'RELATED', strength: 0.2, overlap: base.overlap, reason: `The earlier decision applies only to ${limited.join(' ')}, which this does not cover.` };
+  }
+  const limitedNew = nu.facets?.onlyFor;
+  if (limitedNew?.length && !hit(limitedNew, oldTerms).length) {
+    return { relation: 'RELATED', strength: 0.2, overlap: base.overlap, reason: `This applies only to ${limitedNew.join(' ')}, which the earlier decision does not cover.` };
+  }
+
+  // A preference is weaker to contradict than a requirement.
+  factor *= MODALITY_WEIGHT[old.facets?.modality || 'WILL'] ?? 1;
+  factor *= Math.sqrt(MODALITY_WEIGHT[nu.facets?.modality || 'WILL'] ?? 1);
+  return { ...base, strength: Math.round(base.strength * factor * 100) / 100 };
 }
 
 const FLAG_RELATIONS = new Set(['REVERSAL', 'CONFLICT']);
@@ -185,6 +236,7 @@ export function findConflicts(newDecisions, index, { threshold = 0.45, excludeId
       if (excludeIds.has(c.id)) continue;
       const old = c.decision;
       if (old.status && old.status !== 'ACTIVE') continue;
+      if (!inForce(old.facets)) continue; // expired: it no longer binds anyone
       const rel = relate(nu, old);
       const relevance = Math.min(1, c.score / top) * 0.5 + Math.min(1, rel.overlap * 2) * 0.5;
       const score = rel.strength * (0.55 + 0.45 * relevance) * Math.sqrt((nu.confidence ?? 0.7) * (old.confidence ?? 0.7));

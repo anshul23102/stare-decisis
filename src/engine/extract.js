@@ -15,6 +15,7 @@
 // }
 
 import { readDocument } from './structure.js';
+import { extractFacets } from './facets.js';
 import { sentences, terms, optionKey, quantities, KNOWN_OPTIONS } from './text.js';
 
 // Cue phrases. Order matters: more specific first. Each yields polarity and a
@@ -145,10 +146,13 @@ function cutLeft(s) {
 const CONTRACTIONS = [[/\bwe've\b/gi, 'we have'], [/\bwe're\b/gi, 'we are'], [/\bwe'll\b/gi, 'we will'],
   [/\bwon't\b/gi, 'will not'], [/\bdon't\b/gi, 'do not'], [/\bthey've\b/gi, 'they have'], [/\bit's\b/gi, 'it is'],
   [/[’‘]/g, "'"]];
+// Filler adverbs between the auxiliary and the verb ("we have now decided", "we have formally approved") carry no
+// meaning for the decision, but they stop the cue grammar from matching.
+const FILLER_AFTER_AUX = /\b(have|has|had|will|are|is)\s+(?:(?:now|just|also|all|finally|formally|officially|unanimously|already|jointly|collectively|ultimately|definitively)\s+)+/gi;
 function normalize(s) {
   let t = s;
   for (const [re, rep] of CONTRACTIONS) t = t.replace(re, rep);
-  return t;
+  return t.replace(FILLER_AFTER_AUX, '$1 ');
 }
 // Help-centre and how-to text addresses the reader; team decisions don't. Skip second-person and
 // instructional sentences unless they are explicit decision items.
@@ -181,6 +185,7 @@ export function extractFromSentence(sentence, { native = false, heading = '' } =
       confidence: native ? Math.max(0.95, cue.w) : cue.w,
       source: native ? 'native' : 'pattern',
       quantities: quantities(s),
+      facets: extractFacets(s),
       evidence: { text: s, heading },
     };
   }
@@ -211,6 +216,7 @@ export function extractFromSentence(sentence, { native = false, heading = '' } =
       subjectTerms: [...new Set(terms(`${heading} ${s}`))].slice(0, 20),
       confidence: 0.95,
       quantities: quantities(s),
+      facets: extractFacets(s),
       source: 'native',
       evidence: { text: s, heading },
     };

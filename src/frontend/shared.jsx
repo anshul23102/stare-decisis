@@ -99,6 +99,7 @@ export function FindingCard({ finding, onChanged }) {
         {d.ownerAccountId ? <Inline space="space.050" alignBlock="center"><Text>Owner:</Text><User accountId={d.ownerAccountId} /></Inline> : null}
         {finding.explain ? <Text size="small"><Strong>Next step:</Strong> {finding.explain.nextSteps[0]}</Text> : <Text size="small">{finding.reason}</Text>}
         <Text size="small">Confidence {Math.round(finding.score * 100)}%.</Text>
+        {finding.learned ? <Text size="small">Based on {finding.learned.basedOn} reviews on this site, warnings like this turn out to be real about {finding.learned.p}% of the time.</Text> : null}
         {error ? <Text size="small">Could not save: {error}</Text> : null}
       </Stack>
     </SectionMessage>

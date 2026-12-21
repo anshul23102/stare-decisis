@@ -9,11 +9,11 @@ import { fetchJiraIssue } from '../jira.js';
 import { extractDecisions, checkableStatements } from '../engine/extract.js';
 import { findConflicts, LedgerIndex } from '../engine/conflict.js';
 // Bump when indexing logic changes so every source is re-indexed once (hash changes).
-export const INDEX_VERSION = '9';
+export const INDEX_VERSION = '11';
 
 import {
   sha, reconcileContainerDecisions, candidateDecisions, replaceContainerFindings, getSource, putSource,
-  replaceContainerStatements, candidateStatements, upsertFindings, retractContainer, isCheckable,
+  replaceContainerStatements, candidateStatements, upsertFindings, retractContainer, isCheckable, hasOpenFindings,
 } from '../db/repo.js';
 import { refreshGateStatus } from './gate.js';
 import { getSettings, THRESHOLDS, scopedScore, isExcluded } from '../settings.js';
@@ -141,7 +141,11 @@ export async function indexContainer({ product, id, force = false }) {
   const findings = checkable.length
     ? (await checkStatements(checkable, { excludeContainerKey: src.containerKey, scopeKey: src.scopeKey })).filter((f) => f.flagged)
     : [];
-  if (findings.length || (prev && Number(prev.finding_count) > 0)) await replaceContainerFindings(src, findings);
+  // Old findings must be re-judged even when this check found nothing. The page's own finding count does not include
+  // findings that a NEW decision raised against it (reverse check), so look at what is actually stored.
+  if (findings.length || (prev && Number(prev.finding_count) > 0) || (await hasOpenFindings(src.containerKey))) {
+    await replaceContainerFindings(src, findings);
+  }
   await replaceContainerStatements(src, statements);
 
   // New decisions: flag existing content elsewhere that already contradicts them.

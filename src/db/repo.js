@@ -26,6 +26,7 @@ export function rowToDecision(r) {
     rejected: j(r.rejected),
     subjectTerms: j(r.subject_terms),
     quantities: j(r.quantities),
+    facets: j(r.facets, {}),
     confidence: Number(r.confidence),
     source: r.source,
     status: r.status,
@@ -156,15 +157,15 @@ export async function reconcileContainerDecisions(meta, extracted) {
     await sql
       .prepare(`INSERT INTO decisions (id, statement, polarity, chosen, rejected, subject_terms, quantities, confidence, source,
                 status, product, container_id, container_key, container_title, container_url, scope_key, local_id, heading,
-                owner_account_id, decided_at, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+                owner_account_id, decided_at, facets, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .bindParams(
         id, d.statement.slice(0, 4000), d.polarity, JSON.stringify(d.chosen || []).slice(0, 500),
         JSON.stringify(d.rejected || []).slice(0, 500), JSON.stringify((d.subjectTerms || []).slice(0, 24)).slice(0, 1000),
         JSON.stringify(d.quantities || []).slice(0, 500), d.confidence ?? 0.7, d.source,
         meta.product, meta.containerId, meta.containerKey, (meta.title || '').slice(0, 500), (meta.url || '').slice(0, 1000),
         meta.scopeKey || null, d.localId || null, (d.evidence?.heading || '').slice(0, 500),
-        d.ownerAccountId || meta.ownerAccountId || null, d.decidedAt || meta.decidedAt || ts, ts, ts,
+        d.ownerAccountId || meta.ownerAccountId || null, d.decidedAt || meta.decidedAt || ts, JSON.stringify(d.facets || {}).slice(0, 2000), ts, ts,
       )
       .execute();
     await writeTerms(id, d);
@@ -259,6 +260,12 @@ export async function recordManualDecision(d, { actorAccountId, actorKind = 'use
 
 // ------------------------------------------------------------------ findings
 /** Replace the OPEN findings for a container with the latest check (acknowledged ones are kept). */
+/** Does this page or issue have any open finding stored (from its own check or from a reverse check of a new decision)? */
+export async function hasOpenFindings(containerKey) {
+  const res = await sql.prepare(`SELECT 1 AS x FROM findings WHERE container_key = ? AND state = 'OPEN' LIMIT 1`).bindParams(containerKey).execute();
+  return res.rows.length > 0;
+}
+
 export async function replaceContainerFindings(meta, findings) {
   const ts = nowSql();
   const keep = new Set();
@@ -323,6 +330,23 @@ export async function listOpenFindings({ limit = 25, offset = 0, state = 'OPEN' 
     .bindParams(state)
     .execute();
   return { rows: res.rows.slice(0, limit), more: res.rows.length > limit };
+}
+
+/** Reviewed warnings (judged real or false alarm), newest first, one per disagreement: the site's own training data. */
+export async function labelledFindings(limit = 2000) {
+  const res = await sql
+    .prepare(`SELECT f.id, f.relation, f.score, f.reason, f.statement, f.state, f.container_key,
+                     d.container_key AS decision_container_key, d.decided_at AS decision_decided_at
+              FROM findings f JOIN decisions d ON d.id = f.decision_id
+              WHERE f.state IN ('ACKNOWLEDGED', 'DISMISSED') AND ${NOT_MIRRORED_DUPLICATE}
+              ORDER BY f.updated_at DESC LIMIT ${Number(limit) | 0}`)
+    .execute();
+  return res.rows.map((x) => ({
+    id: x.id,
+    real: x.state === 'ACKNOWLEDGED',
+    finding: { relation: x.relation, score: Number(x.score), reason: x.reason, statement: x.statement, containerKey: x.container_key,
+      decision: { containerKey: x.decision_container_key, decidedAt: x.decision_decided_at } },
+  }));
 }
 
 /** Number of distinct open disagreements (mirrored findings count once). */

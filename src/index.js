@@ -9,7 +9,7 @@
 //   Rovo agent / MCP tools ──► actions (GET reads; writes are two-step: propose → confirm, always audited)
 
 import Resolver from '@forge/resolver';
-import { Queue, InvocationError, InvocationErrorCode } from '@forge/events';
+import { Queue } from '@forge/events';
 import { kvs } from '@forge/kvs';
 import { randomUUID } from 'node:crypto';
 
@@ -22,6 +22,7 @@ import { JIRA_ENABLED, listJiraIssues } from './jira.js';
 import { checkableStatements, extractDecisions } from './engine/extract.js';
 import { terms } from './engine/text.js';
 import { explainFinding, explainInWords, stanceOf } from './engine/explain.js';
+import { fitSiteModel, predict, describe } from './engine/learn.js';
 import { filterVisible } from './access.js';
 import { decisionContext } from './twg.js';
 import { seedPrepare, seedStep } from './demo.js';
@@ -136,7 +137,19 @@ export async function onContentLifecycle(event) {
 // ============================================================ consumers
 const TRANSIENT = /limits? for the current installation|rate.?limit|too many requests|timed? ?out|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up|temporar|try again/i;
 
-/** Consumer: index one page or issue. Transient failures are retried by the async events API. */
+// Retrying is done by putting the same job back on the queue with a delay and an attempt counter, instead of returning a
+// retry request to the platform. It behaves the same under automatic and manual packaging, and it is bounded: after
+// MAX_ATTEMPTS the failure is recorded so it shows on the Health tab (and the hourly job tries again later).
+const MAX_ATTEMPTS = 6;
+async function requeueIndex(body, minDelay = 30) {
+  const attempt = (body.attempt || 0) + 1;
+  if (attempt > MAX_ATTEMPTS) return false;
+  const delayInSeconds = Math.min(900, minDelay * attempt + Math.floor(Math.random() * 60));
+  await indexQueue.push({ body: { ...body, attempt }, delayInSeconds, concurrency: laneFor(body.product, body.id) });
+  return true;
+}
+
+/** Consumer: index one page or issue. Transient failures put the job back on the queue with a delay. */
 export async function indexConsumer(event) {
   const { product, id, force } = event.body || {};
   try {
@@ -148,13 +161,13 @@ export async function indexConsumer(event) {
     // Tables not created yet (fresh install racing the migration consumer): retry shortly.
     if (/doesn't exist|no such table|Table .* not found/i.test(msg)) {
       await migrationQueue.push({ body: { reason: 'index-race' } });
-      return new InvocationError({ retryAfter: 30, retryReason: InvocationErrorCode.FUNCTION_RETRY_REQUEST });
+      if (await requeueIndex(event.body || {})) return;
     }
     // Rate limits (Forge SQL per-install limits, product APIs) and transient network errors are retried with jitter,
     // never recorded as a failed page: the work is fine, the moment was just busy.
     if (error?.status === 429 || error?.status >= 500 || TRANSIENT.test(msg)) {
       console.warn('transient, will retry', product, id, msg.slice(0, 120));
-      return new InvocationError({ retryAfter: 30 + Math.floor(Math.random() * 60), retryReason: InvocationErrorCode.FUNCTION_UPSTREAM_RATE_LIMITED });
+      if (await requeueIndex(event.body || {})) return;
     }
     console.error('index failed', product, id, msg);
     await repo.recordSourceError(product === 'jira' ? `jira:issue:${id}` : `confluence:page:${id}`, msg).catch(() => {});
@@ -163,9 +176,23 @@ export async function indexConsumer(event) {
 
 /** Consumer: walk existing pages/issues page by page and enqueue index jobs. */
 export async function backfillConsumer(event) {
-  const { product, cursor, seen = 0 } = event.body || {};
+  const { product, cursor, seen = 0, attempt = 0 } = event.body || {};
   if (seen >= BACKFILL_CAP) return;
-  const page = product === 'confluence' ? await listConfluencePages(cursor) : await listJiraIssues(cursor);
+  let page;
+  try {
+    page = product === 'confluence' ? await listConfluencePages(cursor) : await listJiraIssues(cursor);
+  } catch (error) {
+    const msg = String(error?.message || error);
+    // The other product is simply not installed on this site: nothing to scan, and nothing to retry.
+    if (error?.status === 403 && /not installed/i.test(msg)) { console.warn('backfill skipped, product not installed:', product); return; }
+    // A hiccup while listing must not silently end the whole scan: ask again a little later, a few times.
+    if ((error?.status === 429 || error?.status >= 500 || TRANSIENT.test(msg)) && attempt < 8) {
+      console.warn('backfill listing failed, will retry', product, msg.slice(0, 100));
+      await backfillQueue.push({ body: { ...event.body, attempt: attempt + 1 }, delayInSeconds: 60 + attempt * 30 });
+      return;
+    }
+    throw error;
+  }
   const ids = product === 'confluence' ? page.ids : page.keys;
   if (ids.length) {
     await indexQueue.push(ids.map((id, i) => ({
@@ -231,10 +258,35 @@ function shapeFinding(f) {
   };
 }
 
+// ---- what this site has taught the system (see engine/learn.js)
+const MODEL_KEY = 'site-model';
+const MODEL_TTL_MS = 10 * 60 * 1000;
+const MIN_LABELS = 30;
+
+/** The learned model, rebuilt from reviewed warnings at most every 10 minutes (and right after someone judges one). */
+async function siteModel() {
+  const cached = await kvs.get(MODEL_KEY).catch(() => null);
+  if (cached && Date.now() - cached.at < MODEL_TTL_MS) return cached.model;
+  const model = fitSiteModel(await repo.labelledFindings(), { alpha: 0.1, delta: 0.1, minLabels: MIN_LABELS });
+  await kvs.set(MODEL_KEY, { at: Date.now(), model }).catch(() => {});
+  return model;
+}
+
+/** Adds "how often warnings like this turned out real here" once there are enough reviews to say. */
+async function withLearning(findings) {
+  if (!findings.length) return findings;
+  const model = await siteModel().catch(() => null);
+  if (!model || model.labels < MIN_LABELS) return findings;
+  return findings.map((f) => ({
+    ...f,
+    learned: { p: Math.round(predict(model, { ...f, decision: { ...f.decision, containerKey: f.decisionContainerKey } }) * 100), basedOn: model.labels },
+  }));
+}
+
 /** Findings for a container, keeping only those whose earlier decision the user can see (one query, no per-row lookups). */
 async function visibleFindings(accountId, containerKey) {
   const rows = (await repo.findingsForContainer(containerKey)).map(shapeFinding);
-  return filterVisible(accountId, rows, (x) => x.decisionContainerKey);
+  return withLearning(await filterVisible(accountId, rows, (x) => x.decisionContainerKey));
 }
 
 async function checkFreeText(accountId, text) {
@@ -330,6 +382,7 @@ async function judgeFinding(id, state, context, note) {
   }
   const mirrorRows = await Promise.all(mirrors.map((m) => repo.getFinding(m)));
   await refreshGateStatus([f.container_key, ...mirrorRows.filter(Boolean).map((m) => m.container_key)]);
+  await kvs.delete(MODEL_KEY).catch(() => {}); // a new review changes what the site has taught the model
   return { ok: true };
 }
 define('acknowledgeFinding', async ({ payload, context }) => judgeFinding(payload.id, 'ACKNOWLEDGED', context, payload.note));
@@ -341,7 +394,7 @@ define('listConflicts', async ({ payload, context }) => {
   const withContainers = rows.map((r) => ({ ...shapeFinding(r), decisionContainerKey: r.decision_container_key }));
   const visible = await filterVisible(context.accountId, await filterVisible(context.accountId, withContainers, (x) => x.containerKey),
     (x) => x.decisionContainerKey);
-  return { conflicts: visible, more, hiddenByPermissions: withContainers.length - visible.length };
+  return { conflicts: await withLearning(visible), more, hiddenByPermissions: withContainers.length - visible.length };
 });
 
 define('supersedeDecision', async ({ payload, context }) => {
@@ -369,7 +422,17 @@ define('reactivateDecision', async ({ payload, context }) => {
   return { ok: true, decision: updated, newConflicts: touched.length };
 });
 
-define('getHealth', async () => repo.health());
+define('getHealth', async () => {
+  const [health, model] = await Promise.all([repo.health(), siteModel().catch(() => null)]);
+  return {
+    ...health,
+    learning: model ? {
+      labels: model.labels, real: model.real, valid: model.valid, needed: MIN_LABELS, summary: describe(model),
+      threshold: model.valid ? Math.round(model.threshold * 100) : null, falseRateUpper: model.valid ? Math.round(model.falseRateUpper * 100) : null,
+      recall: model.valid ? Math.round(model.recall * 100) : null, alpha: Math.round(model.alpha * 100), confidence: Math.round((1 - model.delta) * 100),
+    } : null,
+  };
+});
 
 define('getSettings', async () => getSettings(), { db: false });
 

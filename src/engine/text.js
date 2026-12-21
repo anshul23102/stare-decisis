@@ -26,7 +26,7 @@ const SYNONYMS = new Map(Object.entries({
   monorepo: 'monorepo', 'mono-repo': 'monorepo', polyrepo: 'polyrepo', 'multi-repo': 'polyrepo',
   wfh: 'remote', onsite: 'office', 'on-site': 'office', inoffice: 'office',
   saml: 'sso', oidc: 'sso', okta: 'okta',
-  gh: 'github', 'github-actions': 'github-actions', gha: 'github-actions',
+  gh: 'github', 'github-actions': 'github-actions', gha: 'github-actions', 'ms-teams': 'teams',
 }));
 
 export const FAMILIES = [
@@ -94,7 +94,7 @@ const PHRASES = [
   [/github\s+actions/g, 'github-actions'], [/bitbucket\s+pipelines/g, 'bitbucket-pipelines'],
   [/gitlab\s+ci/g, 'gitlab-ci'], [/google\s+cloud(\s+platform)?/g, 'gcp'],
   [/amazon\s+web\s+services/g, 'aws'], [/on[\s-]prem(ise|ises)?/g, 'on-prem'],
-  [/sql\s+server/g, 'sqlserver'], [/microsoft\s+teams|ms\s+teams/g, 'teams'],
+  [/sql\s+server/g, 'sqlserver'], [/microsoft\s+teams|ms\s+teams/g, 'ms-teams'],
   [/pub\s*\/\s*sub/g, 'pubsub'], [/new\s+relic/g, 'new-relic'], [/google\s+workspace|g\s*suite/g, 'google-workspace'],
   [/microsoft\s+365|office\s+365|o365/g, 'microsoft-365'], [/google\s+analytics/g, 'google-analytics'],
   [/azure\s+(?:ad|active\s+directory)|entra(?:\s+id)?/g, 'azure-ad'], [/react\s+native/g, 'react-native'],
@@ -105,8 +105,25 @@ const PHRASES = [
 ];
 
 /** Raw word tokens (lowercased, keeps dots/hyphens inside names like node.js). */
+// "Go" (the language) and "Teams" (the chat tool) are also everyday words, so they are on the stopword list. They are
+// only read as products when the context says so: capitalised in the middle of a sentence, or right after a verb that
+// takes an option ("use Go", "on Teams"). "go with X", "Go ahead" and "the Teams agreed" stay ordinary words.
+const AS_GO = new RegExp([
+  String.raw`(?<=[\w,)"'-]\s+)Go\b(?![-\s]*(?:with|ahead|live|through|to|on|for\s+it)\b)(?!-)`, // "...choose Go for"
+  String.raw`\b(?:use|using|in|adopt|adopting|choose|chose|rewrite\s+in|written\s+in|standardi[sz]e\s+on|switch\s+to|move\s+to|migrate\s+to|than)\s+go\b(?![-\s]*(?:with|ahead|live|through|to)\b)(?!-)`, // "use go"
+  String.raw`(?:^|[.!?:]\s*)Go(?=\s+(?:was|is|will|has|had|would|became|remains|replaces|for\s+(?!it\b)))`, // "Go was chosen", "Decision: Go for"
+].join('|'), 'gi');
+const AS_TEAMS = /\b(?:use|using|on|in|to|over|from|adopt|adopting|via|than|and|or|with)\s+Teams\b(?!\s+(?:will|should|are|is|can|must|need|have|may|agreed|decided|were|was|who))/g;
+function markProducts(text) {
+  return text
+    .replace(AS_GO, (m) => m.replace(/\bgo\b/i, 'golang'))
+    .replace(AS_TEAMS, (m) => m.replace(/Teams\b/, 'ms-teams'));
+}
+
+const PRODUCT_MARKERS = new Set(['golang', 'ms-teams']);
+
 export function words(text) {
-  let t = String(text || '').toLowerCase();
+  let t = markProducts(String(text || '')).toLowerCase();
   for (const [re, rep] of PHRASES) t = t.replace(re, rep);
   return (t.match(/[a-z0-9][a-z0-9.+#-]*[a-z0-9+#]|[a-z0-9]/g) || [])
     .map((w) => w.replace(/\.$/, ''));
@@ -117,7 +134,8 @@ export function terms(text) {
   const out = [];
   for (const w of words(text)) {
     const c = canonical(w);
-    if (STOPWORDS.has(c) || c.length < 2 || /^\d+$/.test(c)) continue;
+    // Stopwords are judged on the raw token: "golang" and "ms-teams" canonicalise to go / teams but are products.
+    if (STOPWORDS.has(w) || (STOPWORDS.has(c) && !PRODUCT_MARKERS.has(w)) || c.length < 2 || /^\d+$/.test(c)) continue;
     out.push(stem(c));
   }
   return out;
@@ -128,6 +146,8 @@ export function terms(text) {
 const OPTION_FILLER = new Set(['permanent', 'new', 'additional', 'all', 'primary', 'existing', 'current', 'default', 'single', 'main', 'entire', 'whole', 'internal', 'external']);
 const OPTION_VERBS = new Set(['deploy', 'release', 'ship', 'run', 'hold', 'do', 'use', 'host', 'store', 'build', 'meet', 'work', 'push', 'merge', 'adopt', 'migrate', 'move', 'switch', 'stay', 'remain', 'be', 'have']);
 export function optionKey(phrase) {
+  // An option phrase is a noun phrase, so a capitalised leading "Go" is the language, not the verb.
+  phrase = String(phrase || '').replace(/^(\s*(?:the\s+)?)Go\b(?![-\s]*(?:with|ahead|live|through|to)\b)/, '$1golang');
   const t = terms(phrase).filter((x) => !/^v?\d/.test(x) && !/^\d+(am|pm)$/.test(x) && !(x in NUMBER_WORDS));
   const known = t.find((x) => KNOWN_OPTIONS.has(x));
   if (known) return known;
@@ -154,6 +174,16 @@ export function jaccard(a, b) {
 const NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, sixty: 60, ninety: 90, hundred: 100 };
 const UNIT_RE = /^(days?\s+a\s+week|business\s+days?|days?|weeks?|months?|years?|hours?|minutes?|seconds?|percent|%|[a-z]{3,})/;
 const NOT_UNITS = new Set(['and', 'or', 'of', 'the', 'to', 'for', 'per', 'a', 'an', 'in', 'on', 'at', 'by', 'with', 'from', 'more', 'less', 'times', 'am', 'pm', 'st', 'nd', 'rd', 'th']);
+// Time units on one scale (days), so "2 weeks" and "14 days" are the same amount.
+const TIME_DAYS = { second: 1 / 86400, minute: 1 / 1440, hour: 1 / 24, day: 1, week: 7, month: 30, year: 365 };
+
+/** Do two numeric commitments disagree? null when they cannot be compared (different kinds of unit). */
+export function quantitiesDiffer(a, b) {
+  if (a.days !== undefined && b.days !== undefined) return Math.abs(a.days - b.days) / Math.max(a.days, b.days) > 0.1;
+  if (a.unit === b.unit) return a.value !== b.value;
+  return null;
+}
+
 /** Numeric commitments in a sentence: [{value, unit}] e.g. "14 days", "$15", "three days a week". */
 export function quantities(text) {
   const out = [];
@@ -169,7 +199,9 @@ export function quantities(text) {
       if (NOT_UNITS.has(um[1])) continue;
       unit = stem(um[1]).replace(/s$/, '').replace('percent', '%');
     }
-    out.push({ value, unit });
+    const q = { value, unit };
+    if (TIME_DAYS[unit] !== undefined) q.days = value * TIME_DAYS[unit];
+    out.push(q);
   }
   return out;
 }

@@ -123,6 +123,7 @@ const ADD_SOURCE_ERROR = `ALTER TABLE indexed_sources ADD COLUMN IF NOT EXISTS l
 const ADD_AUDIT_TS = `ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS ts_ms BIGINT`;
 const ADD_AUDIT_PREV = `ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS prev_hash VARCHAR(64)`;
 const ADD_AUDIT_HASH = `ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS row_hash VARCHAR(64)`;
+const ADD_DECISION_FACETS = `ALTER TABLE decisions ADD COLUMN IF NOT EXISTS facets TEXT`;
 const IDX_FINDINGS_STATE = `CREATE INDEX IF NOT EXISTS idx_findings_state ON findings (state, score)`;
 
 export const migrations = migrationRunner
@@ -146,7 +147,8 @@ export const migrations = migrationRunner
   .enqueue('v018_audit_ts', ADD_AUDIT_TS)
   .enqueue('v019_audit_prev_hash', ADD_AUDIT_PREV)
   .enqueue('v020_audit_row_hash', ADD_AUDIT_HASH)
-  .enqueue('v021_idx_findings_state', IDX_FINDINGS_STATE);
+  .enqueue('v021_idx_findings_state', IDX_FINDINGS_STATE)
+  .enqueue('v022_decision_facets', ADD_DECISION_FACETS);
 
 /**
  * Apply pending migrations. Retries for up to 60 s to ride out the per-install DDL rate limit;
@@ -169,7 +171,7 @@ export async function runMigrations() {
   throw lastError;
 }
 
-const SCHEMA_FLAG = 'schema:applied:v021';
+const SCHEMA_FLAG = 'schema:applied:v022';
 const migrationQueue = new Queue({ key: 'precedent-migrations' });
 
 /** Thrown to user-facing code while the database is still being brought up to date in the background. */

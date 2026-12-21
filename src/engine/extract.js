@@ -192,6 +192,9 @@ export function extractFromSentence(sentence, { native = false, heading = '', al
   if (s.length < 8 || s.length > 400) return null;
   if (!native && (REPORTED.test(s) || HISTORICAL.test(s) || INSTRUCTIONAL.test(s) || MARKUP_ROLE.test(s) || CODEY.test(s) || /^\s*\(/.test(s))) return null;
 
+  // "Agreed in the engineering leads sync." says where something was decided, not what.
+  if (/^(?:agreed|decided|approved|discussed|confirmed)\s+(?:in|at|by|during)\s+[^:;]*$/i.test(s) && !/\b(?:to|that)\b/i.test(s)) return null;
+
   for (const cue of (native && s.includes(';') ? [] : CUES)) {
     const m = s.match(cue.re);
     if (!m) continue;

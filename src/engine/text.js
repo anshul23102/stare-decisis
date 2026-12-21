@@ -219,3 +219,15 @@ export function quantities(text) {
   }
   return out;
 }
+
+/** An option as the author spelled it ("MongoDB", not the internal key "mongo"), taken from the first text that names it. */
+export function spelled(key, ...texts) {
+  for (const text of texts) {
+    const toks = [...String(text || '').matchAll(/[A-Za-z0-9][\w.+#-]*[\w+#]|[A-Za-z0-9]/g)];
+    for (let i = 0; i < toks.length; i++) for (let n = Math.min(3, toks.length - i); n >= 1; n--) {
+      const last = toks[i + n - 1], t = String(text).slice(toks[i].index, last.index + last[0].length), w = words(t);
+      if (w.length === 1 && canonical(w[0]) === key) return t;
+    }
+  }
+  return key;
+}

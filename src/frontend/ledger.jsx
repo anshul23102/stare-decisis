@@ -325,9 +325,9 @@ function Ledger() {
   const rows = extra.rows.map((d) => ({
     key: d.id,
     cells: [
-      { key: 'statement', content: <Button appearance="subtle-link" onClick={() => setOpen(d.id)}>{d.statement.length > 110 ? `${d.statement.slice(0, 110)}…` : d.statement}</Button> },
+      { key: 'statement', content: <Button appearance="link" spacing="none" onClick={() => setOpen(d.id)}>{d.statement.length > 110 ? `${d.statement.slice(0, 110)}…` : d.statement}</Button> },
       { key: 'source', content: d.containerUrl ? <Link href={d.containerUrl} openNewTab>{d.containerTitle}</Link> : <Text>{d.containerTitle}</Text> },
-      { key: 'product', content: <Lozenge appearance={d.product === 'jira' ? 'inprogress' : 'new'}>{d.product}</Lozenge> },
+      { key: 'product', content: <Lozenge appearance={d.product === 'jira' ? 'inprogress' : 'new'}>{{ jira: 'Jira', confluence: 'Confluence' }[d.product] || 'By hand'}</Lozenge> },
       { key: 'status', content: <Lozenge appearance={STATUS[d.status]?.appearance}>{STATUS[d.status]?.label || d.status}</Lozenge> },
       { key: 'date', content: <Text size="small">{formatDate(d.decidedAt)}</Text> },
     ],
@@ -405,8 +405,8 @@ function Ledger() {
                 </Inline>
                 <DynamicTable
                   head={{ cells: [
-                    { key: 'statement', content: 'Decision' }, { key: 'source', content: 'Source' },
-                    { key: 'product', content: 'Where' }, { key: 'status', content: 'Status' }, { key: 'date', content: 'Decided' },
+                    { key: 'statement', content: 'Decision', width: 52 }, { key: 'source', content: 'Source', width: 22 },
+                    { key: 'product', content: 'Where', width: 9 }, { key: 'status', content: 'Status', width: 8 }, { key: 'date', content: 'Decided', width: 9 },
                   ] }}
                   rows={rows}
                   rowsPerPage={15}

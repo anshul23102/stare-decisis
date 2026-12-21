@@ -7,7 +7,7 @@
 //   3. Score = retrieval relevance x relation strength x confidences; flag only
 //      above a threshold, always returning the quoted evidence for both sides.
 
-import { terms, stem, jaccard, FAMILIES, KNOWN_OPTIONS, quantitiesDiffer } from './text.js';
+import { terms, stem, jaccard, FAMILIES, KNOWN_OPTIONS, quantitiesDiffer, spelled } from './text.js';
 import { stanceOf, valueClash, complementaryRanges, geographiesIn, weekdaysIn } from './stance.js';
 import { compatibleOptions } from './concepts.js';
 import { inForce } from './facets.js';
@@ -400,7 +400,7 @@ export function findConflicts(newDecisions, index, { threshold = 0.45, excludeId
         hedged: nu.hedged ? true : undefined,
         flagged: !nu.hedged && FLAG_RELATIONS.has(rel.relation) && score >= bar(nu.source === 'statement', threshold, sim),
         score: Math.round(score * 100) / 100,
-        reason: rel.reason,
+        reason: rel.reason.replace(/"([^"\s]+)"/g, (_, key) => spelled(key, nu.statement, old.statement)),
         newStatement: nu.statement,
         existingStatement: old.statement,
         existing: old,

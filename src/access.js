@@ -10,6 +10,7 @@
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { sha } from './db/repo.js';
+import { visibleIssues } from './jira.js';
 
 const TTL = { value: 5, unit: 'MINUTES' };
 
@@ -21,22 +22,6 @@ async function visiblePages(ids) {
     if (!res.ok) continue;
     const data = await res.json();
     for (const p of data.results || []) visible.add(String(p.id));
-  }
-  return visible;
-}
-
-async function visibleIssues(keys) {
-  const visible = new Set();
-  for (let i = 0; i < keys.length; i += 50) {
-    const chunk = keys.slice(i, i + 50);
-    const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ jql: `key in (${chunk.map((k) => `"${k.replace(/"/g, '')}"`).join(',')})`, fields: ['summary'], maxResults: 50 }),
-    });
-    if (!res.ok) continue;
-    const data = await res.json();
-    for (const it of data.issues || []) visible.add(it.key);
   }
   return visible;
 }

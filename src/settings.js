@@ -11,11 +11,16 @@ export const THRESHOLDS = { strict: 0.55, balanced: 0.45, broad: 0.35 };
 const CROSS_SCOPE_FACTOR = { 'down-weight': 0.8, 'same-scope-only': 0, 'site-wide': 1 };
 const KEY = 'settings:v1';
 
+// Warm Forge containers keep module state between invocations, and a different container may have saved new
+// settings, so the cache is short-lived instead of permanent.
+const CACHE_MS = 30_000;
 let cached = null;
+let cachedAt = 0;
 export async function getSettings() {
-  if (cached) return cached;
+  if (cached && Date.now() - cachedAt < CACHE_MS) return cached;
   const stored = await kvs.get(KEY).catch(() => null);
   cached = { ...DEFAULT_SETTINGS, ...(stored || {}) };
+  cachedAt = Date.now();
   return cached;
 }
 
@@ -29,6 +34,7 @@ export async function saveSettings(input, accountId) {
   };
   await kvs.set(KEY, next);
   cached = next;
+  cachedAt = Date.now();
   return next;
 }
 

@@ -13,16 +13,17 @@ import { Queue, InvocationError, InvocationErrorCode } from '@forge/events';
 import { kvs } from '@forge/kvs';
 import { randomUUID } from 'node:crypto';
 
-import { runMigrations, ensureSchema } from './db/schema.js';
+import { ensureSchema, SchemaNotReady } from './db/schema.js';
 import * as repo from './db/repo.js';
 import { indexContainer, checkStatements, reverseCheck, INDEX_VERSION } from './ingest/pipeline.js';
 import { refreshGateStatus } from './ingest/gate.js';
-import { listConfluencePages, listJiraIssues } from './ingest/sources.js';
+import { listConfluencePages } from './ingest/sources.js';
+import { JIRA_ENABLED, listJiraIssues } from './jira.js';
 import { checkableStatements, extractDecisions } from './engine/extract.js';
 import { filterVisible } from './access.js';
 import { decisionContext } from './twg.js';
-import { seedDemoContent } from './demo.js';
-import { JIRA_ENABLED } from './config.js';
+import { seedPrepare, seedStep } from './demo.js';
+import { laneFor } from './lanes.js';
 import { getSettings, saveSettings } from './settings.js';
 import api, { route } from '@forge/api';
 
@@ -36,6 +37,7 @@ const indexQueue = new Queue({ key: 'precedent-index' });
 const migrationQueue = new Queue({ key: 'precedent-migrations' });
 const backfillQueue = new Queue({ key: 'precedent-backfill' });
 
+const BACKFILL_PER_SECOND = 2;
 const BACKFILL_CAP = 1500; // per product, keeps first-install cost bounded on very large sites
 
 // ============================================================ lifecycle + schema
@@ -48,12 +50,22 @@ export async function onLifecycle() {
 
 /** Consumer: run pending DDL (idempotent). */
 export async function migrationConsumer() {
-  await ensureSchema();
+  await ensureSchema({ inline: true });
 }
 
 /** Scheduled hourly: retry any migration that failed (covers minor-version upgrades too). */
 export async function hourly() {
   await migrationQueue.push({ body: { reason: 'scheduled' } });
+  await ensureSchema({ inline: true }).then(() => repo.prune()).then((r) => console.log('pruned', JSON.stringify(r))).catch((e) => console.warn('prune failed', e?.message || e));
+  // Self-heal: a page that failed (a bad moment, not a bad page) is tried again, a few per hour at the normal pace.
+  const failed = await repo.failedSources(50).catch(() => []);
+  for (const [n, key] of failed.entries()) {
+    const [product, , id] = String(key).split(':');
+    if (product && id) {
+      await indexQueue.push({ body: { product, id, force: true }, delayInSeconds: 5 + Math.floor(n / BACKFILL_PER_SECOND), concurrency: laneFor(product, id) });
+    }
+  }
+  if (failed.length) console.log('requeued failed sources', failed.length);
   // Start the backfill once if it never started (missed lifecycle event), and again once per
   // INDEX_VERSION so improved indexing (e.g. corrected links) reaches existing content.
   const flag = `backfill:started:v${INDEX_VERSION}`;
@@ -64,12 +76,28 @@ export async function hourly() {
 }
 
 // ============================================================ product events → queue
-async function enqueueIndex(product, id, delayInSeconds = 5) {
+// Editing a page fires an event every few seconds (autosave). Without coalescing, each one would queue a job
+// that fetches the page again. We remember when a job was last queued for an item and drop events that arrive
+// within COALESCE_MS of it. The comparison uses our own timestamp rather than KVS expiry, which is not
+// guaranteed to be instant. The window (5 s) is shorter than the job delay (6 s), so an edit after the window
+// always queues a fresh job, and a job reads the page when it runs, after the quiet period: nothing is lost.
+const COALESCE_MS = 5000;
+const JOB_DELAY_SECONDS = 6;
+
+async function enqueueIndex(product, id) {
   if (!id) return;
+  const marker = `q:${product}:${id}`;
+  try {
+    const last = await kvs.get(marker);
+    if (last && Date.now() - Number(last) < COALESCE_MS) return;
+    await kvs.set(marker, Date.now(), { ttl: { unit: 'MINUTES', value: 5 } }); // TTL is only housekeeping
+  } catch (e) {
+    console.warn('coalescing unavailable, queueing directly', e?.message || e);
+  }
   await indexQueue.push({
     body: { product, id: String(id) },
-    delayInSeconds, // small delay coalesces bursts of autosave edits
-    concurrency: { key: `${product}-${id}`, limit: 1 },
+    delayInSeconds: JOB_DELAY_SECONDS,
+    concurrency: laneFor(product, id),
   });
 }
 
@@ -79,42 +107,38 @@ export async function onConfluenceEvent(event) {
   await enqueueIndex('confluence', content.id);
 }
 
+/** Confluence comment created, edited or deleted: decisions are often made in comment threads, so re-index the page. */
+export async function onConfluenceCommentEvent(event) {
+  const container = event?.content?.container;
+  if (!container || (container.type && container.type !== 'page')) return;
+  await enqueueIndex('confluence', container.id);
+}
+
 export async function onJiraEvent(event) {
   const key = event?.issue?.key || event?.issue?.id;
   await enqueueIndex('jira', key);
 }
 
 // ------------------------------------------------------------ content lifecycle
-// Trashed, archived or deleted content no longer represents a live decision: retract its decisions and
-// resolve its conflicts. Restored or unarchived content is re-indexed from scratch.
-const RETRACT_EVENTS = {
-  'avi:confluence:trashed:page': 'trashed', 'avi:confluence:deleted:page': 'deleted',
-  'avi:confluence:archived:page': 'archived', 'avi:jira:deleted:issue': 'deleted',
-};
+// Trashed, archived, deleted, restored or unarchived content: queue a forced re-index. The indexer already treats
+// a page that is gone or no longer current as "retract its decisions and resolve its conflicts", and a restored page
+// as ordinary content, so there is one code path for all of it and nothing to lose if the database is mid-update.
 export async function onContentLifecycle(event) {
-  await ensureSchema();
-  const type = event?.eventType;
-  const isJira = String(type || '').startsWith('avi:jira:');
+  const isJira = String(event?.eventType || '').startsWith('avi:jira:');
   const id = isJira ? (event?.issue?.key || event?.issue?.id) : event?.content?.id;
   if (!id) return;
-  const key = isJira ? `jira:issue:${id}` : `confluence:page:${id}`;
-  if (RETRACT_EVENTS[type]) {
-    const n = await repo.retractContainer(key, RETRACT_EVENTS[type]);
-    await refreshGateStatus([key]);
-    console.log('retracted', key, RETRACT_EVENTS[type], n);
-    return;
-  }
-  // restored / unarchived
-  await indexQueue.push({ body: { product: isJira ? 'jira' : 'confluence', id: String(id), force: true },
-    concurrency: { key: `${isJira ? 'jira' : 'confluence'}-${id}`, limit: 1 } });
+  const product = isJira ? 'jira' : 'confluence';
+  await indexQueue.push({ body: { product, id: String(id), force: true }, delayInSeconds: 3, concurrency: laneFor(product, id) });
 }
 
 // ============================================================ consumers
+const TRANSIENT = /limits? for the current installation|rate.?limit|too many requests|timed? ?out|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up|temporar|try again/i;
+
 /** Consumer: index one page or issue. Transient failures are retried by the async events API. */
 export async function indexConsumer(event) {
   const { product, id, force } = event.body || {};
   try {
-    await ensureSchema();
+    await ensureSchema({ inline: true });
     const summary = await indexContainer({ product, id, force });
     console.log('indexed', JSON.stringify(summary));
   } catch (error) {
@@ -124,8 +148,11 @@ export async function indexConsumer(event) {
       await migrationQueue.push({ body: { reason: 'index-race' } });
       return new InvocationError({ retryAfter: 30, retryReason: InvocationErrorCode.FUNCTION_RETRY_REQUEST });
     }
-    if (error?.status === 429 || error?.status >= 500) {
-      return new InvocationError({ retryAfter: 60, retryReason: InvocationErrorCode.FUNCTION_RETRY_REQUEST });
+    // Rate limits (Forge SQL per-install limits, product APIs) and transient network errors are retried with jitter,
+    // never recorded as a failed page: the work is fine, the moment was just busy.
+    if (error?.status === 429 || error?.status >= 500 || TRANSIENT.test(msg)) {
+      console.warn('transient, will retry', product, id, msg.slice(0, 120));
+      return new InvocationError({ retryAfter: 30 + Math.floor(Math.random() * 60), retryReason: InvocationErrorCode.FUNCTION_UPSTREAM_RATE_LIMITED });
     }
     console.error('index failed', product, id, msg);
     await repo.recordSourceError(product === 'jira' ? `jira:issue:${id}` : `confluence:page:${id}`, msg).catch(() => {});
@@ -141,11 +168,12 @@ export async function backfillConsumer(event) {
   if (ids.length) {
     await indexQueue.push(ids.map((id, i) => ({
       body: { product, id },
-      delayInSeconds: Math.min(900, 2 + Math.floor(i / 5)), // spread load: ~5 items per second
-      concurrency: { key: `${product}-${id}`, limit: 1 },
+      delayInSeconds: Math.min(900, 2 + Math.floor(i / BACKFILL_PER_SECOND)), // paced to fit the SQL budget
+      concurrency: laneFor(product, id),
     })));
   }
-  if (page.next) await backfillQueue.push({ body: { product, cursor: page.next, seen: seen + ids.length }, delayInSeconds: 20 });
+  // The next page of ids is requested only after this page has had time to drain.
+  if (page.next) await backfillQueue.push({ body: { product, cursor: page.next, seen: seen + ids.length }, delayInSeconds: Math.ceil(ids.length / BACKFILL_PER_SECOND) + 5 });
 }
 
 // ============================================================ byline (Confluence)
@@ -194,17 +222,16 @@ function shapeFinding(f) {
       containerKey: null,
     },
     containerKey: f.container_key,
+    containerTitle: f.container_title || null,
+    containerUrl: f.container_url || null,
+    decisionContainerKey: f.decision_container_key || null,
   };
 }
 
-/** Findings for a container, keeping only those whose earlier decision the user can see. */
+/** Findings for a container, keeping only those whose earlier decision the user can see (one query, no per-row lookups). */
 async function visibleFindings(accountId, containerKey) {
-  const rows = await repo.findingsForContainer(containerKey);
-  const withKeys = await Promise.all(rows.map(async (r) => {
-    const d = await repo.getDecision(r.decision_id);
-    return { ...shapeFinding(r), decisionContainerKey: d?.containerKey, decisionProduct: d?.product };
-  }));
-  return filterVisible(accountId, withKeys, (x) => x.decisionContainerKey);
+  const rows = (await repo.findingsForContainer(containerKey)).map(shapeFinding);
+  return filterVisible(accountId, rows, (x) => x.decisionContainerKey);
 }
 
 async function checkFreeText(accountId, text) {
@@ -222,7 +249,17 @@ async function checkFreeText(accountId, text) {
 
 // ============================================================ UI resolvers
 const resolver = new Resolver();
-const define = (name, fn) => resolver.define(name, async (req) => { await ensureSchema(); return fn(req); });
+// Resolvers have a 25 s limit, so they never run migrations (see ensureSchema). While the database is being updated in
+// the background they answer { migrating: true } and the UI retries. Resolvers that do not touch SQL opt out.
+const define = (name, fn, { db = true } = {}) => resolver.define(name, async (req) => {
+  try {
+    if (db) await ensureSchema();
+    return await fn(req);
+  } catch (e) {
+    if (e instanceof SchemaNotReady) return { migrating: true };
+    throw e;
+  }
+});
 
 define('getContainerView', async ({ context }) => {
   const c = containerFromContext(context);
@@ -263,22 +300,45 @@ define('getDecision', async ({ payload, context }) => {
 
 define('listLedger', async ({ payload, context }) => {
   const rows = await repo.listDecisions({
-    status: payload?.status || 'ACTIVE', query: payload?.query || '', product: payload?.product || null, limit: 100,
+    status: payload?.status || 'ACTIVE', query: payload?.query || '', product: payload?.product || null,
+    limit: 50, offset: Number(payload?.offset) || 0,
   });
   const [visible, totals] = await Promise.all([filterVisible(context.accountId, rows), repo.stats()]);
-  return { decisions: visible, stats: totals };
+  return { decisions: visible, more: rows.more, stats: totals };
 });
 
 define('checkText', async ({ payload, context }) => checkFreeText(context.accountId, String(payload?.text || '').slice(0, 5000)));
 
-define('acknowledgeFinding', async ({ payload, context }) => {
-  const f = await repo.getFinding(payload.id);
+/**
+ * Judge a conflict:
+ *   ACKNOWLEDGED  "Known, keep it": a real conflict that people accept (stays visible, stops blocking Jira)
+ *   DISMISSED     "Not a conflict": a false alarm. Hidden from every view and never re-raised for the same text;
+ *                 counted in the Health tab so the false-alarm rate is visible.
+ */
+async function judgeFinding(id, state, context, note) {
+  const f = await repo.getFinding(id);
   if (!f) return { error: 'Not found' };
   const [ok] = await filterVisible(context.accountId, [f], (x) => x.container_key);
   if (!ok) return { error: 'No access' };
-  await repo.setFindingState(f.id, 'ACKNOWLEDGED', { actorAccountId: context.accountId, note: payload.note || '' });
-  await refreshGateStatus([f.container_key]);
+  // The same disagreement seen from the other page is judged together with this one.
+  const mirrors = await repo.mirrorFindingIds(f.id);
+  for (const id of [f.id, ...mirrors]) {
+    await repo.setFindingState(id, state, { actorAccountId: context.accountId, note: id === f.id ? (note || '') : 'mirror of a judged conflict' });
+  }
+  const mirrorRows = await Promise.all(mirrors.map((m) => repo.getFinding(m)));
+  await refreshGateStatus([f.container_key, ...mirrorRows.filter(Boolean).map((m) => m.container_key)]);
   return { ok: true };
+}
+define('acknowledgeFinding', async ({ payload, context }) => judgeFinding(payload.id, 'ACKNOWLEDGED', context, payload.note));
+define('dismissFinding', async ({ payload, context }) => judgeFinding(payload.id, 'DISMISSED', context, payload.note));
+
+/** Site-wide inbox of open conflicts, best first; both the page or issue and the decision must be visible to the user. */
+define('listConflicts', async ({ payload, context }) => {
+  const { rows, more } = await repo.listOpenFindings({ limit: 25, offset: Number(payload?.offset) || 0 });
+  const withContainers = rows.map((r) => ({ ...shapeFinding(r), decisionContainerKey: r.decision_container_key }));
+  const visible = await filterVisible(context.accountId, await filterVisible(context.accountId, withContainers, (x) => x.containerKey),
+    (x) => x.decisionContainerKey);
+  return { conflicts: visible, more, hiddenByPermissions: withContainers.length - visible.length };
 });
 
 define('supersedeDecision', async ({ payload, context }) => {
@@ -308,7 +368,7 @@ define('reactivateDecision', async ({ payload, context }) => {
 
 define('getHealth', async () => repo.health());
 
-define('getSettings', async () => getSettings());
+define('getSettings', async () => getSettings(), { db: false });
 
 define('saveSettings', async ({ payload, context }) => {
   // Only the Confluence global settings module (admin-only in Confluence) may change settings.
@@ -333,7 +393,7 @@ define('listScopes', async () => {
     if (!next) break;
   }
   return out;
-});
+}, { db: false });
 
 define('rescanAll', async ({ context }) => {
   // Re-index every page and issue (rate-limited by the backfill consumer). Used after engine updates.
@@ -343,10 +403,13 @@ define('rescanAll', async ({ context }) => {
   return { started: true };
 });
 
-define('seedDemo', async ({ payload, context }) => {
-  const result = await seedDemoContent({ spaceKey: payload?.spaceKey, projectKey: payload?.projectKey });
-  await repo.audit({ actorAccountId: context.accountId, action: 'DEMO_SEEDED', detail: result });
-  return result;
+// Sample content runs as three resolver calls (prepare, one call per step, finish). Each call is short, and the
+// UI shows progress. Content is created as the clicking user, which a background queue could not do.
+define('seedPrepare', async ({ payload }) => seedPrepare({ spaceKey: payload?.spaceKey, projectKey: payload?.projectKey }));
+define('seedStep', async ({ payload }) => seedStep(Number(payload?.index) || 0, payload?.ctx || {}));
+define('seedFinish', async ({ payload, context }) => {
+  await repo.audit({ actorAccountId: context.accountId, action: 'DEMO_SEEDED', detail: payload?.summary || {} });
+  return { ok: true };
 });
 
 export const handler = resolver.getDefinitions();
@@ -360,8 +423,7 @@ const brief = (d) => ({
   decidedAt: d.decidedAt, chosen: d.chosen, rejected: d.rejected,
 });
 
-export async function actionSearchDecisions(payload, context) {
-  await ensureSchema();
+async function actionSearchDecisionsImpl(payload, context) {
   const rows = await repo.listDecisions({ status: payload?.status || 'ACTIVE', query: String(payload?.query || '').slice(0, 200), limit: 25 });
   let visible = await filterVisible(context.accountId, rows);
   if (!visible.length && payload?.query) {
@@ -373,8 +435,7 @@ export async function actionSearchDecisions(payload, context) {
   return { count: visible.length, decisions: visible.map(brief) };
 }
 
-export async function actionCheckStatement(payload, context) {
-  await ensureSchema();
+async function actionCheckStatementImpl(payload, context) {
   const statement = String(payload?.statement || '').slice(0, 5000);
   if (!statement.trim()) return { error: 'Provide the statement or plan to check.' };
   const r = await checkFreeText(context.accountId, statement);
@@ -385,8 +446,23 @@ export async function actionCheckStatement(payload, context) {
   };
 }
 
-export async function actionGetDecision(payload, context) {
-  await ensureSchema();
+async function actionListOpenConflictsImpl(payload, context) {
+  const { rows } = await repo.listOpenFindings({ limit: Math.min(Number(payload?.limit) || 10, 25) });
+  const shaped = rows.map((r) => ({ ...shapeFinding(r), decisionContainerKey: r.decision_container_key }));
+  const visible = await filterVisible(context.accountId, await filterVisible(context.accountId, shaped, (x) => x.containerKey),
+    (x) => x.decisionContainerKey);
+  return {
+    count: visible.length,
+    conflicts: visible.map((c) => ({
+      id: c.id, relation: c.relation, confidence: c.score, reason: c.reason,
+      whatItSays: c.statement, where: c.containerKey,
+      earlierDecision: { id: c.decision.id, statement: c.decision.statement, source: c.decision.title, url: c.decision.url },
+    })),
+    note: 'These are open conflicts between current content and active decisions, strongest first.',
+  };
+}
+
+async function actionGetDecisionImpl(payload, context) {
   const d = await repo.getDecision(String(payload?.decisionId || ''));
   if (!d) return { error: 'Decision not found' };
   const [visible] = await filterVisible(context.accountId, [d]);
@@ -396,8 +472,7 @@ export async function actionGetDecision(payload, context) {
 }
 
 /** Step 1 of a write: describe the change and issue a one-time confirmation code. Changes nothing. */
-export async function actionProposeSupersede(payload, context) {
-  await ensureSchema();
+async function actionProposeSupersedeImpl(payload, context) {
   const d = await repo.getDecision(String(payload?.decisionId || ''));
   if (!d) return { error: 'Decision not found' };
   const [visible] = await filterVisible(context.accountId, [d]);
@@ -417,8 +492,7 @@ export async function actionProposeSupersede(payload, context) {
 }
 
 /** Step 2 of a write: apply a previously proposed change, only for the same user who proposed it. */
-export async function actionConfirmSupersede(payload, context) {
-  await ensureSchema();
+async function actionConfirmSupersedeImpl(payload, context) {
   const code = String(payload?.confirmationCode || '').trim().toUpperCase();
   const pending = code ? await kvs.get(`confirm:${code}`) : null;
   if (!pending) return { error: 'Unknown or expired confirmation code. Propose the change again.' };
@@ -432,8 +506,7 @@ export async function actionConfirmSupersede(payload, context) {
   return { applied: true, decision: brief(updated) };
 }
 
-export async function actionRecordDecision(payload, context) {
-  await ensureSchema();
+async function actionRecordDecisionImpl(payload, context) {
   const statement = String(payload?.statement || '').trim().slice(0, 1000);
   if (statement.length < 8) return { error: 'Provide the decision as a full sentence.' };
   const parsed = extractDecisions(statement, { plain: true, native: true })[0];
@@ -448,3 +521,22 @@ export async function actionRecordDecision(payload, context) {
   await refreshGateStatus(touched);
   return { recorded: true, decision: saved ? brief(saved) : null, conflictsWith: conflicts.slice(0, 5), existingContentNowFlagged: touched.length };
 }
+
+// Every action is exported through the same guard: it waits for the schema, and while the database is being
+// updated it answers with a clear message the agent can relay instead of failing the tool call.
+const guard = (impl) => async (payload, context) => {
+  try {
+    await ensureSchema();
+    return await impl(payload, context);
+  } catch (e) {
+    if (e instanceof SchemaNotReady) return { error: 'Precedent is finishing a database update. Ask again in about a minute.' };
+    throw e;
+  }
+};
+export const actionSearchDecisions = guard(actionSearchDecisionsImpl);
+export const actionCheckStatement = guard(actionCheckStatementImpl);
+export const actionListOpenConflicts = guard(actionListOpenConflictsImpl);
+export const actionGetDecision = guard(actionGetDecisionImpl);
+export const actionProposeSupersede = guard(actionProposeSupersedeImpl);
+export const actionConfirmSupersede = guard(actionConfirmSupersedeImpl);
+export const actionRecordDecision = guard(actionRecordDecisionImpl);

@@ -53,6 +53,7 @@ modules:
       actions:
         - search-decisions
         - check-statement
+        - list-open-conflicts
         - get-decision
         - propose-supersede
         - confirm-supersede
@@ -89,6 +90,19 @@ modules:
           type: string
           required: true
           description: The text to check, for example "We will move billing to MongoDB next sprint".
+    - key: list-open-conflicts
+      name: List open conflicts
+      function: action-conflicts
+      actionVerb: GET
+      description: |
+        List the strongest open conflicts across the site: pages and work items that currently contradict an active decision,
+        with what each says, the earlier decision it conflicts with, and why it was flagged. Use for "what needs attention?".
+      inputs:
+        limit:
+          title: How many
+          type: integer
+          required: false
+          description: Maximum number of conflicts to return (default 10, maximum 25).
     - key: get-decision
       name: Get decision
       function: action-get
@@ -154,6 +168,7 @@ modules:
       tools:
         - search-decisions
         - check-statement
+        - list-open-conflicts
         - get-decision
         - record-decision
         - propose-supersede
@@ -171,12 +186,19 @@ modules:
       events:
         - avi:confluence:created:page
         - avi:confluence:updated:page
+    - key: precedent-confluence-comments
+      function: on-confluence-comment
+      events:
+        - avi:confluence:created:comment
+        - avi:confluence:updated:comment
+        - avi:confluence:deleted:comment
     - key: precedent-jira-events
       function: on-jira
       events:
         - avi:jira:created:issue
         - avi:jira:updated:issue
         - avi:jira:commented:issue
+        - avi:jira:deleted:comment
     - key: precedent-content-lifecycle
       function: on-lifecycle-content
       events:
@@ -220,6 +242,8 @@ modules:
       handler: index.onLifecycle
     - key: on-confluence
       handler: index.onConfluenceEvent
+    - key: on-confluence-comment
+      handler: index.onConfluenceCommentEvent
     - key: on-jira
       handler: index.onJiraEvent
     - key: hourly
@@ -239,6 +263,8 @@ modules:
       handler: index.actionSearchDecisions
     - key: action-check
       handler: index.actionCheckStatement
+    - key: action-conflicts
+      handler: index.actionListOpenConflicts
     - key: action-get
       handler: index.actionGetDecision
     - key: action-propose
@@ -270,6 +296,7 @@ permissions:
     - write:confluence-content
     - read:space:confluence
     - read:confluence-content.summary
+    - read:comment:confluence
     - read:jira-work
     - write:jira-work
     - read:graph:user:atlassian

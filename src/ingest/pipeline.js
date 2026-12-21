@@ -4,37 +4,53 @@
 // Idempotent: unchanged content (same hash) is skipped unless force is set, so retries and
 // duplicate product events cost almost nothing.
 
-import { fetchConfluencePage, fetchJiraIssue } from './sources.js';
+import { fetchConfluencePage } from './sources.js';
+import { fetchJiraIssue } from '../jira.js';
 import { extractDecisions, checkableStatements } from '../engine/extract.js';
 import { findConflicts, LedgerIndex } from '../engine/conflict.js';
 // Bump when indexing logic changes so every source is re-indexed once (hash changes).
-export const INDEX_VERSION = '6';
+export const INDEX_VERSION = '7';
 
 import {
   sha, reconcileContainerDecisions, candidateDecisions, replaceContainerFindings, getSource, putSource,
-  replaceContainerStatements, candidateStatements, upsertFindings, retractContainer,
+  replaceContainerStatements, candidateStatements, upsertFindings, retractContainer, isCheckable,
 } from '../db/repo.js';
 import { refreshGateStatus } from './gate.js';
 import { getSettings, THRESHOLDS, scopedScore, isExcluded } from '../settings.js';
 
 /** Turn fetched content into (decisions, statements) with per-comment attribution for Jira. */
+// Hard caps per page or issue: a handful of enormous documents must not dominate storage or indexing time.
+export const MAX_DECISIONS_PER_CONTAINER = 200;
+export const MAX_STATEMENTS_PER_CONTAINER = 400;
+
+const byStrength = (a, b) => (b.confidence ?? 0) - (a.confidence ?? 0);
+
+/**
+ * Turn fetched content into decisions and checkable statements. Comments are analysed separately so a
+ * decision made in comment #14 is attributed to that comment's author and date.
+ */
 export function analyse(src) {
-  if (src.product === 'confluence') {
-    return { decisions: extractDecisions(src.body), statements: checkableStatements(src.body), hashInput: src.body };
-  }
   const decisions = [];
   const statements = [];
   const parts = [];
   const add = (doc, attribution) => {
     if (!doc) return;
-    parts.push(JSON.stringify(doc));
+    parts.push(typeof doc === 'string' ? doc : JSON.stringify(doc));
     for (const d of extractDecisions(doc)) decisions.push({ ...d, ...attribution });
     for (const s of checkableStatements(doc)) statements.push({ ...s, ...attribution });
   };
-  add({ type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: src.summary }] }] }, {});
-  add(src.description, {});
-  for (const c of src.comments) add(c.body, { ownerAccountId: c.authorAccountId, decidedAt: c.created, commentId: c.id });
-  return { decisions, statements, hashInput: parts.join('\n') };
+  if (src.product === 'confluence') {
+    add(src.body, {});
+  } else {
+    add({ type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: src.summary }] }] }, {});
+    add(src.description, {});
+  }
+  for (const c of src.comments || []) add(c.body, { ownerAccountId: c.authorAccountId, decidedAt: c.created, commentId: c.id });
+  return {
+    decisions: decisions.sort(byStrength).slice(0, MAX_DECISIONS_PER_CONTAINER),
+    statements: statements.sort(byStrength).slice(0, MAX_STATEMENTS_PER_CONTAINER),
+    hashInput: parts.join('\n'),
+  };
 }
 
 /** Re-score findings with the admin's sensitivity and cross-scope policy. */
@@ -118,8 +134,13 @@ export async function indexContainer({ product, id, force = false }) {
   }
 
   const reconciled = await reconcileContainerDecisions(src, decisions);
-  const findings = (await checkStatements(statements, { excludeContainerKey: src.containerKey, scopeKey: src.scopeKey })).filter((f) => f.flagged);
-  await replaceContainerFindings(src, findings);
+  // Query budget: most pages have nothing that can contradict a decision, so do not search for candidates then,
+  // and do not touch the findings table when there were no findings before and none now.
+  const checkable = statements.filter(isCheckable);
+  const findings = checkable.length
+    ? (await checkStatements(checkable, { excludeContainerKey: src.containerKey, scopeKey: src.scopeKey })).filter((f) => f.flagged)
+    : [];
+  if (findings.length || (prev && Number(prev.finding_count) > 0)) await replaceContainerFindings(src, findings);
   await replaceContainerStatements(src, statements);
 
   // New decisions: flag existing content elsewhere that already contradicts them.

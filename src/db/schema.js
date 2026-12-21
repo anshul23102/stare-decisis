@@ -13,6 +13,7 @@
 
 import { migrationRunner } from '@forge/sql';
 import { kvs } from '@forge/kvs';
+import { Queue } from '@forge/events';
 
 const CREATE_DECISIONS = `CREATE TABLE IF NOT EXISTS decisions (
   id VARCHAR(40) PRIMARY KEY,
@@ -40,8 +41,8 @@ const CREATE_DECISIONS = `CREATE TABLE IF NOT EXISTS decisions (
   updated_at DATETIME NOT NULL
 )`;
 
-const IDX_DECISIONS_CONTAINER = `CREATE INDEX idx_decisions_container ON decisions (container_key)`;
-const IDX_DECISIONS_STATUS = `CREATE INDEX idx_decisions_status ON decisions (status, updated_at)`;
+const IDX_DECISIONS_CONTAINER = `CREATE INDEX IF NOT EXISTS idx_decisions_container ON decisions (container_key)`;
+const IDX_DECISIONS_STATUS = `CREATE INDEX IF NOT EXISTS idx_decisions_status ON decisions (status, updated_at)`;
 
 const CREATE_TERMS = `CREATE TABLE IF NOT EXISTS decision_terms (
   term VARCHAR(64) NOT NULL,
@@ -49,7 +50,7 @@ const CREATE_TERMS = `CREATE TABLE IF NOT EXISTS decision_terms (
   weight TINYINT NOT NULL DEFAULT 1,
   PRIMARY KEY (term, decision_id)
 )`;
-const IDX_TERMS_DECISION = `CREATE INDEX idx_terms_decision ON decision_terms (decision_id)`;
+const IDX_TERMS_DECISION = `CREATE INDEX IF NOT EXISTS idx_terms_decision ON decision_terms (decision_id)`;
 
 const CREATE_FINDINGS = `CREATE TABLE IF NOT EXISTS findings (
   id VARCHAR(40) PRIMARY KEY,
@@ -69,8 +70,8 @@ const CREATE_FINDINGS = `CREATE TABLE IF NOT EXISTS findings (
   updated_at DATETIME NOT NULL,
   UNIQUE KEY uq_finding (decision_id, container_key, statement_hash)
 )`;
-const IDX_FINDINGS_CONTAINER = `CREATE INDEX idx_findings_container ON findings (container_key, state)`;
-const IDX_FINDINGS_DECISION = `CREATE INDEX idx_findings_decision ON findings (decision_id, state)`;
+const IDX_FINDINGS_CONTAINER = `CREATE INDEX IF NOT EXISTS idx_findings_container ON findings (container_key, state)`;
+const IDX_FINDINGS_DECISION = `CREATE INDEX IF NOT EXISTS idx_findings_decision ON findings (decision_id, state)`;
 
 const CREATE_AUDIT = `CREATE TABLE IF NOT EXISTS audit_log (
   id VARCHAR(40) PRIMARY KEY,
@@ -81,7 +82,7 @@ const CREATE_AUDIT = `CREATE TABLE IF NOT EXISTS audit_log (
   detail TEXT,
   created_at DATETIME NOT NULL
 )`;
-const IDX_AUDIT_TARGET = `CREATE INDEX idx_audit_target ON audit_log (target_id, created_at)`;
+const IDX_AUDIT_TARGET = `CREATE INDEX IF NOT EXISTS idx_audit_target ON audit_log (target_id, created_at)`;
 
 const CREATE_SOURCES = `CREATE TABLE IF NOT EXISTS indexed_sources (
   container_key VARCHAR(80) PRIMARY KEY,
@@ -107,16 +108,22 @@ const CREATE_STATEMENTS = `CREATE TABLE IF NOT EXISTS statements (
   payload TEXT NOT NULL,
   created_at DATETIME NOT NULL
 )`;
-const IDX_STATEMENTS_CONTAINER = `CREATE INDEX idx_statements_container ON statements (container_key)`;
+const IDX_STATEMENTS_CONTAINER = `CREATE INDEX IF NOT EXISTS idx_statements_container ON statements (container_key)`;
 const CREATE_STATEMENT_TERMS = `CREATE TABLE IF NOT EXISTS statement_terms (
   term VARCHAR(64) NOT NULL,
   statement_id VARCHAR(40) NOT NULL,
   weight TINYINT NOT NULL DEFAULT 1,
   PRIMARY KEY (term, statement_id)
 )`;
-const IDX_STATEMENT_TERMS = `CREATE INDEX idx_statement_terms_statement ON statement_terms (statement_id)`;
-const ADD_SOURCE_STATE = `ALTER TABLE indexed_sources ADD COLUMN state VARCHAR(16) NOT NULL DEFAULT 'ACTIVE'`;
-const ADD_SOURCE_ERROR = `ALTER TABLE indexed_sources ADD COLUMN last_error VARCHAR(512)`;
+const IDX_STATEMENT_TERMS = `CREATE INDEX IF NOT EXISTS idx_statement_terms_statement ON statement_terms (statement_id)`;
+const ADD_SOURCE_STATE = `ALTER TABLE indexed_sources ADD COLUMN IF NOT EXISTS state VARCHAR(16) NOT NULL DEFAULT 'ACTIVE'`;
+const ADD_SOURCE_ERROR = `ALTER TABLE indexed_sources ADD COLUMN IF NOT EXISTS last_error VARCHAR(512)`;
+
+// Tamper-evident audit trail (see audit.js) and a small index for the site-wide conflicts inbox.
+const ADD_AUDIT_TS = `ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS ts_ms BIGINT`;
+const ADD_AUDIT_PREV = `ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS prev_hash VARCHAR(64)`;
+const ADD_AUDIT_HASH = `ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS row_hash VARCHAR(64)`;
+const IDX_FINDINGS_STATE = `CREATE INDEX IF NOT EXISTS idx_findings_state ON findings (state, score)`;
 
 export const migrations = migrationRunner
   .enqueue('v001_create_decisions', CREATE_DECISIONS)
@@ -135,7 +142,11 @@ export const migrations = migrationRunner
   .enqueue('v014_create_statement_terms', CREATE_STATEMENT_TERMS)
   .enqueue('v015_idx_statement_terms', IDX_STATEMENT_TERMS)
   .enqueue('v016_sources_state', ADD_SOURCE_STATE)
-  .enqueue('v017_sources_last_error', ADD_SOURCE_ERROR);
+  .enqueue('v017_sources_last_error', ADD_SOURCE_ERROR)
+  .enqueue('v018_audit_ts', ADD_AUDIT_TS)
+  .enqueue('v019_audit_prev_hash', ADD_AUDIT_PREV)
+  .enqueue('v020_audit_row_hash', ADD_AUDIT_HASH)
+  .enqueue('v021_idx_findings_state', IDX_FINDINGS_STATE);
 
 /**
  * Apply pending migrations. Retries for up to 60 s to ride out the per-install DDL rate limit;
@@ -151,21 +162,39 @@ export async function runMigrations() {
       return applied;
     } catch (error) {
       lastError = error;
-      console.warn('Migration attempt failed, retrying in 2 s:', error?.message || error);
+      console.warn('Migration attempt failed, retrying in 2 s:', error?.message || error, '|', error?.cause?.message || error?.debug || '');
       await new Promise((r) => setTimeout(r, 2000));
     }
   }
   throw lastError;
 }
 
-const SCHEMA_FLAG = 'schema:applied:v017';
+const SCHEMA_FLAG = 'schema:applied:v021';
+const migrationQueue = new Queue({ key: 'precedent-migrations' });
+
+/** Thrown to user-facing code while the database is still being brought up to date in the background. */
+export class SchemaNotReady extends Error {
+  constructor() { super('Precedent is finishing a database update.'); this.name = 'SchemaNotReady'; }
+}
 
 /**
- * Make sure the schema exists before any query. Cheap after the first success (one KVS read).
- * Self-heals installs where the lifecycle trigger was missed or failed.
+ * Make sure the schema is current.
+ *  - Background code (queue consumers, scheduled jobs: up to 15 minutes) passes { inline: true } and runs the migrations itself.
+ *  - User-facing code (resolvers, Rovo actions: 25 s hard limit) must NEVER run migrations: DDL can take longer than
+ *    the limit, and a call killed mid-DDL leaves a half-applied migration. It asks the background consumer to do it
+ *    (at most once every 45 s) and throws SchemaNotReady, which callers turn into "setting up, retrying".
  */
-export async function ensureSchema() {
+export async function ensureSchema({ inline = false } = {}) {
   if (await kvs.get(SCHEMA_FLAG).catch(() => null)) return;
-  await runMigrations();
-  await kvs.set(SCHEMA_FLAG, { at: new Date().toISOString() });
+  if (inline) {
+    await runMigrations();
+    await kvs.set(SCHEMA_FLAG, { at: new Date().toISOString() });
+    return;
+  }
+  const nudged = await kvs.get('schema:nudged').catch(() => null);
+  if (!nudged || Date.now() - Number(nudged) > 45_000) {
+    await kvs.set('schema:nudged', Date.now(), { ttl: { unit: 'MINUTES', value: 10 } }).catch(() => {});
+    await migrationQueue.push({ body: { reason: 'needed-by-request' } });
+  }
+  throw new SchemaNotReady();
 }

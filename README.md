@@ -27,7 +27,7 @@ That is the Codegeist 2026 challenge in one sentence: *"knowing what to do takes
    - in the **Decision Ledger** page with search, history and context
 
    Each conflict shows both sides quoted, the source link, the owner and the reason, for example *"Chooses azure-ad, which an earlier decision ruled out."*
-3. **Resolves with an audit trail.** Acknowledge a conflict, or mark the old decision superseded. Every change is logged with actor and time.
+3. **Resolves with an audit trail.** Judge a conflict (**Known, keep it** or **Not a conflict**), or mark the old decision superseded. Every change is logged with actor and time, and the log is tamper-evident.
 4. **Works with agents.** The **Precedent Rovo agent** answers "what did we decide about X?" and checks plans before work starts. The same tools are exposed through **Rovo MCP**, so Claude Code, Cursor or any MCP client can ask *"does this plan contradict a decision?"* before writing code. Agents can't silently change the ledger: writes need a **dry-run preview, then explicit user confirmation with a one-time code**.
 
 Judges said this year that gates built into existing workflows beat chat windows. Precedent's main interface is the place you already work: the page byline and the issue panel. Chat is the second way in, not the first.
@@ -42,7 +42,14 @@ Judges said this year that gates built into existing workflows beat chat windows
 | **Scope-aware conflicts** | Decisions from another space or project are down-weighted by default; admins can require same-scope matches or treat decisions as site-wide. |
 | **Admin settings** | Confluence administration → Precedent: sensitivity (strict / balanced / broad), cross-scope policy, and spaces to exclude (help-centre, archive). |
 | **Self-healing indexing** | Content-hash idempotency, per-item concurrency keys, retries on 429/5xx, schema created on first use, versioned re-index, and a **Re-scan site** button. |
-| **Health view** | Ledger → Health: tracked items, current vs retracted, statements stored, indexing errors with messages. |
+| **Health view** | Ledger → Health: coverage (tracked, current, retracted, statements, indexing errors with messages), quality of the warnings (open / known / false-alarm share) and audit-trail verification. |
+| **Needs attention inbox** | One site-wide queue of open conflicts, strongest first, with one-click **Known, keep it** or **Not a conflict**. "Not a conflict" hides a false alarm for good (it is never re-raised for the same text) and feeds a false-alarm rate on the Health tab, so accuracy on *your* content is visible and tunable. |
+| **Comments count** | Decisions made in Confluence page comments (footer and inline) and Jira comments are captured with the commenter and date; comment events re-check the page. |
+| **Tamper-evident audit trail** | Every audit entry is signed with a SHA-256 hash chained to the previous entry about the same decision. Editing or deleting history is detected, shown as a "verified" badge per entry and as an integrity check on the Health tab. |
+| **Edit-storm coalescing and caps** | Autosave events are coalesced (one job per item per quiet window), and each page or issue is capped (200 decisions, 400 statements), so one huge document cannot flood the ledger or the queue. |
+| **Safe upgrades** | Database migrations run only in the background consumer (up to 15 minutes), never inside a 25-second user call; DDL is idempotent, so an interrupted migration can simply run again. While it runs, every screen and agent action answers "setting up" and retries instead of failing. |
+| **Housekeeping** | An hourly job prunes resolved findings older than 90 days and orphaned index rows; false-alarm judgments and the audit trail are kept. |
+| **Short calls, real progress** | Sample content is created one step per call (each far below the 25 s resolver limit) with a progress bar, instead of one long request. |
 
 ## Architecture
 
@@ -119,7 +126,7 @@ The rule layer is **precision-first**: few false alarms, because a guardrail peo
 
 ### Scale and reliability
 
-- Idempotent indexing by content hash: duplicate events and retries cost almost nothing.
+- Idempotent indexing by content hash: duplicate events and retries cost almost nothing; autosave bursts are coalesced before they reach the queue.
 - One concurrency key per page or issue, so the same item is never indexed twice in parallel.
 - Paginated Jira comments, cursor-paginated backfill capped at 1,500 items per product and spread over time.
 - SQL candidate retrieval keeps memory flat as the ledger grows.
@@ -145,21 +152,33 @@ Software teams that write decisions down (ADRs, RFCs, design docs, meeting notes
 **App ID:** `381760a4-be77-4c7b-97ba-4db29d17040d`
 
 1. Install with the installation link above. Install in **Confluence**, then add **Jira** when prompted. Use a Rovo-enabled site so the agent is available.
-2. In Confluence, open **Apps → Decision Ledger** and click **Load sample decisions**. Precedent creates 5 realistic pages and 3 work items in your first space and project, then indexes them (about 30 seconds). Expect around 15 decisions and 5 conflicts. Sample page titles end with a creation timestamp, so you can load them more than once.
+2. In Confluence, open **Apps → Decision Ledger** and click **Add sample content**. Precedent creates 5 realistic pages and 3 work items in your first space and project, then indexes them (about 30 seconds). Expect around 15 decisions and 5 conflicts. Loading is repeatable: content that already exists is left alone, so clicking twice never doubles the conflicts.
 3. Open **Invoicing v2: technical design**. Under the title you'll see **Precedent: 2 conflicts**; click it.
 4. Open the Jira work item **Set up Azure AD SSO for the partner portal** and expand the **Precedent** panel (the blue P icon).
 5. Open **Rovo chat**, switch to the **Precedent** agent and try:
    - *What have we decided about single sign-on?*
    - *Does this plan contradict any decision: "We will move billing to MongoDB next sprint"?*
+   - *What needs attention right now?*
    - *Mark the Okta SSO decision as superseded* (you'll get a preview and a code; nothing changes until you confirm)
 6. Edit any page: add a sentence like *"We will deploy on Fridays from now on."* Publish, wait a few seconds, refresh. The byline shows the conflict.
-7. **Workflow gate (optional):** in a company-managed Jira project, edit the workflow, add the validator **No open decision conflicts (Precedent)** to the transition to Done, then try to close *Set up Azure AD SSO for the partner portal*. The transition is blocked until you acknowledge the conflict in the Precedent panel.
-8. **Settings:** Confluence administration → **Precedent** to change sensitivity, the cross-scope policy, or exclude spaces.
-9. **MCP (optional):** in admin.atlassian.com → Apps → Sites → your site → Connected apps → Precedent, turn on **Expose tools to MCP-compatible apps**. Then in Claude Code:
+7. Open the **Needs attention** tab on the Decision Ledger. Try **Not a conflict** on one item and watch the false-alarm share change on the **Health** tab. Add a comment containing *"We decided to use Auth0 over Okta for SSO"* to any page and check the ledger a few seconds later.
+8. **Workflow gate (optional):** in a company-managed Jira project, edit the workflow, add the validator **No open decision conflicts (Precedent)** to the transition to Done, then try to close *Set up Azure AD SSO for the partner portal*. The transition is blocked until you acknowledge the conflict in the Precedent panel.
+9. **Settings:** Confluence administration → **Precedent** to change sensitivity, the cross-scope policy, or exclude spaces.
+10. **MCP (optional):** in admin.atlassian.com → Apps → Sites → your site → Connected apps → Precedent, turn on **Expose tools to MCP-compatible apps**. Then in Claude Code:
    ```bash
    claude mcp add --transport http precedent https://mcp.atlassian.com/forge/381760a4-be77-4c7b-97ba-4db29d17040d
    ```
    Run `/mcp`, authenticate, and ask it to check a plan against your decisions.
+
+## Two editions, one codebase
+
+The Marketplace accepts a free app only without a "required" product link, and Forge lints API calls statically, so Jira cannot just be switched off at runtime. Every Jira API call therefore lives in `src/jira.js`. The Confluence-only edition (`precedent-confluence`) is **generated**:
+
+```bash
+python3 tools/build-confluence-edition.py ../precedent-confluence   # swaps jira.js, trims the manifest
+```
+
+Both editions run the same test suite (unit, engine, wiring and mechanism tests).
 
 ## Development
 

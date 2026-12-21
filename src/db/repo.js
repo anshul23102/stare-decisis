@@ -4,6 +4,7 @@
 import { sql } from '@forge/sql';
 import { createHash, randomUUID } from 'node:crypto';
 import { LedgerIndex } from '../engine/conflict.js';
+import { chainHash, verifyRows, rowIntact } from '../audit.js';
 
 export const sha = (s) => createHash('sha256').update(String(s)).digest('hex');
 export const nowSql = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
@@ -46,19 +47,42 @@ export function rowToDecision(r) {
 
 // ------------------------------------------------------------------ audit
 export async function audit({ actorAccountId = null, actorKind = 'system', action, targetId = null, detail = {} }) {
+  const row = {
+    id: newId('aud'), actor_account_id: actorAccountId, actor_kind: actorKind, action, target_id: targetId,
+    detail: JSON.stringify(detail).slice(0, 60000), ts_ms: Date.now(),
+  };
+  // Chain to the previous entry about the same target (see audit.js for why chains are per target).
+  let prev = '';
+  if (targetId) {
+    const last = await sql
+      .prepare(`SELECT row_hash FROM audit_log WHERE target_id = ? AND row_hash IS NOT NULL ORDER BY ts_ms DESC, id DESC LIMIT 1`)
+      .bindParams(targetId).execute();
+    prev = last.rows[0]?.row_hash || '';
+  }
+  const rowHash = chainHash(prev, row);
   await sql
-    .prepare(`INSERT INTO audit_log (id, actor_account_id, actor_kind, action, target_id, detail, created_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?)`)
-    .bindParams(newId('aud'), actorAccountId, actorKind, action, targetId, JSON.stringify(detail).slice(0, 60000), nowSql())
+    .prepare(`INSERT INTO audit_log (id, actor_account_id, actor_kind, action, target_id, detail, created_at, ts_ms, prev_hash, row_hash)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bindParams(row.id, row.actor_account_id, row.actor_kind, row.action, row.target_id, row.detail, nowSql(), row.ts_ms, prev, rowHash)
     .execute();
 }
 
 export async function auditFor(targetId, limit = 20) {
   const res = await sql
-    .prepare(`SELECT * FROM audit_log WHERE target_id = ? ORDER BY created_at DESC LIMIT ${Number(limit) | 0}`)
+    .prepare(`SELECT * FROM audit_log WHERE target_id = ? ORDER BY COALESCE(ts_ms, 0) DESC, created_at DESC LIMIT ${Number(limit) | 0}`)
     .bindParams(targetId)
     .execute();
-  return res.rows.map((r) => ({ ...r, detail: j(r.detail, {}) }));
+  return res.rows.map((r) => ({ ...r, detail: j(r.detail, {}), intact: rowIntact(r) }));
+}
+
+/** Verify the most recent audit entries (bounded so it stays fast on large sites). */
+export async function verifyAuditTrail(limit = 2000) {
+  const res = await sql
+    .prepare(`SELECT id, actor_account_id, actor_kind, action, target_id, detail, ts_ms, prev_hash, row_hash FROM audit_log
+              ORDER BY COALESCE(ts_ms, 0) DESC LIMIT ${Math.min(Number(limit) | 0, 5000)}`)
+    .execute();
+  const out = verifyRows(res.rows, { truncated: res.rows.length >= Math.min(Number(limit) | 0, 5000) });
+  return { ...out, checked: res.rows.length };
 }
 
 // ------------------------------------------------------------------ term index
@@ -71,11 +95,14 @@ function indexTerms(d) {
 }
 
 async function writeTerms(decisionId, d) {
-  for (const [term, weight] of indexTerms(d)) {
+  // One multi-row insert per ~200 terms instead of one statement per term (the SQL budget counts statements).
+  const rows = [...indexTerms(d)].map(([term, weight]) => [term, decisionId, weight]);
+  for (let i = 0; i < rows.length; i += 200) {
+    const chunk = rows.slice(i, i + 200);
     await sql
-      .prepare(`INSERT INTO decision_terms (term, decision_id, weight) VALUES (?, ?, ?)
+      .prepare(`INSERT INTO decision_terms (term, decision_id, weight) VALUES ${chunk.map(() => '(?, ?, ?)').join(', ')}
                 ON DUPLICATE KEY UPDATE weight = VALUES(weight)`)
-      .bindParams(term, decisionId, weight)
+      .bindParams(...chunk.flat())
       .execute();
   }
 }
@@ -182,6 +209,7 @@ export async function getDecision(id) {
 }
 
 export async function listDecisions({ status = 'ACTIVE', product = null, scopeKey = null, query = '', limit = 50, offset = 0 } = {}) {
+  // Fetch one extra row so the caller can tell whether another page exists without a COUNT(*) on a large table.
   const where = [];
   const params = [];
   if (status && status !== 'ALL') { where.push('status = ?'); params.push(status); }
@@ -190,10 +218,13 @@ export async function listDecisions({ status = 'ACTIVE', product = null, scopeKe
   if (query) { where.push('(statement LIKE ? OR container_title LIKE ?)'); params.push(`%${query}%`, `%${query}%`); }
   const res = await sql
     .prepare(`SELECT * FROM decisions ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-              ORDER BY updated_at DESC LIMIT ${Math.min(Number(limit) | 0, 200)} OFFSET ${Number(offset) | 0}`)
+              ORDER BY updated_at DESC LIMIT ${Math.min(Number(limit) | 0, 200) + 1} OFFSET ${Number(offset) | 0}`)
     .bindParams(...params)
     .execute();
-  return res.rows.map(rowToDecision);
+  const rows = res.rows.map(rowToDecision);
+  const cap = Math.min(Number(limit) | 0, 200);
+  rows.more = rows.length > cap;
+  return Object.assign(rows.slice(0, cap), { more: rows.more });
 }
 
 export async function setDecisionStatus(id, status, { supersededBy = null, actorAccountId = null, actorKind = 'user', note = '' } = {}) {
@@ -259,18 +290,75 @@ export async function replaceContainerFindings(meta, findings) {
 export async function findingsForContainer(containerKey, { includeResolved = false } = {}) {
   const res = await sql
     .prepare(`SELECT f.*, d.statement AS decision_statement, d.container_title AS decision_title, d.container_url AS decision_url,
-                     d.owner_account_id AS decision_owner, d.decided_at AS decision_decided_at, d.status AS decision_status
+                     d.container_key AS decision_container_key, d.owner_account_id AS decision_owner,
+                     d.decided_at AS decision_decided_at, d.status AS decision_status
               FROM findings f JOIN decisions d ON d.id = f.decision_id
-              WHERE f.container_key = ? ${includeResolved ? '' : "AND f.state <> 'RESOLVED'"}
+              WHERE f.container_key = ? AND f.state <> 'DISMISSED' ${includeResolved ? '' : "AND f.state <> 'RESOLVED'"}
               ORDER BY f.score DESC LIMIT 50`)
     .bindParams(containerKey)
     .execute();
   return res.rows;
 }
 
+// The same disagreement is often found from both sides: page A's statement conflicts with the decision recorded on
+// page B, and page B's statement conflicts with the decision recorded on page A. Those two findings are mirrors.
+// Lists and counts show one of them (the older id), and judging one judges both.
+const NOT_MIRRORED_DUPLICATE = `NOT EXISTS (
+  SELECT 1 FROM findings m JOIN decisions md ON md.id = m.decision_id
+  WHERE m.state = f.state AND m.id < f.id
+    AND m.container_key = d.container_key AND m.statement = d.statement
+    AND md.container_key = f.container_key AND md.statement = f.statement)`;
+
+/**
+ * Site-wide conflicts inbox: open findings, best first, one row per distinct disagreement.
+ * Returns one extra row beyond `limit` so callers know whether another page exists.
+ */
+export async function listOpenFindings({ limit = 25, offset = 0, state = 'OPEN' } = {}) {
+  const res = await sql
+    .prepare(`SELECT f.*, d.statement AS decision_statement, d.container_title AS decision_title, d.container_url AS decision_url,
+                     d.container_key AS decision_container_key, d.owner_account_id AS decision_owner, d.decided_at AS decision_decided_at
+              FROM findings f JOIN decisions d ON d.id = f.decision_id
+              WHERE f.state = ? AND d.status = 'ACTIVE' AND ${NOT_MIRRORED_DUPLICATE}
+              ORDER BY f.score DESC, f.updated_at DESC LIMIT ${(Number(limit) | 0) + 1} OFFSET ${Number(offset) | 0}`)
+    .bindParams(state)
+    .execute();
+  return { rows: res.rows.slice(0, limit), more: res.rows.length > limit };
+}
+
+/** Number of distinct open disagreements (mirrored findings count once). */
+export async function countDistinctOpenFindings() {
+  const res = await sql
+    .prepare(`SELECT COUNT(*) AS n FROM findings f JOIN decisions d ON d.id = f.decision_id
+              WHERE f.state = 'OPEN' AND d.status = 'ACTIVE' AND ${NOT_MIRRORED_DUPLICATE}`)
+    .execute();
+  return Number(res.rows[0]?.n || 0);
+}
+
+/** Findings per state, counting a mirrored pair once (for the quality statistics on the Health tab). */
+export async function countFindingsByStateDistinct() {
+  const res = await sql
+    .prepare(`SELECT f.state AS state, COUNT(*) AS n FROM findings f JOIN decisions d ON d.id = f.decision_id
+              WHERE ${NOT_MIRRORED_DUPLICATE} GROUP BY f.state`)
+    .execute();
+  return Object.fromEntries(res.rows.map((x) => [x.state, Number(x.n)]));
+}
+
+/** Ids of the open findings that mirror this one (the same disagreement seen from the other page). */
+export async function mirrorFindingIds(findingId) {
+  const res = await sql
+    .prepare(`SELECT m.id FROM findings f
+              JOIN decisions d ON d.id = f.decision_id
+              JOIN findings m ON m.container_key = d.container_key AND m.statement = d.statement
+              JOIN decisions md ON md.id = m.decision_id AND md.container_key = f.container_key AND md.statement = f.statement
+              WHERE f.id = ? AND m.id <> f.id AND m.state = 'OPEN'`)
+    .bindParams(findingId)
+    .execute();
+  return res.rows.map((x) => x.id);
+}
+
 export async function findingsForDecision(decisionId) {
   const res = await sql
-    .prepare(`SELECT * FROM findings WHERE decision_id = ? AND state <> 'RESOLVED' ORDER BY score DESC LIMIT 50`)
+    .prepare(`SELECT * FROM findings WHERE decision_id = ? AND state NOT IN ('RESOLVED', 'DISMISSED') ORDER BY score DESC LIMIT 50`)
     .bindParams(decisionId)
     .execute();
   return res.rows;
@@ -313,7 +401,8 @@ export async function stats() {
     sql.executeRaw(`SELECT COUNT(*) AS n FROM indexed_sources`),
   ]);
   const toMap = (rows, k) => Object.fromEntries(rows.map((r) => [r[k], Number(r.n)]));
-  return { decisions: toMap(d.rows, 'status'), findings: toMap(f.rows, 'state'), sources: Number(s.rows[0]?.n || 0) };
+  return { decisions: toMap(d.rows, 'status'), findings: toMap(f.rows, 'state'), sources: Number(s.rows[0]?.n || 0),
+    openDistinct: await countDistinctOpenFindings() };
 }
 
 // ------------------------------------------------------------------ statements (two-way checking)
@@ -451,6 +540,31 @@ export async function recordSourceError(containerKey, message) {
     .bindParams(containerKey, nowSql(), String(message).slice(0, 500)).execute();
 }
 
+/**
+ * Housekeeping run hourly. Keeps tables from growing without bound on long-lived sites:
+ *   - resolved findings older than 90 days (not dismissed ones, see below)
+ *   - statements and index terms of sources that are no longer current
+ * Audit entries are never pruned: they are the tamper-evident history.
+ */
+export async function prune() {
+  const cutoff = new Date(Date.now() - 90 * 86400_000).toISOString().slice(0, 19).replace('T', ' ');
+  // DISMISSED rows are kept: they are the suppression that stops a judged false alarm from coming back.
+  const old = await sql.prepare(`DELETE FROM findings WHERE state = 'RESOLVED' AND updated_at < ?`).bindParams(cutoff).execute();
+  const orphanTerms = await sql.executeRaw(`DELETE FROM statement_terms WHERE statement_id NOT IN (SELECT id FROM statements)`);
+  const orphanDecisionTerms = await sql.executeRaw(
+    `DELETE FROM decision_terms WHERE decision_id NOT IN (SELECT id FROM decisions WHERE status = 'ACTIVE')`);
+  return { findings: old.rows.affectedRows || 0, statementTerms: orphanTerms.rows.affectedRows || 0,
+    decisionTerms: orphanDecisionTerms.rows.affectedRows || 0 };
+}
+
+/** Container keys of pages or issues whose last indexing attempt failed, oldest failure first. */
+export async function failedSources(limit = 50) {
+  const res = await sql
+    .prepare(`SELECT container_key FROM indexed_sources WHERE state = 'ERROR' ORDER BY indexed_at ASC LIMIT ${Number(limit) | 0}`)
+    .execute();
+  return res.rows.map((x) => x.container_key);
+}
+
 export async function health() {
   const [bySource, errors, statements, lastAudit] = await Promise.all([
     sql.executeRaw(`SELECT state, COUNT(*) AS n FROM indexed_sources GROUP BY state`),
@@ -458,10 +572,16 @@ export async function health() {
     sql.executeRaw(`SELECT COUNT(*) AS n FROM statements`),
     sql.executeRaw(`SELECT action, created_at FROM audit_log WHERE action IN ('RESCAN_STARTED', 'DEMO_SEEDED') ORDER BY created_at DESC LIMIT 1`),
   ]);
+  const fs = await countFindingsByStateDistinct();
+  const reviewed = (fs.ACKNOWLEDGED || 0) + (fs.DISMISSED || 0);
   return {
     sources: Object.fromEntries(bySource.rows.map((r) => [r.state || 'ACTIVE', Number(r.n)])),
     errors: errors.rows,
     statements: Number(statements.rows[0]?.n || 0),
     lastRescan: lastAudit.rows[0] || null,
+    // Feedback signal: of conflicts a person has judged, the share they said were NOT conflicts.
+    review: { open: fs.OPEN || 0, acknowledged: fs.ACKNOWLEDGED || 0, dismissed: fs.DISMISSED || 0,
+      dismissedShare: reviewed ? Math.round(((fs.DISMISSED || 0) / reviewed) * 100) : null },
+    audit: await verifyAuditTrail(),
   };
 }

@@ -6,7 +6,8 @@ import {
   Box, Button, ButtonGroup, Heading, Inline, Link, Lozenge, SectionMessage, SectionMessageAction, Spinner,
   Stack, Strong, Em, Text, User, EmptyState, TextArea, xcss,
 } from '@forge/react';
-import { invoke, rovo } from '@forge/bridge';
+import { rovo } from '@forge/bridge';
+import { call } from './api.js';
 
 export const AGENT = { type: 'forge', agentKey: 'precedent-agent', agentName: 'Precedent' };
 
@@ -47,9 +48,17 @@ export function formatDate(s) {
 export function FindingCard({ finding, onChanged }) {
   const [busy, setBusy] = useState(null);
   const d = finding.decision;
+  const [error, setError] = useState(null);
   const act = async (name, payload) => {
     setBusy(name);
-    try { await invoke(name, payload); await onChanged?.(); } finally { setBusy(null); }
+    setError(null);
+    try {
+      const r = await call(name, payload);
+      if (r?.error) { setError(r.error); return; }
+      await onChanged?.();
+    } catch (e) {
+      setError(String(e?.message || e));
+    } finally { setBusy(null); }
   };
   const askRovo = () => rovo.open({
     ...AGENT,
@@ -63,9 +72,14 @@ export function FindingCard({ finding, onChanged }) {
       actions={[
         <SectionMessageAction key="rovo" onClick={askRovo}>Ask Precedent</SectionMessageAction>,
         ...(finding.state === 'OPEN'
-          ? [<SectionMessageAction key="ack" onClick={() => act('acknowledgeFinding', { id: finding.id })}>
-              {busy === 'acknowledgeFinding' ? 'Saving…' : 'Acknowledge'}
-            </SectionMessageAction>]
+          ? [
+            <SectionMessageAction key="ack" onClick={() => act('acknowledgeFinding', { id: finding.id })}>
+              {busy === 'acknowledgeFinding' ? 'Saving…' : 'Known, keep it'}
+            </SectionMessageAction>,
+            <SectionMessageAction key="dis" onClick={() => act('dismissFinding', { id: finding.id })}>
+              {busy === 'dismissFinding' ? 'Saving…' : 'Not a conflict'}
+            </SectionMessageAction>,
+          ]
           : []),
         <SectionMessageAction key="sup" onClick={() => act('supersedeDecision', { decisionId: d.id, byContainerKey: finding.containerKey, note: 'Superseded from conflict card' })}>
           {busy === 'supersedeDecision' ? 'Saving…' : 'This replaces the old decision'}
@@ -80,6 +94,7 @@ export function FindingCard({ finding, onChanged }) {
         <Quote>{d.statement}</Quote>
         {d.ownerAccountId ? <Inline space="space.050" alignBlock="center"><Text>Owner:</Text><User accountId={d.ownerAccountId} /></Inline> : null}
         <Text size="small">{finding.reason} Confidence {Math.round(finding.score * 100)}%.</Text>
+        {error ? <Text size="small">Could not save: {error}</Text> : null}
       </Stack>
     </SectionMessage>
   );
@@ -103,10 +118,10 @@ export function DecisionList({ decisions }) {
 export function ContainerView() {
   const [state, setState] = useState({ loading: true });
   const load = async () => {
-    try { setState({ loading: false, data: await invoke('getContainerView') }); }
+    try { setState({ loading: false, data: await call('getContainerView') }); }
     catch (e) { setState({ loading: false, error: String(e?.message || e) }); }
   };
-  const recheck = async () => { setState((s) => ({ ...s, rechecking: true })); await invoke('reindex'); await load(); };
+  const recheck = async () => { setState((s) => ({ ...s, rechecking: true })); await call('reindex'); await load(); };
   useEffect(() => { load(); }, []);
 
   if (state.loading) return <Spinner label="Checking decisions" />;
@@ -146,7 +161,7 @@ export function CheckBox() {
   const [text, setText] = useState('');
   const [res, setRes] = useState(null);
   const [busy, setBusy] = useState(false);
-  const run = async () => { setBusy(true); try { setRes(await invoke('checkText', { text })); } finally { setBusy(false); } };
+  const run = async () => { setBusy(true); try { setRes(await call('checkText', { text })); } finally { setBusy(false); } };
   return (
     <Stack space="space.150">
       <TextArea placeholder="Paste a plan, a proposal or a sentence, e.g. “We will move billing to MongoDB next sprint.”" onChange={(e) => { const v = e.target.value; setText(v); }} />
@@ -173,9 +188,9 @@ export function CheckBox() {
 export function Empty({ onSeed, busy }) {
   return (
     <EmptyState
-      header="Your decision ledger is empty"
-      description="Precedent fills it automatically from Confluence decision items and from decisions written in pages, issues and comments. Load sample content to see it work in one click."
-      primaryAction={<Button appearance="primary" onClick={onSeed} isDisabled={busy}>{busy ? 'Creating sample pages…' : 'Load sample decisions'}</Button>}
+      header="Nothing recorded yet"
+      description="Precedent fills the ledger by itself from Confluence decision items and from decisions written in pages, comments and work items. To see it work now, load a few sample pages and tickets (about 30 seconds)."
+      primaryAction={<Button appearance="primary" onClick={onSeed} isDisabled={busy}>{busy ? 'Creating sample content…' : 'Load sample decisions'}</Button>}
     />
   );
 }

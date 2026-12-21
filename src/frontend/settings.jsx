@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Button, Heading, Inline, Label, SectionMessage, Select, Spinner, Stack, Text,
 } from '@forge/react';
-import { invoke } from '@forge/bridge';
+import { call } from './api.js';
 
 const SENSITIVITY = [
   { label: 'Strict: only strong, explicit conflicts (fewest warnings)', value: 'strict' },
@@ -24,7 +24,7 @@ function Settings() {
 
   useEffect(() => {
     (async () => {
-      const [s, sc] = await Promise.all([invoke('getSettings'), invoke('listScopes')]);
+      const [s, sc] = await Promise.all([call('getSettings'), call('listScopes')]);
       setState(s);
       setScopes(sc || []);
     })();
@@ -35,7 +35,7 @@ function Settings() {
 
   const save = async () => {
     setBusy(true);
-    try { setSaved(await invoke('saveSettings', state)); } finally { setBusy(false); }
+    try { setSaved(await call('saveSettings', state)); } finally { setBusy(false); }
   };
 
   return (

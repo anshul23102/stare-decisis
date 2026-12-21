@@ -115,9 +115,6 @@ export function terms(text) {
   return out;
 }
 
-export function isStopword(w) {
-  return STOPWORDS.has(w);
-}
 
 /** Normalize an option phrase ("PostgreSQL 16", "the Postgres", "deploy on Fridays") to a comparable key. */
 const OPTION_FILLER = new Set(['permanent', 'new', 'additional', 'all', 'primary', 'existing', 'current', 'default', 'single', 'main', 'entire', 'whole', 'internal', 'external']);

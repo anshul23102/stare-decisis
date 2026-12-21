@@ -1,11 +1,13 @@
 // One-click demo content so a judge (or a new customer) sees Precedent working on a fresh site.
 // Creates, AS THE CLICKING USER, a small set of realistic Confluence decision pages and Jira work
 // items that contradict them, then indexes them in order (decisions first, conflicts second).
+// Work is split into steps that the UI runs one at a time: each call stays far below the 25 s resolver
+// limit, and the person sees real progress instead of a long spinner.
 
 import api, { route } from '@forge/api';
 import { adf } from './engine/adf.js';
 import { indexContainer } from './ingest/pipeline.js';
-import { JIRA_ENABLED } from './config.js';
+import { JIRA_ENABLED, prepareSampleProject, createSampleIssue, findIssueBySummary } from './jira.js';
 
 const DECISION_PAGES = [
   {
@@ -98,23 +100,16 @@ async function pickSpace(spaceKey) {
   const res = spaceKey
     ? await api.asUser().requestConfluence(route`/wiki/api/v2/spaces?keys=${spaceKey}&limit=1`)
     : await api.asUser().requestConfluence(route`/wiki/api/v2/spaces?type=global&status=current&limit=1`);
-  const data = await ok(res, 'find space');
-  const space = data.results?.[0];
+  const space = (await ok(res, 'find space')).results?.[0];
   if (!space) throw new Error('No Confluence space found. Create a space first or pass its key.');
   return space;
 }
 
-async function pickProject(projectKey) {
-  if (projectKey) return { key: projectKey };
-  const data = await ok(await api.asUser().requestJira(route`/rest/api/3/project/search?maxResults=1&orderBy=-lastIssueUpdatedTime`), 'find project');
-  if (!data.values?.[0]) throw new Error('No Jira project found.');
-  return data.values[0];
-}
-
-async function issueTypeFor(projectKey) {
-  const data = await ok(await api.asUser().requestJira(route`/rest/api/3/issue/createmeta/${projectKey}/issuetypes`), 'issue types');
-  const types = data.issueTypes || data.values || [];
-  return (types.find((t) => !t.subtask && /task/i.test(t.name)) || types.find((t) => !t.subtask))?.id;
+/** Id of a current page in the space with exactly this title, or null. */
+async function findPage(spaceId, title) {
+  const res = await api.asUser().requestConfluence(route`/wiki/api/v2/spaces/${spaceId}/pages?title=${title}&status=current&limit=1`);
+  if (!res.ok) return null;
+  return (await res.json()).results?.[0]?.id || null;
 }
 
 async function createPage(spaceId, page) {
@@ -126,49 +121,42 @@ async function createPage(spaceId, page) {
   return String(data.id);
 }
 
-async function createIssue(projectKey, issueTypeId, issue) {
-  const data = await ok(await api.asUser().requestJira(route`/rest/api/3/issue`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ fields: { project: { key: projectKey }, issuetype: { id: issueTypeId }, summary: issue.summary, description: adf.doc(adf.p(issue.description)) } }),
-  }), `create issue ${issue.summary}`);
-  return data.key;
+/** The ordered steps. Decisions are created and indexed first so the later content has something to contradict. */
+export function seedSteps() {
+  return [
+    ...DECISION_PAGES.map((p, i) => ({ kind: 'page', page: p, label: p.title, i })),
+    ...CONFLICTING_PAGES.map((p, i) => ({ kind: 'page', page: p, label: p.title, i })),
+    ...(JIRA_ENABLED
+      ? CONFLICTING_ISSUES.map((issue, i) => ({ kind: 'issue', issue, label: issue.summary, i }))
+      : [{ kind: 'page', page: CONFLICTING_PAGE_FOR_ISSUES, label: CONFLICTING_PAGE_FOR_ISSUES.title, i: 0 }]),
+  ];
 }
 
-export async function seedDemoContent({ spaceKey, projectKey } = {}) {
+/** Resolve the space (and Jira project) once; the UI passes the result back with every step. */
+export async function seedPrepare({ spaceKey, projectKey } = {}) {
   const space = await pickSpace(spaceKey);
-  const created = { pages: [], issues: [], findings: 0 };
-  const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
+  const ctx = { spaceId: space.id, spaceKey: space.key };
+  if (JIRA_ENABLED) {
+    try { ctx.project = await prepareSampleProject(projectKey); } catch (e) { ctx.jiraError = String(e.message || e); }
+  }
+  return { ctx, total: seedSteps().length };
+}
 
-  for (const p of DECISION_PAGES) {
-    const id = await createPage(space.id, { ...p, title: `${p.title} (${stamp})` });
-    await indexContainer({ product: 'confluence', id, force: true });
-    created.pages.push(id);
+/** Run one step: create the content as the user (unless it already exists), index it, report conflicts found. */
+export async function seedStep(index, ctx) {
+  const step = seedSteps()[index];
+  if (!step) return { done: true };
+  if (step.kind === 'issue') {
+    if (!ctx.project) return { label: step.label, skipped: ctx.jiraError || 'No Jira project available', findings: 0 };
+    const existing = await findIssueBySummary(ctx.project.projectKey, step.issue.summary);
+    if (existing) return { label: `${existing}: ${step.label}`, findings: 0, existed: true };
+    const key = await createSampleIssue(ctx.project, step.issue, adf.doc(adf.p(step.issue.description)));
+    const r = await indexContainer({ product: 'jira', id: key, force: true });
+    return { label: `${key}: ${step.label}`, findings: r.findings || 0 };
   }
-  for (const p of CONFLICTING_PAGES) {
-    const id = await createPage(space.id, { ...p, title: `${p.title} (${stamp})` });
-    const r = await indexContainer({ product: 'confluence', id, force: true });
-    created.pages.push(id);
-    created.findings += r.findings || 0;
-  }
-
-  if (!JIRA_ENABLED) {
-    const id = await createPage(space.id, { ...CONFLICTING_PAGE_FOR_ISSUES, title: `${CONFLICTING_PAGE_FOR_ISSUES.title} (${stamp})` });
-    const r = await indexContainer({ product: 'confluence', id, force: true });
-    created.pages.push(id);
-    created.findings += r.findings || 0;
-  } else try {
-    const project = await pickProject(projectKey);
-    const typeId = await issueTypeFor(project.key);
-    for (const i of CONFLICTING_ISSUES) {
-      const key = await createIssue(project.key, typeId, i);
-      const r = await indexContainer({ product: 'jira', id: key, force: true });
-      created.issues.push(key);
-      created.findings += r.findings || 0;
-    }
-  } catch (e) {
-    created.jiraError = String(e.message || e);
-  }
-  created.space = space.key;
-  return created;
+  // Loading the samples twice must not double the content (and with it every conflict), so existing pages are kept.
+  if (await findPage(ctx.spaceId, step.page.title)) return { label: step.label, findings: 0, existed: true };
+  const id = await createPage(ctx.spaceId, step.page);
+  const r = await indexContainer({ product: 'confluence', id, force: true });
+  return { label: step.label, findings: r.findings || 0 };
 }

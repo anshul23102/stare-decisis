@@ -119,3 +119,32 @@ into a narrow band (unrelated pairs average 0.5 to 0.65 against 0.08 to 0.3), so
 The model stays. The limit on these tasks is not the embedding, it is deciding whether two related statements actually disagree, which
 is the job of the rule layers and the per-site learned threshold. Fine-tuning was not attempted: there are no labelled conflict pairs
 beyond the evaluation sets themselves, and synthetic ones would teach the templates, not the domain.
+
+## Stress test on real prose: all 749 Python PEPs (`node eval/stress-peps.mjs`)
+
+Every PEP is laid out as a Confluence decision page. The ledger is whatever decisions the engine reads from the PEPs in force, then
+every checkable sentence of every PEP (15,147) is checked against it, skipping findings against the same PEP.
+
+**Speed and scale** (Apple M2, one thread): median 0.08 to 0.39 ms per sentence, p99 under 1 ms, and a lookup against a ledger of
+20,000 decisions takes 1.1 ms. Memory stays near 130 to 205 MB. Throughput is not the limit.
+
+**Accuracy: this found a real weakness.** The benchmarks above are clean, short enterprise sentences. Real design documents are
+narrative, and our pattern cues matched them loosely. First run: the ledger held 166 "decisions", most of them narrative noise
+("the idea ... is not new and was rejected in 2005" recorded as ruling out Python), and **all 25 randomly sampled flags out of 66 were
+false alarms**. The earlier near-perfect numbers do not carry over to prose like this, and the sample reading is what showed it.
+
+**What fixed it** (each change measured against every other benchmark; the first, blunt attempt, a global "must name a known
+technology or number" gate, cut recall on real decisions from 97.5% to 72.5% and was dropped):
+- Per-cue tally: five loose cues produced 145 of the 166 PEP matches and only 10 of the real decisions in our test sets. Those cues now
+  need a short, specific subject (not a clause), no "this PEP / this document" opening, and a modest sentence length; "was set /
+  changed / updated" counts only when it says to what.
+- Text with markup roles (`:pep:`8107``) is documentation, not a decision.
+- An option made of ordinary words ("pep change") can reverse a decision only when the two statements are plainly about the same
+  subject; named technologies (MongoDB, Okta) are unaffected.
+
+**After:** ledger 46 decisions, **1 flag in 15,147 sentences** (0.07 per 1,000) instead of 66. Author sets still 100%, held-out
+extraction recall 97.5% and 96.0%, held-out conflict precision 100% and 91.7%, 4,098 of 4,098 relations hold, and the demo
+content extracts identically (109 of 109 lines). 134 tests, including regression cases taken from the PEPs (`test/narrative.test.js`).
+
+**What is still true:** the ledger from PEPs still holds a few junk entries ("This code now runs successfully"), and conflict recall on
+ordinary prose remains modest by design. The precision-first stance is the product's answer: a warning that cries wolf is ignored.

@@ -131,15 +131,19 @@ function relateCore(nu, old, sim = 0) {
   const nChosen = nu.chosen || [], nRej = nu.rejected || [];
 
   // Reversals in a clearly different scope (Starter vs Enterprise plan) are weaker.
-  const rs = overlap >= 0.12 ? 1 : 0.7;
+  let rs = overlap >= 0.12 ? 1 : 0.7;
+  // An option made of ordinary words ("pep change") is not a technology. It can only reverse a decision when the two statements
+  // are plainly about the same subject; named options (MongoDB, Okta) are not affected.
+  const isNamed = (o) => String(o).split(' ').some((w) => KNOWN_OPTIONS.has(w));
+  const weakOption = (hit) => hit && !isNamed(hit[0]) && overlap < 0.2;
   // New picks what the old decision explicitly ruled out.
   let hit = anySame(nChosen, oRej);
-  if (hit) return { relation: 'REVERSAL', strength: rs, overlap,
+  if (hit) return { relation: 'REVERSAL', strength: weakOption(hit) ? 0.3 : rs, overlap,
     reason: `Chooses "${hit[0]}", which an earlier decision ruled out.` };
 
   // New rules out what the old decision chose.
   hit = anySame(nRej, oChosen);
-  if (hit) return { relation: 'REVERSAL', strength: rs, overlap,
+  if (hit) return { relation: 'REVERSAL', strength: weakOption(hit) ? 0.3 : rs, overlap,
     reason: `Rules out "${hit[0]}", which an earlier decision chose.` };
 
   // Opposite polarity on the same option ("we will use X" vs "we will not use X").

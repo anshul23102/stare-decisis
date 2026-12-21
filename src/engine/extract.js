@@ -24,6 +24,20 @@ import { sentences, terms, optionKey, quantities, KNOWN_OPTIONS } from './text.j
 const ACTOR = String.raw`(?:we|the\s+team|team|everyone|leadership|management|engineering|product|design|legal|finance|hr|ops|security|sales|marketing|support|it|the\s+board|the\s+(?:cfo|ceo|cto|coo|vp|director|head)(?:\s+of\s+\w+)?|(?:cfo|ceo|cto|coo)|the\s+(?:[\w-]+\s+){0,2}(?:committee|council|board|group|team|guild|leads?|squad|org|ward|department|panel))`;
 const A = (s) => new RegExp(s.replace(/ACTOR/g, ACTOR), 'i');
 
+// Guards for the loose cues. Narrative prose ("the idea ... is not new and was rejected in 2005") matches them with an unbounded
+// subject; real decisions have a short, specific one. See eval/stress-peps.mjs.
+// reStructuredText / wiki markup roles (:pep:`8107`) mean the text is documentation about something, not a decision.
+const MARKUP_ROLE = /:[a-z]{2,12}:`/i;
+// "was set / changed / updated" is a decision only when it says to what ("the limit was set to 500"), not "was set with release 2.0".
+const WEAK_PASSIVE = /\b(?:has\s+been|have\s+been|was|were|got|is\s+now)\s+(?:set|changed|updated)\b(?!\s+(?:to|and\s+approved))/i;
+const wordCount = (x) => String(x || '').trim().split(/\s+/).filter(Boolean).length;
+const CLAUSEY = /[,;:()]|\s[-–—]\s|\b(?:that|which|because|since|although|while|whereas|however|but|after|before|when|if|where)\b/i;
+const DEMONSTRATIVE = /^\s*(?:this|these|that|those|it|its|the\s+following|the\s+idea|the\s+reason|the\s+problem)\b/i;
+// A leading label ("Quality sign-off: torque spec ...") is not part of the subject.
+const stripLabel = (x) => String(x || '').replace(/^[^:]{1,40}:\s+/, '');
+const shortSubject = (subject, max = 6) => { const sub = stripLabel(subject); return wordCount(sub) <= max && !CLAUSEY.test(sub); };
+const proseDocument = /\b(?:this|the|current)\s+(?:pep|proposal|document|rfc|spec(?:ification)?|patch|change|implementation)\b/i;
+
 const CUES = [
   // explicit labels ("Decision:", "Agreed with Priya:", "Final call from X:", "Signed off by Y:")
   { re: /^\s*(?:final\s+)?decision(?:\s+\([^)]*\))?\s*(?::|\s[-–]\s)\s*(.+)$/i, pol: +1, w: 0.95 },
@@ -33,7 +47,7 @@ const CUES = [
   // "X is now Y" / "X now require(s) Y" / "X changes to Y" / "X goes A instead of B" / "X moves from A to B"
   { re: /^(.+?)\s+(?:is|are)\s+now\s+(.+)$/i, pol: +1, w: 0.75, obj: (m) => m[2] },
   { re: /^(.+?)\s+now\s+(?:require|requires|need|needs|must|go(?:es)?|run|runs)\s+(.+)$/i, pol: +1, w: 0.75, obj: (m) => m[2] },
-  { re: /^(.+?)\s+(?:changes|switches|goes|moves|shifts)\s+(?:back\s+)?(?:from\s+(.+?)\s+)?to\s+(.+)$/i, pol: +1, w: 0.75, obj: (m) => (m[2] ? `${m[3]} over ${m[2]}` : m[3]) },
+  { re: /^(.+?)\s+(?:changes|switches|goes|moves|shifts)\s+(?:back\s+)?(?:from\s+(.+?)\s+)?to\s+(.+)$/i, pol: +1, w: 0.75, guard: (m, sent) => shortSubject(m[1]) && !DEMONSTRATIVE.test(m[1]) && sent.length <= 180, obj: (m) => (m[2] ? `${m[3]} over ${m[2]}` : m[3]) },
   { re: /^(.+?)\s+(?:goes|moves|switches)\s+(\S+(?:\s+\S+)?)\s+instead\s+of\s+(.+)$/i, pol: +1, w: 0.75, obj: (m) => `${m[2]} over ${m[3]}` },
   { re: /^(.+?)\s+(?:will\s+be|is|are)\s+capped\s+at\s+(.+)$/i, pol: +1, w: 0.75, obj: (m) => `${m[1]} ${m[2]}` },
   { re: /\b(?:resolved|ruled|determined)\s+that\s+(.+)/i, pol: +1, w: 0.85 },
@@ -50,15 +64,15 @@ const CUES = [
   { re: A(String.raw`\bACTOR\s+(?:are|is|will\s+be)\s+(?:dropping|sunsetting|deprecating|retiring|removing|ending)\s+(?:support\s+for\s+)?(.+)`), pol: -1, w: 0.85 },
   { re: A(String.raw`\bACTOR\s+(?:have\s+|has\s+)?decided\s+to\s+(?:sunset|deprecate|retire|drop|remove|end|stop|cancel|discontinue)\s+(.+)`), pol: -1, w: 0.9 },
   { re: /\b(?:stop|stopped|no\s+longer)\s+(?:using|doing|supporting|running|accepting|offering)\s+(.+)/i, pol: -1, w: 0.7 },
-  { re: /(?:^|;\s*)([^;]+?)\s+(?:has\s+been|have\s+been|was|were|is|are)\s+(?:rejected|ruled\s+out|cancelled|canceled|deprecated|banned|vetoed|discontinued|retired|decommissioned|sunset)\b/i, pol: -1, w: 0.85 },
+  { re: /(?:^|;\s*)([^;]+?)\s+(?:has\s+been|have\s+been|was|were|is|are)\s+(?:rejected|ruled\s+out|cancelled|canceled|deprecated|banned|vetoed|discontinued|retired|decommissioned|sunset)\b/i, pol: -1, w: 0.85, guard: (m, sent) => shortSubject(m[1]) && !DEMONSTRATIVE.test(m[1]) && !proseDocument.test(m[1]) && sent.length <= 160 },
   // adoption: trailing "..., the team decided." / "..., as agreed with sales on Tuesday."
   { re: A(String.raw`^(.{6,}?),?\s+ACTOR\s+(?:has\s+|have\s+)?(?:decided|agreed|approved)\s*$`), pol: +1, w: 0.8 },
   { re: /^(.{6,}?),?\s+as\s+(?:agreed|decided|approved)\b.*$/i, pol: +1, w: 0.85 },
   // adoption: "X replaces Y" / "X will replace Y"
-  { re: /^(?!(?:we|the\s+team|team)\s)(?:the\s+)?(.+?)\s+(?:replaces|will\s+replace|is\s+replacing|supersedes|(?:has\s+been|was|is)\s+chosen\s+to\s+replace)\s+(.+)$/i, pol: +1, w: 0.8, obj: (m) => `${m[1]} over ${m[2]}` },
+  { re: /^(?!(?:we|the\s+team|team)\s)(?:the\s+)?(.+?)\s+(?:replaces|will\s+replace|is\s+replacing|supersedes|(?:has\s+been|was|is)\s+chosen\s+to\s+replace)\s+(.+)$/i, pol: +1, w: 0.8, guard: (m, sent) => shortSubject(m[1], 5) && !DEMONSTRATIVE.test(m[1]) && !proseDocument.test(m[1]) && !/\bpep\b/i.test(sent) && sent.length <= 170, obj: (m) => `${m[1]} over ${m[2]}` },
   // adoption: passive "X was chosen / selected / approved (as Y) (over Z)"
   { re: /^(?:the\s+)?(.+?)\s+(?:has\s+been|have\s+been|was|were|got|is\s+now)\s+(?!chosen\s+to\s+replace)(?:chosen|selected|picked|approved|adopted|agreed|mandated|confirmed|standardi[sz]ed|set|changed|updated(?:\s+and\s+approved)?|signed\s+off)\b\s*(.*)$/i,
-    pol: +1, w: 0.85, obj: (m) => `${m[1]} ${/^(?:over|instead\s+of|rather\s+than|replacing)\b/i.test(m[2]) ? m[2] : ''}` },
+    pol: +1, w: 0.85, guard: (m, sent) => { const sub = m[1].split(/;\s*/).pop(); if (WEAK_PASSIVE.test(sent)) return false; return shortSubject(sub, 7) && (!DEMONSTRATIVE.test(sub) || m[1].includes(';')) && !proseDocument.test(sub) && sent.length <= 200; }, obj: (m) => `${m[1]} ${/^(?:over|instead\s+of|rather\s+than|replacing)\b/i.test(m[2]) ? m[2] : ''}` },
   { re: /\b(?:the\s+)?(?:vendor\s+evaluation|evaluation|rfp|bake-?off|spike|review)\s+(?:is|was|has\s+been)\s+(?:closed|complete|done|finished)\b[^,;]*[,;]?\s*(?:and\s+)?(.+)/i, pol: +1, w: 0.85 },
   { re: A(String.raw`\bACTOR\s+(?:will\s+|are\s+going\s+to\s+|plan\s+to\s+)?((?:replace|replacing)\s+.+\s+with\s+.+)`), pol: +1, w: 0.8 },
   // adoption: move/switch from X to Y (also "off X onto Y")
@@ -74,7 +88,7 @@ const CUES = [
   { re: A(String.raw`\bACTOR\s+will\s+(?:use|adopt|standardi[sz]e\s+on|go\s+with|move\s+to|switch\s+to|migrate\s+to|run|deploy\s+(?:on|to)|ship|keep|require|enforce|offer)\s+(.+)`), pol: +1, w: 0.7 },
   { re: /\b(?:going\s+forward|from\s+now\s+on|effective\s+immediately)[, ]+(.+)/i, pol: +1, w: 0.65 },
   { re: /^(.+?)\s+(?:will|must|shall)\s+(?:now\s+)?(?:be\s+)?(?:managed|handled|hosted|built|written|approved|required|mandatory|owned)\b.*?(?:going\s+forward|from\s+now\s+on|exclusively|effective)/i, pol: +1, w: 0.7, obj: (m) => m[0] },
-  { re: /^(?!(?:we|i|you|they)\s)(.+?)\s+(?:will|must|shall)\s+(?:go\s+through|run\s+on|use|live\s+in|be\s+(?:hosted|built|written|stored|managed|deployed|handled)\s+(?:on|in|with|through|by))\s+(.+)$/i, pol: +1, w: 0.6, obj: (m) => m[2] },
+  { re: /^(?!(?:we|i|you|they)\s)(.+?)\s+(?:will|must|shall)\s+(?:go\s+through|run\s+on|use|live\s+in|be\s+(?:hosted|built|written|stored|managed|deployed|handled)\s+(?:on|in|with|through|by))\s+(.+)$/i, pol: +1, w: 0.6, guard: (m, sent) => shortSubject(m[1], 5) && !DEMONSTRATIVE.test(m[1]) && !proseDocument.test(m[1]) && sent.length <= 160, obj: (m) => m[2] },
   { re: /\blet'?s\s+(?:go\s+with|use|stick\s+with|move\s+to|switch\s+to)\s+(.+)/i, pol: +1, w: 0.6 },
 ];
 
@@ -164,11 +178,12 @@ const REPORTED = /\b(?:vendor|customer|client|partner|they|he|she|analyst)s?\s+(
 export function extractFromSentence(sentence, { native = false, heading = '', allowHedged = false } = {}) {
   const s = clean(normalize(sentence));
   if (s.length < 8 || s.length > 400) return null;
-  if (!native && (REPORTED.test(s) || HISTORICAL.test(s) || INSTRUCTIONAL.test(s))) return null;
+  if (!native && (REPORTED.test(s) || HISTORICAL.test(s) || INSTRUCTIONAL.test(s) || MARKUP_ROLE.test(s))) return null;
 
   for (const cue of (native && s.includes(';') ? [] : CUES)) {
     const m = s.match(cue.re);
     if (!m) continue;
+    if (cue.guard && !cue.guard(m, s)) continue;
     const object = cue.obj ? cue.obj(m) : m[1];
     if (!object || object.trim().length < 2) continue;
     const hedged = HEDGES.test(s);
@@ -185,6 +200,7 @@ export function extractFromSentence(sentence, { native = false, heading = '', al
       confidence: native ? Math.max(0.95, cue.w) : cue.w,
       source: native ? 'native' : 'pattern',
       ...(hedged && allowHedged ? { hedged: true } : {}),
+      cue: CUES.indexOf(cue),
       quantities: quantities(s),
       facets: extractFacets(s),
       evidence: { text: s, heading },

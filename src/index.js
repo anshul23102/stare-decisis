@@ -24,6 +24,7 @@ import { terms } from './engine/text.js';
 import { explainFinding, explainInWords, stanceOf } from './engine/explain.js';
 import { contestedPairs } from './engine/conflict.js';
 import { buildEvidence } from './engine/evidence.js';
+import { coverage } from './engine/coverage.js';
 import { embedTexts } from './semantic/embedder.js';
 import { cosine } from './semantic/vectors.js';
 import { maskOptions } from './semantic/mask.js';
@@ -554,7 +555,16 @@ async function actionSearchDecisionsImpl(payload, context) {
     const cands = await repo.candidateDecisions(terms(payload.query), { limit: 25 });
     visible = await filterVisible(context.accountId, cands);
   }
-  return { count: visible.length, decisions: visible.map(brief) };
+  // Which of the question's topic words does no result mention? That is a fact the answer can lead with.
+  const cov = payload?.query ? coverage(payload.query, visible) : null;
+  return {
+    count: visible.length,
+    decisions: visible.map((d, i) => ({ ...brief(d), mentionsQueryWords: cov ? cov.matched[i] : undefined })),
+    ...(cov && cov.uncovered.length ? {
+      topicWordsInNoResult: cov.uncovered,
+      note: `No returned decision mentions: ${cov.uncovered.join(', ')}. If that is the main subject of the question, say that no recorded decision covers it and treat the results as loosely related only.`,
+    } : {}),
+  };
 }
 
 async function actionCheckStatementImpl(payload, context) {
@@ -603,7 +613,8 @@ async function actionDecisionBriefImpl(payload, context) {
   const bySense = await semanticSearch(topic).then((hits) => (hits?.length ? repo.decisionsByIds(hits.map((h) => h.id)) : [])).catch(() => []);
   const merged = [...new Map([...byLike, ...byTerms, ...bySense].map((d) => [d.id, d])).values()];
   const visible = await filterVisible(context.accountId, merged);
-  if (!visible.length) return { topic, found: 0, summary: 'No decision on this topic that you can see.' };
+  if (!visible.length) return { topic, found: 0, summary: 'No decision on this topic that you can see.', note: 'Say plainly that no recorded decision covers this topic, mention you only see pages and issues the user may open, and offer to record one.' };
+  const cov = coverage(topic, visible);
   const conflicts = contestedPairs(visible.filter((d) => d.status === 'ACTIVE'));
   const stance = stanceOf(visible, { conflicts });
   const open = stance.current ? (await repo.findingsForDecision(stance.current.id)).length : 0;
@@ -614,6 +625,10 @@ async function actionDecisionBriefImpl(payload, context) {
     inForce: stance.current ? brief(stance.current) : null,
     contested: stance.competing, possiblyOutOfDate: stance.stale, openConflictsOnCurrent: open,
     timeline,
+    ...(cov.uncovered.length ? {
+      topicWordsInNoResult: cov.uncovered,
+      note: `No decision mentions: ${cov.uncovered.join(', ')}. If that is the main subject of the question, say no recorded decision covers it and present the rest only as loosely related.`,
+    } : {}),
     advice: stance.competing ? 'Decisions that disagree are in force. Compare them and supersede the outdated one.'
       : stance.stale ? 'The decision is old. Confirm with its owner that it still holds.'
         : open ? 'The decision is current but some content disagrees with it. Run list-open-conflicts.' : 'Nothing needs attention.',

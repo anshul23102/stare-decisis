@@ -21,6 +21,13 @@ import { checkableStatements, extractDecisions } from './engine/extract.js';
 import { filterVisible } from './access.js';
 import { decisionContext } from './twg.js';
 import { seedDemoContent } from './demo.js';
+import { JIRA_ENABLED } from './config.js';
+
+/** Backfill jobs for every enabled product. */
+const backfillJobs = (confluenceDelay, jiraDelay) => [
+  { body: { product: 'confluence', cursor: null, seen: 0 }, delayInSeconds: confluenceDelay },
+  ...(JIRA_ENABLED ? [{ body: { product: 'jira', cursor: null, seen: 0 }, delayInSeconds: jiraDelay }] : []),
+];
 
 const indexQueue = new Queue({ key: 'precedent-index' });
 const migrationQueue = new Queue({ key: 'precedent-migrations' });
@@ -33,10 +40,7 @@ const BACKFILL_CAP = 1500; // per product, keeps first-install cost bounded on v
 export async function onLifecycle() {
   await migrationQueue.push({ body: { reason: 'lifecycle' } });
   await kvs.set(`backfill:started:v${INDEX_VERSION}`, { at: new Date().toISOString(), by: 'lifecycle' });
-  await backfillQueue.push([
-    { body: { product: 'confluence', cursor: null, seen: 0 }, delayInSeconds: 60 },
-    { body: { product: 'jira', cursor: null, seen: 0 }, delayInSeconds: 90 },
-  ]);
+  await backfillQueue.push(backfillJobs(60, 90));
 }
 
 /** Consumer: run pending DDL (idempotent). */
@@ -52,10 +56,7 @@ export async function hourly() {
   const flag = `backfill:started:v${INDEX_VERSION}`;
   if (!(await kvs.get(flag).catch(() => null))) {
     await kvs.set(flag, { at: new Date().toISOString(), by: 'hourly' });
-    await backfillQueue.push([
-      { body: { product: 'confluence', cursor: null, seen: 0 }, delayInSeconds: 30 },
-      { body: { product: 'jira', cursor: null, seen: 0 }, delayInSeconds: 60 },
-    ]);
+    await backfillQueue.push(backfillJobs(30, 60));
   }
 }
 
@@ -267,6 +268,14 @@ define('reactivateDecision', async ({ payload, context }) => {
   const [ok] = await filterVisible(context.accountId, [d]);
   if (!ok) return { error: 'No access' };
   return { ok: true, decision: await repo.setDecisionStatus(d.id, 'ACTIVE', { actorAccountId: context.accountId, note: 'reactivated' }) };
+});
+
+define('rescanAll', async ({ context }) => {
+  // Re-index every page and issue (rate-limited by the backfill consumer). Used after engine updates.
+  await backfillQueue.push(backfillJobs(2, 5));
+  await kvs.set(`backfill:started:v${INDEX_VERSION}`, { at: new Date().toISOString(), by: context.accountId });
+  await repo.audit({ actorAccountId: context.accountId, action: 'RESCAN_STARTED', detail: { version: INDEX_VERSION } });
+  return { started: true };
 });
 
 define('seedDemo', async ({ payload, context }) => {

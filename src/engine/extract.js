@@ -20,20 +20,20 @@ import { sentences, terms, optionKey, quantities, KNOWN_OPTIONS } from './text.j
 // Cue phrases. Order matters: more specific first. Each yields polarity and a
 // capture group for the object of the decision.
 // Actors that can make decisions: we / the team / a named group / a role / a person.
-const ACTOR = String.raw`(?:we|the\s+team|team|everyone|leadership|management|engineering|product|design|legal|finance|hr|ops|security|sales|marketing|support|it|the\s+board|the\s+(?:cfo|ceo|cto|coo|vp|director|head)(?:\s+of\s+\w+)?|(?:cfo|ceo|cto|coo)|the\s+[\w-]+(?:\s+[\w-]+)?\s+(?:committee|council|board|group|team|guild|leads?|squad|org)|[A-Z][a-z]+(?:\s+(?:and|&)\s+[A-Z][a-z]+)?)`;
+const ACTOR = String.raw`(?:we|the\s+team|team|everyone|leadership|management|engineering|product|design|legal|finance|hr|ops|security|sales|marketing|support|it|the\s+board|the\s+(?:cfo|ceo|cto|coo|vp|director|head)(?:\s+of\s+\w+)?|(?:cfo|ceo|cto|coo)|the\s+(?:[\w-]+\s+){0,2}(?:committee|council|board|group|team|guild|leads?|squad|org|ward|department|panel))`;
 const A = (s) => new RegExp(s.replace(/ACTOR/g, ACTOR), 'i');
 
 const CUES = [
   // explicit labels ("Decision:", "Agreed with Priya:", "Final call from X:", "Signed off by Y:")
-  { re: /^\s*(?:final\s+)?decision(?:\s+\([^)]*\))?\s*[:\-–]\s*(.+)$/i, pol: +1, w: 0.95 },
-  { re: /^\s*(?:status\s*:\s*accepted\.?|adr[-\s]?\d+\s*:|resolution|locked\s+in|settled|approved|decision\s+recorded|final|ruling|per\s+(?:today'?s|the|this\s+week'?s)\s+[\w\s-]{2,30}?|agreed\s+in\s+[\w\s-]{2,30}?|consensus\s+reached|moving\s+forward|confirmed)\s*[:,\-–]?\s+(.{4,})$/i, pol: +1, w: 0.85 },
-  { re: /^\s*(?:resolved|outcome|agreed(?:\s+with\s+[^:]{1,60})?|conclusion|consensus|ruling|verdict|ok,?\s+final\s+answer|final\s+(?:call|answer|word)(?:\s+from\s+[^:]{1,60})?|(?:signed\s+off|approved|ratified)\s+by\s+[^:]{1,60})\s*[:\-–]\s*(.+)$/i, pol: +1, w: 0.9 },
+  { re: /^\s*(?:final\s+)?decision(?:\s+\([^)]*\))?\s*(?::|\s[-–]\s)\s*(.+)$/i, pol: +1, w: 0.95 },
+  { re: /^\s*(?:status\s*:\s*accepted\.?|adr[-\s]?\d+\s*:|resolution|locked\s+in|settled|approved|decision\s+recorded|final|ruling|per\s+(?:today'?s|the|this\s+week'?s)\s+[\w\s-]{2,30}?|agreed\s+in\s+[\w\s-]{2,30}?|consensus\s+reached|moving\s+forward|confirmed)\s*[:,\-–]\s*(.{4,})$/i, pol: +1, w: 0.85 },
+  { re: /^\s*(?:decided|resolved|outcome|agreed(?:\s+with\s+[^:]{1,60})?|conclusion|consensus|ruling|verdict|ok,?\s+final\s+answer|final\s+(?:call|answer|word)(?:\s+from\s+[^:]{1,60})?|(?:signed\s+off|approved|ratified)\s+by\s+[^:]{1,60})\s*[:\-–]\s*(.+)$/i, pol: +1, w: 0.9 },
   { re: /^([^:]{3,60}?)\s+(?:approved|agreed|decided|ratified|signed\s+off|adopted)\s*[:\-–]\s*(.+)$/i, pol: +1, w: 0.85, obj: (m) => `${m[1]} ${m[2]}` },
   // "X is now Y" / "X now require(s) Y" / "X changes to Y" / "X goes A instead of B" / "X moves from A to B"
   { re: /^(.+?)\s+(?:is|are)\s+now\s+(.+)$/i, pol: +1, w: 0.75, obj: (m) => m[2] },
   { re: /^(.+?)\s+now\s+(?:require|requires|need|needs|must|go(?:es)?|run|runs)\s+(.+)$/i, pol: +1, w: 0.75, obj: (m) => m[2] },
-  { re: /^(.+?)\s+(?:changes?|switch(?:es)?|goes|go|moves?|shifts?)\s+(?:back\s+)?(?:from\s+(.+?)\s+)?to\s+(.+)$/i, pol: +1, w: 0.75, obj: (m) => (m[2] ? `${m[3]} over ${m[2]}` : m[3]) },
-  { re: /^(.+?)\s+(?:goes|go|moves?|switch(?:es)?)\s+(\S+(?:\s+\S+)?)\s+instead\s+of\s+(.+)$/i, pol: +1, w: 0.75, obj: (m) => `${m[2]} over ${m[3]}` },
+  { re: /^(.+?)\s+(?:changes|switches|goes|moves|shifts)\s+(?:back\s+)?(?:from\s+(.+?)\s+)?to\s+(.+)$/i, pol: +1, w: 0.75, obj: (m) => (m[2] ? `${m[3]} over ${m[2]}` : m[3]) },
+  { re: /^(.+?)\s+(?:goes|moves|switches)\s+(\S+(?:\s+\S+)?)\s+instead\s+of\s+(.+)$/i, pol: +1, w: 0.75, obj: (m) => `${m[2]} over ${m[3]}` },
   { re: /^(.+?)\s+(?:will\s+be|is|are)\s+capped\s+at\s+(.+)$/i, pol: +1, w: 0.75, obj: (m) => `${m[1]} ${m[2]}` },
   { re: /\b(?:resolved|ruled|determined)\s+that\s+(.+)/i, pol: +1, w: 0.85 },
   { re: /\b(?:going|we\s+are\s+going)\s+(?:with|w\/)\s+(.+)/i, pol: +1, w: 0.75 },
@@ -66,12 +66,11 @@ const CUES = [
   { re: A(String.raw`\bACTOR\s+(?:has\s+|have\s+)?(?:approved|signed\s+off\s+on|signed\s+off|ratified|mandated|green-?lit|greenlit|endorsed)\s+(.+)`), pol: +1, w: 0.85 },
   { re: /\bconsensus\s+(?:in\s+the\s+\w+\s+)?(?:was|is)\s+(?:to\s+|that\s+)?(.+)/i, pol: +1, w: 0.8 },
   // adoption: decided / agreed / chose
-  { re: A(String.raw`\bACTOR\s+(?:have\s+|has\s+)?(?:decided|agreed|chose|chosen|opted|settled|committed|voted)\s+(?:to\s+|on\s+|for\s+|that\s+|with\s+[\w\s]{1,40}?\s+that\s+)?(.+)`), pol: +1, w: 0.9 },
-  { re: A(String.raw`\bACTOR\s+(?:are|is|will\s+be)\s+(?:going\s+with|moving\s+to|switching\s+to|migrating\s+to|standardi[sz]ing\s+on|adopting|keeping|sticking\s+with|rolling\s+out)\s+(.+)`), pol: +1, w: 0.8 },
+  { re: A(String.raw`\bACTOR\s+(?:have\s+|has\s+)?(?:decided|agreed|chose|chosen|opted|settled|voted)\s+(?:to\s+|on\s+|for\s+|that\s+|with\s+[\w\s]{1,40}?\s+that\s+)?(.+)`), pol: +1, w: 0.9 },
+  { re: A(String.raw`\bACTOR\s+(?:are|is|will\s+be)\s+(?:going\s+with|going\s+to\s+(?:use|adopt|run|move\s+to|switch\s+to)|moving\s+to|switching\s+to|migrating\s+to|standardi[sz]ing\s+on|adopting|keeping|sticking\s+with|rolling\s+out)\s+(.+)`), pol: +1, w: 0.8 },
   { re: A(String.raw`\bACTOR\s+(?:are|is|will\s+be)\s+(switching|moving|changing)\s+(.+?\s+to\s+.+)`), pol: +1, w: 0.75, obj: (m) => m[2].replace(/^.+?\s+to\s+/i, '') },
   { re: A(String.raw`\bACTOR\s+will\s+(?:move|migrate|switch)\s+.*?\s+(?:to|onto)\s+(.+)`), pol: +1, w: 0.75 },
   { re: A(String.raw`\bACTOR\s+will\s+(?:use|adopt|standardi[sz]e\s+on|go\s+with|move\s+to|switch\s+to|migrate\s+to|run|deploy\s+(?:on|to)|ship|keep|require|enforce|offer)\s+(.+)`), pol: +1, w: 0.7 },
-  { re: A(String.raw`\bACTOR\s+(?:will\s+)?(?:keep|keeps)\s+(.+)`), pol: +1, w: 0.65 },
   { re: /\b(?:going\s+forward|from\s+now\s+on|effective\s+immediately)[, ]+(.+)/i, pol: +1, w: 0.65 },
   { re: /^(.+?)\s+(?:will|must|shall)\s+(?:now\s+)?(?:be\s+)?(?:managed|handled|hosted|built|written|approved|required|mandatory|owned)\b.*?(?:going\s+forward|from\s+now\s+on|exclusively|effective)/i, pol: +1, w: 0.7, obj: (m) => m[0] },
   { re: /^(?!(?:we|i|you|they)\s)(.+?)\s+(?:will|must|shall)\s+(?:go\s+through|run\s+on|use|live\s+in|be\s+(?:hosted|built|written|stored|managed|deployed|handled)\s+(?:on|in|with|through|by))\s+(.+)$/i, pol: +1, w: 0.6, obj: (m) => m[2] },
@@ -84,7 +83,7 @@ const ALTERNATIVE = /^(.*?)\s+(?:over|instead\s+of|rather\s+than|in\s+favou?r\s+
 const REPLACE = /\b(?:replace|replacing)\s+(.+?)\s+with\s+(.+)/i;
 const FROM_TO = /\b(?:from|off)\s+(.+?)\s+(?:to|onto)\s+(.+)/i;
 
-const HEDGES = /\b(?:hypothetically|if\s+we|unless|probably|nothing'?s\s+final|not\s+final|would|option\s+[a-z0-9]\b|maybe|perhaps|might|could|consider|considering|proposal|propose|proposed|suggest|should we|what if|tbd|to be decided|open question|\?)/i;
+const HEDGES = /\b(?:(?-i:may)|if|when|whenever|hypothetically|if\s+we|unless|probably|nothing'?s\s+final|not\s+final|would|option\s+[a-z0-9]\b|maybe|perhaps|might|could|consider|considering|proposal|propose|proposed|suggest|should we|what if|tbd|to be decided|open question|\?)/i;
 
 function clean(s) {
   return s.replace(/[.;!]+$/, '').replace(/\s+/g, ' ').trim();
@@ -151,6 +150,9 @@ function normalize(s) {
   for (const [re, rep] of CONTRACTIONS) t = t.replace(re, rep);
   return t;
 }
+// Help-centre and how-to text addresses the reader; team decisions don't. Skip second-person and
+// instructional sentences unless they are explicit decision items.
+export const INSTRUCTIONAL = /\b(?:you|your|yours|you're|you've|you'll|you'd)\b|\bgo\s+to\s+(?:the\s+)?[A-Z]|^\s*(?:if|when|once|click|tap|select|choose|learn|make\s+sure|note|please|by\s+\w+ing|don't|do\s+not|this\s+(?:helps|lets|is|will|acts|replaces)|it'll|it\s+will|learn\b|these\s+are|it's|here's|go\s+to|open|enter|set\s+it|then\s+go|to\s+do\s+so)\b/i;
 // Reported speech is not our decision: customer quotes, "X said ...", text in quotation marks.
 const HISTORICAL = /^\s*(?:last|in)\s+(?:year|quarter|month|20\d\d)\b|\bback\s+in\s+20\d\d\b/i;
 const REPORTED = /\b(?:vendor|customer|client|partner|they|he|she|analyst)s?\s+(?:said|says|told\s+us|mentioned|claimed)\b|^\s*(?:customer|client|user|prospect)s?\s+(?:quote|said|says|feedback|wrote)\b|^\s*["“]|\b(?:said|says|told\s+us|wrote)\s*[:,]?\s*["“]/i;
@@ -158,7 +160,7 @@ const REPORTED = /\b(?:vendor|customer|client|partner|they|he|she|analyst)s?\s+(
 export function extractFromSentence(sentence, { native = false, heading = '' } = {}) {
   const s = clean(normalize(sentence));
   if (s.length < 8 || s.length > 400) return null;
-  if (!native && (REPORTED.test(s) || HISTORICAL.test(s))) return null;
+  if (!native && (REPORTED.test(s) || HISTORICAL.test(s) || INSTRUCTIONAL.test(s))) return null;
 
   for (const cue of (native && s.includes(';') ? [] : CUES)) {
     const m = s.match(cue.re);
@@ -227,11 +229,15 @@ export function extractDecisions(body, { plain = false, native = false } = {}) {
     : blocksFromAdf(body);
   const seen = new Set();
   const out = [];
-  const DECISION_HEADING = /\b(?:decisions?|decision\s+outcome|outcomes?|resolutions?|agreed|what\s+we\s+decided)\b/i;
+  const DECISION_HEADING = /\b(?:decisions?(?!-)|decision\s+(?:outcome|log|record)|what\s+we\s+decided)\b/i;
   for (const b of blocks) {
     if (b.isHeading) continue;
-    if (b.kind === 'decision' || (!plain && DECISION_HEADING.test(b.heading || ''))) {
+    const inSection = b.kind !== 'decision' && !plain && DECISION_HEADING.test(b.heading || '');
+    if (b.kind === 'decision' || inSection) {
       if (b.state && b.state !== 'DECIDED') continue;
+      // Text under a "Decisions" heading is only trusted when it reads like a statement:
+      // not a question, not an instruction to the reader, and not a fragment.
+      if (inSection && (/\?\s*$/.test(b.text) || INSTRUCTIONAL.test(b.text) || HEDGES.test(b.text) || b.text.split(/\s+/).length < 5)) continue;
       const d = extractFromSentence(b.text, { native: true, heading: b.heading });
       if (d && !seen.has(d.statement)) {
         seen.add(d.statement);
@@ -264,7 +270,7 @@ export function checkableStatements(body, { plain = false } = {}) {
     for (const sent of sentences(b.text)) {
       const d = extractFromSentence(sent, { native: true, heading: b.heading });
       if (!d || seen.has(d.statement)) continue;
-      if (/\?\s*$/.test(sent) || HEDGES.test(sent) || REPORTED.test(sent)) continue;
+      if (/\?\s*$/.test(sent) || HEDGES.test(sent) || REPORTED.test(sent) || INSTRUCTIONAL.test(sent)) continue;
       seen.add(d.statement);
       extra.push({ ...d, source: 'statement', confidence: 0.7 });
     }

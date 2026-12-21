@@ -149,7 +149,7 @@ export function CheckBox() {
   const run = async () => { setBusy(true); try { setRes(await invoke('checkText', { text })); } finally { setBusy(false); } };
   return (
     <Stack space="space.150">
-      <TextArea placeholder="Paste a plan, a proposal or a sentence, e.g. “We will move billing to MongoDB next sprint.”" value={text} onChange={(e) => setText(e.target.value)} />
+      <TextArea placeholder="Paste a plan, a proposal or a sentence, e.g. “We will move billing to MongoDB next sprint.”" onChange={(e) => { const v = e.target.value; setText(v); }} />
       <Inline><Button appearance="primary" onClick={run} isDisabled={busy || text.trim().length < 8}>{busy ? 'Checking…' : 'Check against decisions'}</Button></Inline>
       {res ? (
         res.findings.filter((f) => f.flagged).length ? (

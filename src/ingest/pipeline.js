@@ -8,7 +8,7 @@ import { fetchConfluencePage, fetchJiraIssue } from './sources.js';
 import { extractDecisions, checkableStatements } from '../engine/extract.js';
 import { findConflicts, LedgerIndex } from '../engine/conflict.js';
 // Bump when indexing logic changes so every source is re-indexed once (hash changes).
-export const INDEX_VERSION = '2';
+export const INDEX_VERSION = '5';
 
 import {
   sha, reconcileContainerDecisions, candidateDecisions, replaceContainerFindings, getSource, putSource,

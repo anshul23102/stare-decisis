@@ -5,6 +5,7 @@
 import api, { route } from '@forge/api';
 import { adf } from './engine/adf.js';
 import { indexContainer } from './ingest/pipeline.js';
+import { JIRA_ENABLED } from './config.js';
 
 const DECISION_PAGES = [
   {
@@ -59,6 +60,19 @@ const CONFLICTING_PAGES = [
     ),
   },
 ];
+
+// Confluence-only edition: the same three conflicts, written as a Confluence page.
+const CONFLICTING_PAGE_FOR_ISSUES = {
+  title: 'Partner portal launch plan',
+  body: adf.doc(
+    adf.h(2, 'Identity'),
+    adf.p('We decided to roll out Azure AD for single sign-on in the partner portal so partners can use their own tenants.'),
+    adf.h(2, 'Commercial'),
+    adf.p('Sales leadership approved this: Enterprise trials will be extended to 30 days starting next month.'),
+    adf.h(2, 'Delivery'),
+    adf.p('The team agreed to keep Jenkins as the CI system for the monorepo because of existing plugins.'),
+  ),
+};
 
 const CONFLICTING_ISSUES = [
   {
@@ -138,7 +152,12 @@ export async function seedDemoContent({ spaceKey, projectKey } = {}) {
     created.findings += r.findings || 0;
   }
 
-  try {
+  if (!JIRA_ENABLED) {
+    const id = await createPage(space.id, { ...CONFLICTING_PAGE_FOR_ISSUES, title: `${CONFLICTING_PAGE_FOR_ISSUES.title} (${stamp})` });
+    const r = await indexContainer({ product: 'confluence', id, force: true });
+    created.pages.push(id);
+    created.findings += r.findings || 0;
+  } else try {
     const project = await pickProject(projectKey);
     const typeId = await issueTypeFor(project.key);
     for (const i of CONFLICTING_ISSUES) {

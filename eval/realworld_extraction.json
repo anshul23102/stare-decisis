@@ -1,0 +1,402 @@
+[
+ {
+  "t": "Remove deprecated or redundant ones",
+  "dec": false
+ },
+ {
+  "t": "Archiving ideas is also a way to keep your project clean without deleting idea - as an archived idea can alway",
+  "dec": false
+ },
+ {
+  "t": "If multiple and similar ideas have been created, use the merge function to keep only one and archive others",
+  "dec": false
+ },
+ {
+  "t": "Decision-Making Enhancement Plan",
+  "dec": false
+ },
+ {
+  "t": "Create a detailed plan for integrating automation into selected business functions",
+  "dec": false
+ },
+ {
+  "t": "The team agreed to keep Jenkins as the CI system for the monorepo because of existing plugins",
+  "dec": true
+ },
+ {
+  "t": "Sales leadership approved this: Enterprise trials will be extended to 30 days starting next month",
+  "dec": true
+ },
+ {
+  "t": "We decided to roll out Azure AD for single sign-on in the partner portal so partners can use their own tenants",
+  "dec": true
+ },
+ {
+  "t": "Then go to Accounts tab",
+  "dec": false
+ },
+ {
+  "t": "You may also be prompted for a meeting passcode, so keep the meeting invite information available",
+  "dec": false
+ },
+ {
+  "t": "To do so, go to Settings > Accounts, select your Google account, tap on the three vertical dots at the top rig",
+  "dec": false
+ },
+ {
+  "t": "If your users do not have administrative control of their computers, this will require assistance from your IT",
+  "dec": false
+ },
+ {
+  "t": "The connection attempt is rejected when it should be accepted",
+  "dec": false
+ },
+ {
+  "t": "The connection attempt is rejected when it should be accepted, with the message “Connection attempt has failed",
+  "dec": false
+ },
+ {
+  "t": "Note that it is typically a 5 business day turnaround once your request is approved",
+  "dec": false
+ },
+ {
+  "t": "This helps us to keep your service fee low and offer you the best rate possible",
+  "dec": false
+ },
+ {
+  "t": "If the fund unit price has dropped since you invested, Earnings since start may show a negative amount",
+  "dec": false
+ },
+ {
+  "t": "Our Stocks fund tracks the MSCI world index, so the changes you see here reflect the same relative changes to",
+  "dec": false
+ },
+ {
+  "t": "It's to help us keep your service fee low and offer you the best rate possible",
+  "dec": false
+ },
+ {
+  "t": "You'll see a summary of all your earnings since you opted for Stocks",
+  "dec": false
+ },
+ {
+  "t": "If you're the victim of fraud — a crime has been committed against you",
+  "dec": false
+ },
+ {
+  "t": "Don't write down your PIN or keep it next to your card",
+  "dec": false
+ },
+ {
+  "t": "We automatically sync every 4 hours, but you can manually sync anytime — just go to Sync options and status fr",
+  "dec": false
+ },
+ {
+  "t": "We do not offer joint accounts in Tally, so each user should have their own",
+  "dec": false
+ },
+ {
+  "t": "We are committed to provide each customer with the relevant data and information to manage any ERI impact",
+  "dec": false
+ },
+ {
+  "t": "If your total holding amount keeps exceeding your default limit or your custom limit for 30 days or more, and",
+  "dec": false
+ },
+ {
+  "t": "We understand that being a victim of a scam can be distressing, and we're committed to making this process as",
+  "dec": false
+ },
+ {
+  "t": "This will stop anyone from being able to spend with your card",
+  "dec": false
+ },
+ {
+  "t": "Internally, we keep detailed records of all our customers' investments",
+  "dec": false
+ },
+ {
+  "t": "If your physical card isn't working, you can keep using your current card online or in mobile wallets such as",
+  "dec": false
+ },
+ {
+  "t": "After you have chosen your bank and clicked Go to bank, select the Pay with App tab",
+  "dec": false
+ },
+ {
+  "t": "If the window of time to action the instructions is closed, or we can't resume this transfer — just set up a n",
+  "dec": false
+ },
+ {
+  "t": "If you make a mistake in the recipient's details, like the name or account number are wrong, the bank you're s",
+  "dec": false
+ },
+ {
+  "t": "So, every time you send a transfer with us, please keep an eye on your emails",
+  "dec": false
+ },
+ {
+  "t": "Learn how Tally keeps your money safe",
+  "dec": false
+ },
+ {
+  "t": "Click the Go to bank button",
+  "dec": false
+ },
+ {
+  "t": "The letters may change to unknown characters because of format settings",
+  "dec": false
+ },
+ {
+  "t": "If you do not do this, you may have to pay a penalty to HMRC for any tax returns you've not submitted",
+  "dec": false
+ },
+ {
+  "t": "Select Continue — your Tally app is now set up",
+  "dec": false
+ },
+ {
+  "t": "Due to regulations, you will not be able to change the Paying with method if you selected Add or Send from you",
+  "dec": false
+ },
+ {
+  "t": "To manage your card controls, go to the Cards tab and select Card controls",
+  "dec": false
+ },
+ {
+  "t": "This helps us to keep your service fee low and offer you the best rate possible",
+  "dec": false
+ },
+ {
+  "t": "This is to help us keep your service fee low and offer you the best rate possible",
+  "dec": false
+ },
+ {
+  "t": "To help you keep your books tidy, all transactions that include a currency exchange will be revalued to your b",
+  "dec": false
+ },
+ {
+  "t": "So, make sure you keep an eye on that when you set up a transfer",
+  "dec": false
+ },
+ {
+  "t": "You can send larger amounts in one go if you go to your bank in person, rather than doing it online or over th",
+  "dec": false
+ },
+ {
+  "t": "These are bank accounts that don't accept CHAPS or Faster Payments",
+  "dec": false
+ },
+ {
+  "t": "When you choose to hold your money as Stocks, we'll invest it in an index tracking fund we've chosen — the iSh",
+  "dec": false
+ },
+ {
+  "t": "If you've disputed a card transaction and it was declined or invalid, it's likely because it doesn't meet Visa",
+  "dec": false
+ },
+ {
+  "t": "Chargebacks aren't valid if the merchant provided the service as agreed, even if you chose not to use it",
+  "dec": false
+ },
+ {
+  "t": "If the product or service was delivered as described and you agreed to the merchant's no-refund policy at chec",
+  "dec": false
+ },
+ {
+  "t": "UK, Brazil, Switzerland, and selected EEA countries**",
+  "dec": false
+ },
+ {
+  "t": "If you're logged in, go to Settings to disconnect from your social login",
+  "dec": false
+ },
+ {
+  "t": "If you don't want to use your social login anymore, you can switch to using an email and password instead",
+  "dec": false
+ },
+ {
+  "t": "This is also because the date selected will be when the transfer gets sent out, not necessarily when your reci",
+  "dec": false
+ },
+ {
+  "t": "Your recurring transfer ends on the date you selected when you set it up",
+  "dec": false
+ },
+ {
+  "t": "If you keep inviting friends after we make a change this means you accept the new terms",
+  "dec": false
+ },
+ {
+  "t": "Once you approve, your payment will go through as normal",
+  "dec": false
+ },
+ {
+  "t": "To activate your Tally Multi-Currency Card go to your Tally account in the app or website, and enter the 6-dig",
+  "dec": false
+ },
+ {
+  "t": "If your business is moving to a different US state, or you need to update any other details, please get in tou",
+  "dec": false
+ },
+ {
+  "t": "If you try to spend in a currency that you don't have and BRL is the only available currency, the transaction",
+  "dec": false
+ },
+ {
+  "t": "From your Tally account go to Cards",
+  "dec": false
+ },
+ {
+  "t": "To start the sync sooner, go to Sync options and status from your Connection settings and select Sync now",
+  "dec": false
+ },
+ {
+  "t": "If you have sent us money for a transfer from a business bank account but the transfer has been set up as a pe",
+  "dec": false
+ },
+ {
+  "t": "Tally transactions from the selected balances will appear in your corresponding Xero bank accounts, but only i",
+  "dec": false
+ },
+ {
+  "t": "Once your cash-out method has been approved, your payment can take 1–3 working days to be deposited into your",
+  "dec": false
+ },
+ {
+  "t": "If the fund unit price has dropped since you invested, Earnings since start may show a negative amount",
+  "dec": false
+ },
+ {
+  "t": "Set it and forget it — we'll keep watch and convert your money when your desired rate is met in the market",
+  "dec": false
+ },
+ {
+  "t": "The exchange rate you chose must be live for at least 1 minute in order for us to complete the Auto Conversion",
+  "dec": false
+ },
+ {
+  "t": "This lets you move money from one currency to another, making it easier to manage your finances",
+  "dec": false
+ },
+ {
+  "t": "Make sure your seller request has been approved on GOAT by selecting Sell on their app",
+  "dec": false
+ },
+ {
+  "t": "This is because we need to submit the changes to relevant tax authorities so a new form can be created",
+  "dec": false
+ },
+ {
+  "t": "We do not offer any securities, investments, or traditional savings accounts — instead, the interest you're ea",
+  "dec": false
+ },
+ {
+  "t": "Verification is one of the ways we keep your business's money safe, and comply with the financial regulations",
+  "dec": false
+ },
+ {
+  "t": "Tally is not a licensed brokerage or FDIC-insured bank in the United States, we keep our customers' money safe",
+  "dec": false
+ },
+ {
+  "t": "So for the EUR and GBP balances where you opted in, we'll hold the equivalent of your EUR or GBP balances in U",
+  "dec": false
+ },
+ {
+  "t": "Make sure you keep your Tally app updated so you have access to all the latest security features",
+  "dec": false
+ },
+ {
+  "t": "We recommend using Gmail, Apple, Outlook, or Yahoo email providers for this security feature to work best and",
+  "dec": false
+ },
+ {
+  "t": "These features are to help us keep your money safe alongside your increased holding and spending limits effect",
+  "dec": false
+ },
+ {
+  "t": "If you're not legally representing our customer, but request to engage in our process on behalf of the executo",
+  "dec": false
+ },
+ {
+  "t": "By sharing proof that your account is in the same name used on your Tally account, and has the same account nu",
+  "dec": false
+ },
+ {
+  "t": "This acts like a reservation that will change to the correct amount once the business knows how much you're ac",
+  "dec": false
+ },
+ {
+  "t": "You go to a gas station to fill your car with gas",
+  "dec": false
+ },
+ {
+  "t": "After a few days, the 50 USD charge changes to 30 USD and the transaction's status changes from pre-authorised",
+  "dec": false
+ },
+ {
+  "t": "By verifying your email we are able to better help you recover your account and notify you of any unauthorised",
+  "dec": false
+ },
+ {
+  "t": "We do not accept American Express (AMEX) cards",
+  "dec": false
+ },
+ {
+  "t": "We use it to authenticate our users, so we keep all accounts secure/safe",
+  "dec": false
+ },
+ {
+  "t": "Click your name to go to your team member page",
+  "dec": false
+ },
+ {
+  "t": "Jars are for money you want to set aside and keep separate from your balances, like for future use",
+  "dec": false
+ },
+ {
+  "t": "We don't accept Swift payments for these details",
+  "dec": false
+ },
+ {
+  "t": "We do not accept Swift payments for these details",
+  "dec": false
+ },
+ {
+  "t": "If you want to send money to your own or someone else's account — go to the Home screen on your web or app:",
+  "dec": false
+ },
+ {
+  "t": "When you change back to cash, the remaining units will be sold, and you'll then see the option to close your J",
+  "dec": false
+ },
+ {
+  "t": "We can only accept Faster Payments, Bacs or CHAPS payments to this account, we don't accept Swift",
+  "dec": false
+ },
+ {
+  "t": "If you haven't paid or declined it, the request will remain in your account activity for 30 days as a Task on",
+  "dec": false
+ },
+ {
+  "t": "You can select Request from the home screen, or go to the currency balance and select Receive",
+  "dec": false
+ },
+ {
+  "t": "US customers that have opted in to earn interest can only receive interest on their main USD, GBP or EUR balan",
+  "dec": false
+ },
+ {
+  "t": "*PLN: You can keep using your PLN account details if you already have them, but we do not offer new account de",
+  "dec": false
+ },
+ {
+  "t": "Learn more on how we keep the money in your account safe and about earning interest on your Tally account if y",
+  "dec": false
+ },
+ {
+  "t": "This helps to keep the records accurate, and reduces manual reconciliation",
+  "dec": false
+ }
+]

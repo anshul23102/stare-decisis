@@ -92,7 +92,8 @@ Two held-out sets were written by separate agents that never saw the code. See [
 | Set | Decision extraction P / R | Conflict detection P / R |
 |---|---|---|
 | Held-out 2 (100 + 50), first look | 90 / 52 | 100 / 14 |
-| Held-out 2, current | 100 / 98 | 91 / 45 |
+| Held-out 2, current | 100 / 96 | 90 / 41 |
+| Real-world: 100 sentences the first version flagged on a seeded demo site's help-centre content | precision 3% → 33% (remaining "errors" are customer policy lines) | n/a |
 
 The rule layer is **precision-first**: few false alarms, because a guardrail people learn to ignore is worthless. It is recall-limited on contradictions that need world knowledge; those go to Rovo.
 

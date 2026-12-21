@@ -107,6 +107,9 @@ function Ledger() {
   const load = async (f = filters) => setData(await invoke('listLedger', f));
   useEffect(() => { load(); }, []);
 
+  const [rescan, setRescan] = useState(null);
+  const rescanAll = async () => { setRescan('starting'); await invoke('rescanAll'); setRescan('started'); };
+
   const seedDemo = async () => {
     setSeed({ busy: true });
     try { setSeed({ busy: false, result: await invoke('seedDemo', {}) }); await load(); }
@@ -141,6 +144,12 @@ function Ledger() {
         <Stat label="Pages and issues checked" value={s.sources} />
       </Inline>
 
+      {rescan === 'started' ? (
+        <SectionMessage appearance="information" title="Re-scan started">
+          <Text>Every page and work item is being re-checked in the background (about five per second). Refresh in a few minutes to see updated counts.</Text>
+        </SectionMessage>
+      ) : null}
+
       {seed.result ? (
         seed.result.error
           ? <SectionMessage appearance="error" title="Could not create sample content"><Text>{seed.result.error}</Text></SectionMessage>
@@ -159,7 +168,7 @@ function Ledger() {
               <Stack space="space.200">
                 <Inline space="space.100" alignBlock="end">
                   <Box xcss={xcss({ width: '320px' })}>
-                    <Textfield placeholder="Search decisions" value={filters.query} onChange={(e) => setFilters({ ...filters, query: e.target.value })} />
+                    <Textfield placeholder="Search decisions" onChange={(e) => { const q = e.target.value; setFilters((f) => ({ ...f, query: q })); }} />
                   </Box>
                   <Box xcss={xcss({ width: '200px' })}>
                     <Select
@@ -170,6 +179,7 @@ function Ledger() {
                   </Box>
                   <Button onClick={() => load()}>Search</Button>
                   <Button appearance="subtle" onClick={seedDemo} isDisabled={seed.busy}>{seed.busy ? 'Creating…' : 'Add sample content'}</Button>
+                  <Button appearance="subtle" onClick={rescanAll} isDisabled={rescan !== null}>{rescan === 'started' ? 'Re-scan started' : rescan ? 'Starting…' : 'Re-scan site'}</Button>
                 </Inline>
                 <DynamicTable
                   head={{ cells: [

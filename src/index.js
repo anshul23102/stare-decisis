@@ -393,6 +393,19 @@ define('acknowledgeFinding', async ({ payload, context }) => judgeFinding(payloa
 define('dismissFinding', async ({ payload, context }) => judgeFinding(payload.id, 'DISMISSED', context, payload.note));
 
 /** Site-wide inbox of open conflicts, best first; both the page or issue and the decision must be visible to the user. */
+define('exportLedger', async ({ payload, context }) => {
+  const rows = await repo.listDecisions({ status: payload?.status || 'ACTIVE', limit: 200 });
+  const visible = await filterVisible(context.accountId, rows);
+  const day = (d) => String(d || '').slice(0, 10);
+  const lines = ['# Decision Ledger', '', `Exported ${new Date().toISOString().slice(0, 10)}. ${visible.length} decision(s).`, '',
+    '| Decision | Source | Status | Decided |', '|---|---|---|---|'];
+  for (const d of visible) {
+    const cell = (t) => String(t || '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
+    lines.push(`| ${cell(d.statement)} | ${d.containerUrl ? `[${cell(d.containerTitle)}](${d.containerUrl})` : cell(d.containerTitle)} | ${d.status} | ${day(d.decidedAt)} |`);
+  }
+  return { markdown: lines.join('\n'), count: visible.length, more: rows.more };
+});
+
 define('listConflicts', async ({ payload, context }) => {
   const { rows, more } = await repo.listOpenFindings({ limit: 25, offset: Number(payload?.offset) || 0 });
   const withContainers = rows.map((r) => ({ ...shapeFinding(r), decisionContainerKey: r.decision_container_key }));
@@ -428,10 +441,13 @@ define('reactivateDecision', async ({ payload, context }) => {
   return { ok: true, decision: updated, newConflicts: touched.length };
 });
 
-define('getHealth', async () => {
-  const [health, model] = await Promise.all([repo.health(), siteModel().catch(() => null)]);
+export const STALE_DAYS = 365;
+
+define('getHealth', async ({ context }) => {
+  const [health, model, stale] = await Promise.all([repo.health(), siteModel().catch(() => null), repo.staleDecisions(STALE_DAYS, 10)]);
   return {
     ...health,
+    stale: { days: STALE_DAYS, items: await filterVisible(context.accountId, stale) },
     learning: model ? {
       labels: model.labels, real: model.real, valid: model.valid, needed: MIN_LABELS, summary: describe(model),
       threshold: model.valid ? Math.round(model.threshold * 100) : null, falseRateUpper: model.valid ? Math.round(model.falseRateUpper * 100) : null,

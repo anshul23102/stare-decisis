@@ -4,7 +4,7 @@
 
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Box, Button, ButtonGroup, DynamicTable, Heading, Inline, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle,
+  Box, Button, ButtonGroup, CodeBlock, DynamicTable, Heading, Inline, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle,
   ModalTransition, ProgressBar, SectionMessage, Select, Spinner, Stack, Strong, Tab, TabList, TabPanel, Tabs, Tag, TagGroup, Text,
   Textfield, User, xcss,
 } from '@forge/react';
@@ -61,6 +61,21 @@ function HealthPanel({ refreshKey }) {
       {rows.length ? (
         <DynamicTable head={{ cells: [{ key: 'item', content: 'Item' }, { key: 'error', content: 'Last error' }, { key: 'when', content: 'When' }] }} rows={rows} />
       ) : <SectionMessage appearance="success" title="No indexing errors"><Text>Every tracked page and work item was indexed successfully.</Text></SectionMessage>}
+
+      <Heading size="small">Decisions worth a second look</Heading>
+      {h.stale && h.stale.items.length ? (
+        <Stack space="space.100">
+          <Text size="small">{`These decisions are still in force but nobody has touched the source for over ${h.stale.days} days. Check they still hold, then mark them superseded or leave them.`}</Text>
+          <DynamicTable
+            head={{ cells: [{ key: 's', content: 'Decision' }, { key: 'src', content: 'Source' }, { key: 'd', content: 'Last changed' }] }}
+            rows={h.stale.items.map((d) => ({ key: d.id, cells: [
+              { key: 's', content: <Text>{d.statement.length > 110 ? `${d.statement.slice(0, 110)}…` : d.statement}</Text> },
+              { key: 'src', content: d.containerUrl ? <Link href={d.containerUrl} openNewTab>{d.containerTitle}</Link> : <Text>{d.containerTitle}</Text> },
+              { key: 'd', content: <Text size="small">{formatDate(d.updatedAt)}</Text> },
+            ] }))}
+          />
+        </Stack>
+      ) : <Text size="small">{`No decision has gone unchanged for over ${h.stale ? h.stale.days : 365} days.`}</Text>}
 
       <Heading size="small">Quality of the warnings</Heading>
       <Inline space="space.200" shouldWrap>
@@ -260,6 +275,8 @@ function Ledger() {
 
   // Sample content the loader created, so it can be removed again (two clicks: the second confirms).
   const [sample, setSample] = useState({ count: 0, confirm: false, removing: false, result: null });
+  const [exp, setExp] = useState(null);
+  const exportMd = async () => { setExp({ busy: true }); try { setExp(await call('exportLedger', { status: filters.status === 'ALL' ? 'ALL' : filters.status })); } catch (e) { setExp({ error: String(e?.message || e) }); } };
   const refreshSample = () => call('seedItems').then((r) => setSample((s) => ({ ...s, count: r?.count || 0 }))).catch(() => {});
   useEffect(() => { refreshSample(); }, []);
   const removeSampleContent = async () => {
@@ -402,6 +419,13 @@ function Ledger() {
                     ? <SectionMessage appearance="error" title="Could not remove the sample content"><Text>{sample.result.error}</Text></SectionMessage>
                     : <Text size="small">{`Removed ${sample.result.removed} sample item${sample.result.removed === 1 ? '' : 's'}${sample.result.alreadyGone ? ` (${sample.result.alreadyGone} were already gone)` : ''}${sample.result.failed?.length ? `. ${sample.result.failed.length} could not be removed: ${sample.result.failed[0]}` : '.'}`}</Text>
                 ) : null}
+                {exp && exp.markdown ? (
+                  <Stack space="space.100">
+                    <Text size="small">{`${exp.count} decision${exp.count === 1 ? '' : 's'} as Markdown. Select the text to copy it into a Confluence page or a document.${exp.more ? ' The first 200 are shown.' : ''}`}</Text>
+                    <CodeBlock language="markdown" text={exp.markdown} />
+                  </Stack>
+                ) : null}
+                {exp && exp.error ? <SectionMessage appearance="error" title="Could not export"><Text>{exp.error}</Text></SectionMessage> : null}
                 {extra.more ? <Inline><Button onClick={loadMore} isDisabled={loadingMore}>{loadingMore ? 'Loading…' : 'Show more decisions'}</Button></Inline> : null}
                 <Inline space="space.100">
                   <Button appearance="subtle" onClick={seedDemo} isDisabled={seed.busy}>{seed.busy ? 'Creating…' : 'Add sample content'}</Button>
@@ -411,6 +435,7 @@ function Ledger() {
                     </Button>
                   ) : null}
                   <Button appearance="subtle" onClick={rescanAll} isDisabled={rescan !== null}>{rescan === 'started' ? 'Re-scan started' : rescan ? 'Starting…' : 'Re-scan site'}</Button>
+                  <Button appearance="subtle" onClick={exportMd} isDisabled={!!exp?.busy}>{exp?.busy ? 'Preparing…' : 'Export as Markdown'}</Button>
                 </Inline>
               </Stack>
             )}

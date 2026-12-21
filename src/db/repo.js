@@ -596,6 +596,16 @@ export async function failedSources(limit = 50) {
   return res.rows.map((x) => x.container_key);
 }
 
+/** Active decisions nobody has touched for a long time: candidates for a review. Oldest first. */
+export async function staleDecisions(days = 365, limit = 10) {
+  const cutoff = new Date(Date.now() - days * 86400000).toISOString().slice(0, 19).replace('T', ' ');
+  const res = await sql
+    .prepare(`SELECT * FROM decisions WHERE status = 'ACTIVE' AND updated_at < ? ORDER BY updated_at ASC LIMIT ${Math.min(Number(limit) | 0, 50)}`)
+    .bindParams(cutoff)
+    .execute();
+  return res.rows.map(rowToDecision);
+}
+
 export async function health() {
   const [bySource, errors, statements, lastAudit] = await Promise.all([
     sql.executeRaw(`SELECT state, COUNT(*) AS n FROM indexed_sources GROUP BY state`),

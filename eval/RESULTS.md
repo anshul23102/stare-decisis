@@ -164,3 +164,12 @@ Reading all 33 remaining entries by eye (one person, a small sample, so treat it
 decisions ("A period was chosen over a hyphen", "we decided to base the new REPL on PyREPL", "the optparse module is deprecated and
 will not be developed further"); the other half is narrative that still slips through but triggers no warning. Held-out recall and
 precision, the 4,098 metamorphic relations and the demo content (109 of 109 lines) are unchanged.
+
+## Robustness: hostile and malformed input (`node eval/fuzz.mjs`, `node eval/redos-probe.mjs`)
+
+A site holds pages the engine has never seen. 102 hostile inputs go through the whole reading path (extract, check, facets, structure):
+100,000-character words, 5,000-paragraph pages, a 500 by 20 table, 2,000-deep nesting, empty and `null` nodes, unknown macros,
+null bytes, emoji and right-to-left text, comma and parenthesis soup. **No input threw, and none took longer than the 500 ms limit** (slowest: a
+5,000-paragraph page, 214 ms). Over-long sentences are rejected immediately, so a second probe aims at the dangerous case, 12,702
+pathological sentences just under the 400-character cap run through every cue: **worst case 7 ms**, no catastrophic backtracking.
+The guard test in `test/robustness.test.js` keeps a future cue from reintroducing a slow pattern.

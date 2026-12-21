@@ -58,3 +58,16 @@ test('reverse check: a NEW decision flags an EXISTING statement', () => {
   assert.equal(flagged.length, 1);
   assert.equal(flagged[0].relation, 'REVERSAL');
 });
+
+import { extractFromSentence as extractOne } from '../src/engine/extract.js';
+test('no cue backtracks badly on a pathological sentence just under the length cap', () => {
+  const pieces = ['we ', 'the ', 'was ', 'has been ', 'and ', 'a, ', 'x; ', 'is not ', 'over ', 'instead of ', 'to ', 'signed off ', ' - '];
+  let worst = 0;
+  for (const p of pieces) {
+    for (const tail of ['', ' rejected', ' signed off by legal', ' over MongoDB']) {
+      const s = (p.repeat(Math.ceil(395 / p.length)) + tail).slice(0, 399);
+      for (const o of [{}, { native: true }]) { const t0 = performance.now(); extractOne(s, o); worst = Math.max(worst, performance.now() - t0); }
+    }
+  }
+  assert.ok(worst < 100, `slowest sentence took ${worst.toFixed(1)} ms`);
+});

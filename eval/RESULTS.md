@@ -3,6 +3,47 @@
 Everything here can be re-run from this repository. Numbers are reported as measured, including the weak ones. Where a
 test set was written by the authors, that is said plainly.
 
+## 0. Changing a decision everywhere: does it touch only the right sentences? (`node eval/change.mjs`)
+
+When a decision changes, the app looks for sentences that repeat the old one. The danger is not missing one, it is editing one it should not.
+For each candidate it runs a counterfactual test: put the new value into the sentence and ask the conflict engine whether *that* would
+contradict the old decision. Only then does the sentence follow the decision.
+
+[`eval/change.json`](change.json) holds 36 sentences written before the first run: 17 that follow a changed decision (in other words, other units,
+other sentence forms) and 19 that must not be touched (another plan, region or team, history, a different rule with the same number).
+
+| | Updated correctly | Wrongly touched |
+|---|---|---|
+| First run, blind | 15 of 17 | **0 of 19** |
+| After fixing the two misses (no longer blind) | 17 of 17 | **0 of 19** |
+
+On the live site the change "14 days → 30 days" updated the playbook, the onboarding checklist ("two weeks") and a Jira ticket, left two other
+"14-day" sentences on the same playbook page alone, and **Undo everything** restored the decision, the ticket and the conflict list.
+
+## 0b. Everyday business wording (`node eval/business.mjs [set] --page`)
+
+Sales, support, HR, finance and legal sentences, run as page scanning runs them: rules plus the bundled model.
+
+| Set | Conflicts found | False alarms | How to read it |
+|---|---|---|---|
+| Tuning | 19 of 19 | 0 of 18 | The engine was improved on it: coverage, not accuracy |
+| Unseen 1 | 31 of 35 | 0 of 35 | Written unseen, then studied |
+| Unseen 2 | 25 of 30 | 0 of 36 | Written unseen, then studied |
+| **Unseen 3** | **20 of 28** | **3 of 32** | Scored once when written, not tuned on: the honest number |
+
+## 0c. Would a natural-language-inference model decide better?
+
+Three small NLI models that fit in a Forge app (100 MB limit) were tried as a second judge on the business sets (112 conflicts, 121 others), against
+95 found and 3 false alarms for the rules plus the meaning model:
+
+| Model | Best results when added | Cost |
+|---|---|---|
+| nli-deberta-v3-xsmall (87 MB) | 104 found, 13 false alarms | 39 ms a pair |
+| nli-MiniLM2-L6-H768 (83 MB) | 98 found, 6 false alarms, up to 105 found, 35 false alarms | 58 ms a pair |
+| mobilebert-uncased-mnli (27 MB) | 99 found, 10 false alarms, up to 108 found, 50 false alarms | no licence stated |
+
+Each buys a few more finds with several times the false alarms, and cannot say why. A tool that edits pages needs the opposite trade, so the rules stay.
+
 ## 1. Real data nobody wrote for us: 748 Python Enhancement Proposals
 
 PEPs are real decision documents with an official lifecycle. [`eval/backtest-peps.mjs`](backtest-peps.mjs) lays each
@@ -58,14 +99,15 @@ decision.
 
 ## 5. The learning loop's promise, checked by simulation
 
-Every "Known, keep it" and "Not a conflict" is a labelled example. [`src/engine/learn.js`](../src/engine/learn.js) picks
+Every "Both, keep them" and "Not a conflict" is a labelled example. [`src/engine/learn.js`](../src/engine/learn.js) picks
 the warning threshold so that false alarms stay under a chosen rate with stated confidence (exact binomial bound,
 fixed-sequence testing). `test/learn.test.js` simulates 60 sites and checks the promise holds on fresh data. It needs 30
 reviews before it speaks; until then the Health tab says how many are missing.
 
 ## 6. On a live site
 
-648 pages and issues scanned with no errors and no retries; 8 open conflicts, all genuine. Scans run at about 70 pages a
+642 pages and issues scanned with no indexing errors. After the 22 December engine update the inbox holds 5 conflicts, exactly the five
+planted by the sample content; three earlier false alarms on the site's own help-centre pages were removed by a new rule. Scans run at about 70 pages a
 minute within Forge SQL's per-installation limits.
 
 ## What these numbers do not show

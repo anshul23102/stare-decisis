@@ -61,10 +61,13 @@ test('plan writes nothing; the decision and every ticked page change; undo resto
   assert.deepEqual(lines(2), ['Every Enterprise trial lasts 30 days.', 'Starter trials run for 14 days.', 'Acme will get a 30-day Enterprise trial.']);
   assert.deepEqual(await finishRollout(plan.id, me), { ok: true, sentences: 3, pages: 2 });
   assert.ok(!JSON.stringify(w.audit).includes('Acme'), 'page text must not leak into the decision history');
-  assert.equal((await rolloutFor('d1', 'me')).sentences, 3); assert.equal(await rolloutFor('d1', 'other'), null);
+  assert.equal((await rolloutFor(w.decisions.d1, 'me')).sentences, 3); assert.equal(await rolloutFor(w.decisions.d1, 'other'), null);
+  const fresh = { id: 'new-id', containerKey: w.decisions.d1.containerKey, statement: 'Enterprise trials are capped at 30 days' };
+  assert.deepEqual([(await rolloutFor(fresh, 'me')).id, (await rolloutFor(fresh, 'me')).replaced], [plan.id, false], 'undo is offered on the new decision too');
+  assert.equal(await rolloutFor({ ...fresh, statement: 'Something else entirely' }, 'me'), null);
   assert.equal((await undoAll(plan.id)).left, 0);
   for (const id of [1, 2, 3, 4]) assert.deepEqual(w.pages[id].doc, before[id].doc);
-  assert.equal(w.decisions.d1.status, 'ACTIVE'); assert.equal(await rolloutFor('d1', 'me'), null);
+  assert.equal(w.decisions.d1.status, 'ACTIVE'); assert.equal(await rolloutFor(w.decisions.d1, 'me'), null);
   assert.match((await undoRollout(plan.id, me)).error, /already undone/);
 });
 

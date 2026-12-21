@@ -20,7 +20,7 @@ import { refreshGateStatus } from './ingest/gate.js';
 import { listConfluencePages } from './ingest/sources.js';
 import { JIRA_ENABLED, listJiraIssues } from './jira.js';
 import { checkableStatements, extractDecisions } from './engine/extract.js';
-import { terms } from './engine/text.js';
+import { terms, spelled, KNOWN_OPTIONS } from './engine/text.js';
 import { explainFinding, explainInWords, stanceOf } from './engine/explain.js';
 import { contestedPairs } from './engine/conflict.js';
 import { buildEvidence } from './engine/evidence.js';
@@ -367,7 +367,8 @@ define('getDecision', async ({ payload, context }) => {
     repo.auditFor(d.id),
     decisionContext({ cloudId: context.cloudId, decision: d }),
   ]);
-  return { decision: d, findings, history, graph, rollout: await rolloutFor(d.id, context.accountId) };
+  const named = (list) => (list || []).filter((k) => KNOWN_OPTIONS.has(k)).map((k) => spelled(k, d.statement)); // product names only, as written
+  return { decision: { ...d, chosen: named(d.chosen), rejected: named(d.rejected) }, findings, history, graph, rollout: await rolloutFor(d, context.accountId) };
 });
 
 define('listLedger', async ({ payload, context }) => {

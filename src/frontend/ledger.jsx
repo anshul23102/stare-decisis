@@ -10,7 +10,7 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { rovo } from '@forge/bridge';
 import { call } from './api.js';
-import { AGENT, CheckBox, Empty, FindingCard, Quote, formatDate } from './shared.jsx';
+import { AGENT, CheckBox, Empty, FindingCard, Quote, RelationLozenge, formatDate } from './shared.jsx';
 import { ChangeButton, undoEverywhere } from './change.jsx';
 
 const pad = xcss({ paddingBlock: 'space.200' });
@@ -162,7 +162,7 @@ function DecisionModal({ id, onClose, onChanged }) {
   const [undoing, setUndoing] = useState(null);
   const undo = async () => {
     setBusy(true); setUndoing('Putting the old wording back…');
-    try { await undoEverywhere(data.rollout.id, (left) => setUndoing(`${left} step${left === 1 ? '' : 's'} left…`)); setUndoing(null); await load(); onChanged(); } catch (e) { setUndoing(String(e?.message || e)); } finally { setBusy(false); }
+    try { await undoEverywhere(data.rollout.id, (left) => setUndoing(`${left} step${left === 1 ? '' : 's'} left…`)); setUndoing(null); onChanged(); if (data.rollout.replaced) await load(); else onClose(); } catch (e) { setUndoing(String(e?.message || e)); } finally { setBusy(false); }
   };
 
   const d = data?.decision;
@@ -189,7 +189,7 @@ function DecisionModal({ id, onClose, onChanged }) {
             {data.rollout ? (
               <SectionMessage appearance="information" title="You changed this decision">
                 <Stack space="space.100">
-                  <Text>{`It now reads: ${data.rollout.after} (${data.rollout.sentences} other sentence${data.rollout.sentences === 1 ? '' : 's'} updated.)`}</Text>
+                  <Text>{`${data.rollout.replaced ? `It now reads: ${data.rollout.after}` : `Before, it read: ${data.rollout.before}`} (${data.rollout.sentences} other sentence${data.rollout.sentences === 1 ? '' : 's'} updated.)`}</Text>
                   <Inline space="space.100" alignBlock="center"><Button onClick={undo} isDisabled={busy}>Undo everything</Button>{undoing ? <Text size="small">{undoing}</Text> : null}</Inline>
                 </Stack>
               </SectionMessage>
@@ -207,7 +207,7 @@ function DecisionModal({ id, onClose, onChanged }) {
             <Heading size="xsmall">Open conflicts ({data.findings.length})</Heading>
             {data.findings.length ? data.findings.map((f) => (
               <Stack key={f.id} space="space.050">
-                <Inline space="space.100" alignBlock="center"><Lozenge appearance="removed">{f.relation}</Lozenge>{f.container_url ? <Link href={f.container_url} openNewTab>{f.container_title}</Link> : <Text>{f.container_title}</Text>}</Inline>
+                <Inline space="space.100" alignBlock="center"><RelationLozenge relation={f.relation} />{f.container_url ? <Link href={f.container_url} openNewTab>{f.container_title}</Link> : <Text>{f.container_title}</Text>}</Inline>
                 <Quote>{f.statement}</Quote>
               </Stack>
             )) : <Text size="small">Nothing currently contradicts this decision.</Text>}

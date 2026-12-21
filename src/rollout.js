@@ -10,7 +10,7 @@
 // Resolvers have 25 seconds, so the browser drives it: plan, start, one call per page, finish. The plan lives on the server; the
 // browser only sends the plan's id and the numbers of the ticked rows, never text to write.
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { kvs } from '@forge/kvs';
 import * as repo from './db/repo.js';
 import { filterVisible } from './access.js';
@@ -26,6 +26,8 @@ import { readContent, writeContent, changeSentence, whyNot, refresh, guarded } f
 const TTL = { value: 30, unit: 'DAYS' };
 const planKey = (id) => `roll:${id}`;
 const lastKey = (decisionId) => `rollof:${decisionId}`;
+// The new decision gets its id when its page is read again, so it is found by where it stands and what it says.
+const newKey = (containerKey, text) => `rollto:${createHash('sha256').update(`${containerKey}|${String(text).trim().replace(/[.\s]+$/, '').toLowerCase()}`).digest('hex')}`;
 export const MAX_ITEMS = 100;
 const PRECHECK_MS = 9000; // reading pages for an exact preview stops here; the rest is checked when applied
 const tidy = (t) => String(t || '').replace(/\s+/g, ' ').trim();
@@ -159,7 +161,7 @@ export const startRollout = (id, context) => guarded(async () => {
   }
   await invalidateDecisionVectors();
   await refreshGateStatus(affected);
-  await kvs.set(lastKey(p.decisionId), p.id, { ttl: TTL });
+  await Promise.all([lastKey(p.decisionId), newKey(p.containerKey, p.after)].map((k) => kvs.set(k, p.id, { ttl: TTL })));
   return { ok: true };
 });
 
@@ -203,11 +205,14 @@ export const finishRollout = (id, context) => guarded(async () => {
   return { ok: true, sentences: p.done.length, pages };
 });
 
-/** The change that replaced this decision, if this person can still undo it. */
-export async function rolloutFor(decisionId, accountId) {
-  const id = await kvs.get(lastKey(decisionId)).catch(() => null);
-  const p = id ? await kvs.get(planKey(id)).catch(() => null) : null;
-  return p && p.by === accountId && ['started', 'finished'].includes(p.state) ? { id: p.id, after: p.after, sentences: p.done.length } : null;
+/** The change that replaced this decision, or that made it, if this person can still undo it. */
+export async function rolloutFor(d, accountId) {
+  for (const key of [lastKey(d.id), newKey(d.containerKey, d.statement)]) {
+    const id = await kvs.get(key).catch(() => null);
+    const p = id ? await kvs.get(planKey(id)).catch(() => null) : null;
+    if (p && p.by === accountId && ['started', 'finished', 'undoing'].includes(p.state)) return { id: p.id, before: p.before, after: p.after, sentences: p.done.length, replaced: p.decisionId === d.id };
+  }
+  return null;
 }
 
 /** Undo, one page per call. Returns { left } until nothing is left; then the old decision is back in force. */

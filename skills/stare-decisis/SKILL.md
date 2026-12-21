@@ -39,6 +39,9 @@ Use it **before** you:
    missed. Label that as your own assessment.
 4. **Understand consequences.** `impact-of-decision` lists pages and tickets that still rely on what a decision ruled out.
    `list-open-conflicts` shows what already disagrees across the site.
+5. **When the decision itself should change**, call `preview-decision-change` with the decision id and the new sentence. It lists
+   every page and work item that still says the old thing, now and after. It changes nothing: a person applies it in the Decision
+   Ledger (open the decision, **Change this decision**), where every edit can be undone.
 
 ## What you must not do
 

@@ -121,6 +121,9 @@ export function semanticOverlap(sim) {
 }
 const semanticRelevance = (sim) => (sim >= SEMANTIC_MIN_SIM ? Math.min(1, 0.4 + (sim - SEMANTIC_MIN_SIM) * 1.2) : 0);
 
+/** An amount as a person would write it: "14 days", "20%", "3 weeks". */
+const say = (q) => (q.unit === '%' ? `${q.value}%` : q.unit === 'gb' ? `${q.value} GB` : q.unit === 'money' ? `an amount of ${q.value}` : `${q.value} ${q.unit}${Number(q.value) === 1 || q.unit.endsWith('s') ? '' : 's'}`);
+
 // ---------- pairwise relation ----------
 /**
  * Classify how a new decision relates to an existing ledger decision.
@@ -164,7 +167,9 @@ function relateCore(nu, old, sim = 0) {
   // Opposite polarity on the same option ("we will use X" vs "we will not use X").
   if (nu.polarity !== old.polarity) {
     hit = anySame([...nChosen, ...nRej], [...oChosen, ...oRej]);
-    if (hit) return { relation: 'REVERSAL', strength: 0.95 * rs, overlap,
+    // "No deploys on Fridays" and "Deploys are not allowed on Fridays" say the same thing in two grammatical shapes.
+    const sameStance = hit && !isNamed(hit[0]) && nu.statement && old.statement && stanceOf(nu.statement) && stanceOf(nu.statement) === stanceOf(old.statement);
+    if (hit && !sameStance) return { relation: 'REVERSAL', strength: 0.95 * rs, overlap,
       reason: `Opposite stance on "${hit[0]}".` };
   }
 
@@ -192,18 +197,18 @@ function relateCore(nu, old, sim = 0) {
   const sharedWords = nuTopic.filter((t) => oldTopic.includes(t)).length;
   // One shared word and only a faint likeness in meaning ("Enterprise trials", "the trial of the new printer") is a coincidence.
   const coincidence = sharedWords === 1 && lexical < 0.34 && sim > 0 && sim < 0.55;
-  const aboutSame = !nu.statement || !old.statement || sameSubject(old.statement, nu.statement);
+  const aboutSame = !nu.statement || !old.statement || sameSubject(old.statement, nu.statement, sim);
   if (sharesTopic && !coincidence && aboutSame && (lexical >= 0.2 || sim >= SEMANTIC_STRONG_SIM || (sharedWords >= 2 && sim >= 0.5) || (sharedWords >= 1 && sim >= 0.58))) {
     let depends = null;
     for (const q of nu.quantities || []) {
       const o = (old.quantities || []).find((x) => quantitiesDiffer(q, x) === true);
       // "Capped at 14 days" is respected by 7 and broken by 30; "above 20% needs approval" says nothing about 10%.
       const verdict = o ? amountsClash(old.statement || '', o, nu.statement || '', q, { first: o === old.quantities[0] }) : null;
-      if (verdict === 'FITS') return { relation: 'RELATED', strength: 0.2, overlap, reason: `${q.value} ${q.unit} respects the earlier decision (${o.value} ${o.unit}).` };
-      if (verdict === 'DEPENDS') { depends = { relation: 'RELATED', strength: 0.3, overlap, reason: `${q.value} ${q.unit} is past the ${o.value} ${o.unit} line in an earlier decision, so its condition applies.` }; continue; }
+      if (verdict === 'FITS') return { relation: 'RELATED', strength: 0.2, overlap, reason: `${say(q)} respects the earlier decision (${say(o)}).` };
+      if (verdict === 'DEPENDS') { depends = { relation: 'RELATED', strength: 0.3, overlap, reason: `${say(q)} is past the ${say(o)} line in an earlier decision, so its condition applies.` }; continue; }
       // "May work abroad up to 20 days" is a firm limit even though the permission itself is soft.
       if (o) return { relation: 'CONFLICT', strength: 0.8, overlap, firm: !!boundOf(old.statement || ''),
-        reason: `Sets ${q.value} ${q.unit} where an earlier decision set ${o.value} ${o.unit}.` };
+        reason: `Sets ${say(q)} where an earlier decision set ${say(o)}.` };
     }
     if (depends) return depends;
   }
@@ -225,7 +230,8 @@ function relateCore(nu, old, sim = 0) {
     const otherJurisdiction = geoA.size && geoB.size && [...geoA].every((g) => !geoB.has(g));
     if (clearlyShared && !otherJurisdiction) {
       // Values only clash between two positive claims: "deploy on Tuesdays" does not contradict "do not deploy on Fridays".
-      const clash = nu.polarity === old.polarity && aboutSame ? valueClash(nu.statement, old.statement) : null;
+      const alike = nu.polarity === old.polarity || (stanceOf(nu.statement) && stanceOf(nu.statement) === stanceOf(old.statement));
+      const clash = alike && aboutSame ? valueClash(nu.statement, old.statement) : null;
       if (clash) {
         const label = { days: 'days', regions: 'regions', licences: 'licences' }[clash.kind];
         return { relation: 'CONFLICT', strength: 0.95, floor: 0.7, bypassOnlyFor: true, overlap, reason: `Names ${label} ${clash.b.join(', ')} where an earlier decision named ${clash.a.join(', ')}.` };

@@ -76,3 +76,16 @@ test('stored statements keep their scope when a new decision is checked against 
   db.exec("INSERT INTO statement_terms VALUES ('azure-ad', 's', 3)");
   assert.ok((await repo.candidateStatements(['azure-ad']))[0].facets.onlyFor.length);
 });
+
+test('a decision that is itself in dispute raises no warnings on pages that follow the earlier one', async () => {
+  db.exec('DELETE FROM findings; DELETE FROM decisions');
+  D('rule', 'Trials are capped at 14 days', 'page:1', '2026-01-01 00:00:00', 'native'); D('ask', 'Trials will be extended to 30 days', 'issue:1', '2026-02-01 00:00:00', 'pattern');
+  F('main', 'rule', 'issue:1', 'Trials will be extended to 30 days'); F('ripple', 'ask', 'issue:2', 'Acme will get a 14-day trial'); F('own', 'ask', 'page:1', 'Trials are capped at 14 days');
+  assert.deepEqual((await repo.listOpenFindings({})).rows.map((r) => r.id), ['main']);
+  assert.equal(await repo.openFindingCount('issue:2'), 0, 'the Acme work item must not be blocked');
+  assert.equal(await repo.openFindingCount('issue:1'), 1);
+  assert.deepEqual((await repo.findingsForContainer('issue:2')).length, 0);
+  assert.deepEqual((await repo.findingsForContainer('page:1')).map((r) => r.id), ['own'], 'the page of the rule still sees the challenge');
+  db.exec("UPDATE findings SET state = 'DISMISSED' WHERE id = 'main'"); // both stand: now the second decision counts
+  assert.deepEqual((await repo.listOpenFindings({})).rows.map((r) => r.id).sort(), ['own', 'ripple']);
+});

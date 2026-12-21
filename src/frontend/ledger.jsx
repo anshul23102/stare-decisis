@@ -4,13 +4,14 @@
 
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Box, Button, ButtonGroup, CodeBlock, DynamicTable, Heading, Inline, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle,
+  Box, Button, CodeBlock, DynamicTable, Heading, Inline, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle,
   ModalTransition, ProgressBar, SectionMessage, Select, Spinner, Stack, Strong, Tab, TabList, TabPanel, Tabs, Tag, TagGroup, Text,
   Textfield, User, xcss,
 } from '@forge/react';
 import { rovo } from '@forge/bridge';
 import { call } from './api.js';
-import { AGENT, CheckBox, Empty, Quote, FixButton, WhyButton, formatDate } from './shared.jsx';
+import { AGENT, CheckBox, Empty, FindingCard, Quote, formatDate } from './shared.jsx';
+import { ChangeButton, undoEverywhere } from './change.jsx';
 
 const pad = xcss({ paddingBlock: 'space.200' });
 const card = xcss({ backgroundColor: 'color.background.neutral.subtle', borderRadius: 'border.radius', padding: 'space.200' });
@@ -81,7 +82,7 @@ function HealthPanel({ refreshKey }) {
       <Inline space="space.200" shouldWrap>
         <Stat label="Open" value={r.open} />
         <Stat label="Known, kept" value={r.acknowledged} />
-        <Stat label="Marked “not a conflict”" value={r.dismissed} />
+        <Stat label="Marked “Not a conflict”" value={r.dismissed} />
         <Stat label="False-alarm share" value={r.dismissedShare == null ? 'n/a' : `${r.dismissedShare}%`} />
       </Inline>
       <Text size="small">Of the conflicts people have judged, this is how many were false alarms. If it climbs, set Sensitivity to Strict in Confluence administration → Stare Decisis.</Text>
@@ -97,7 +98,7 @@ function HealthPanel({ refreshKey }) {
           </SectionMessage>
         ) : (
           <SectionMessage appearance="information" title={h.learning.labels >= h.learning.needed ? 'Learning, not confident enough yet' : `${h.learning.labels} of ${h.learning.needed} reviews`}>
-            <Text>{h.learning.summary} Every “Known, keep it” and “Not a conflict” teaches Stare Decisis what a real conflict looks like on this site.</Text>
+            <Text>{h.learning.summary} Every “Both, keep them” and “Not a conflict” teaches Stare Decisis what a real conflict looks like on this site.</Text>
           </SectionMessage>
         )
       ) : <Text size="small">No reviews yet.</Text>}
@@ -116,65 +117,34 @@ function HealthPanel({ refreshKey }) {
   );
 }
 
-/** Site-wide inbox: every open conflict, strongest first, with one-click judgement. */
-function ConflictInbox({ onChanged }) {
+/** Site-wide inbox: every open conflict, strongest first, each with the same question. */
+function ConflictInbox({ onChanged, refreshKey }) {
   const [state, setState] = useState({ loading: true, items: [], offset: 0, more: false, hidden: 0 });
-  const [busy, setBusy] = useState(null);
-
-  const loadPage = async (offset, append) => {
-    const r = await call('listConflicts', { offset });
-    setState((s) => ({ loading: false, items: append ? [...s.items, ...r.conflicts] : r.conflicts, offset: offset + 25, more: r.more, hidden: (append ? s.hidden : 0) + r.hiddenByPermissions }));
-  };
-  useEffect(() => { loadPage(0, false); }, []);
-
   const [error, setError] = useState(null);
-  const judge = async (id, name) => {
-    setBusy(id);
-    setError(null);
+  const loadPage = async (offset, append) => {
     try {
-      const r = await call(name, { id });
-      if (r?.error) { setError(r.error); return; }
-      setState((s) => ({ ...s, items: s.items.filter((c) => c.id !== id) }));
-      onChanged();
-    } catch (e) {
-      setError(String(e?.message || e));
-    } finally { setBusy(null); }
+      const r = await call('listConflicts', { offset });
+      setError(null);
+      setState((s) => ({ loading: false, items: append ? [...s.items, ...r.conflicts] : r.conflicts, offset: offset + 25, more: r.more, hidden: (append ? s.hidden : 0) + r.hiddenByPermissions }));
+    } catch (e) { setError(String(e?.message || e)); setState((s) => ({ ...s, loading: false })); }
+  };
+  useEffect(() => { loadPage(0, false); }, [refreshKey]);
+  // A judged conflict leaves the list at once; a fix or a changed decision can settle several, so the list is read again.
+  const changed = (id) => async (how) => {
+    if (how === 'acknowledgeFinding' || how === 'dismissFinding') setState((s) => ({ ...s, items: s.items.filter((c) => c.id !== id) }));
+    else await loadPage(0, false);
+    onChanged();
   };
 
   if (state.loading) return <Spinner label="Loading conflicts" />;
+  if (error) return <SectionMessage appearance="error" title="Could not load conflicts"><Text>{error}</Text></SectionMessage>;
   if (!state.items.length && !state.more) {
-    return <SectionMessage appearance="success" title="Nothing needs attention"><Text>No open conflicts between current content and active decisions.</Text></SectionMessage>;
+    return <SectionMessage appearance="success" title="Everything agrees"><Text>No page or work item you can see contradicts a decision in force.{state.hidden ? ` ${state.hidden} more are hidden because you cannot open the page or the decision they involve.` : ''}</Text></SectionMessage>;
   }
-  const rows = state.items.map((c) => ({
-    key: c.id,
-    cells: [
-      { key: 'says', content: <Stack space="space.050">
-        <Text><Strong>{c.statement.length > 120 ? `${c.statement.slice(0, 120)}…` : c.statement}</Strong></Text>
-        {c.containerUrl ? <Link href={c.containerUrl} openNewTab>{c.containerTitle || c.containerKey}</Link> : <Text size="small">{c.containerTitle || c.containerKey}</Text>}
-      </Stack> },
-      { key: 'decision', content: <Stack space="space.050">
-        <Text>{c.decision.statement.length > 120 ? `${c.decision.statement.slice(0, 120)}…` : c.decision.statement}</Text>
-        {c.decision.url ? <Link href={c.decision.url} openNewTab>{c.decision.title}</Link> : <Text size="small">{c.decision.title}</Text>}
-      </Stack> },
-      { key: 'why', content: <Stack space="space.050"><Lozenge appearance={c.relation === 'REVERSAL' ? 'removed' : 'moved'}>{c.relation === 'REVERSAL' ? 'Reverses' : 'Conflicts'}</Lozenge><Text size="small">{c.explain ? c.explain.confidence.label : `${Math.round(c.score * 100)}%`}</Text><Text size="small">{c.reason}</Text>{c.learned ? <Text size="small">Real here about {c.learned.p}% of the time ({c.learned.basedOn} reviews).</Text> : null}{c.explain ? <Text size="small"><Strong>Next:</Strong> {c.explain.nextSteps[0]}</Text> : null}</Stack> },
-      { key: 'actions', content: <ButtonGroup>
-        {c.fixable ? <FixButton id={c.id} appearance="default" onDone={() => { loadPage(0, false); onChanged(); }} /> : null}
-        <Button onClick={() => judge(c.id, 'acknowledgeFinding')} isDisabled={busy === c.id}>Known, keep it</Button>
-        <Button appearance="subtle" onClick={() => judge(c.id, 'dismissFinding')} isDisabled={busy === c.id}>Not a conflict</Button>
-        <WhyButton id={c.id} />
-        <Button appearance="subtle" onClick={() => rovo.open({ ...AGENT, prompt: `This content says: "${c.statement}". An earlier decision (${c.decision.id}) says: "${c.decision.statement}". Explain the conflict, who decided it, and what I should do.` })}>Ask Stare Decisis</Button>
-      </ButtonGroup> },
-    ],
-  }));
   return (
     <Stack space="space.200">
-      {error ? <SectionMessage appearance="error" title="Could not save that"><Text>{error}</Text></SectionMessage> : null}
-      <Text>Strongest first. <Strong>Known, keep it</Strong> accepts a real conflict. <Strong>Not a conflict</Strong> hides a false alarm for good and helps you see how accurate the warnings are.</Text>
-      <DynamicTable
-        head={{ cells: [{ key: 'says', content: 'What it says' }, { key: 'decision', content: 'Conflicts with this decision' }, { key: 'why', content: 'Why' }, { key: 'actions', content: 'Your call' }] }}
-        rows={rows}
-        rowsPerPage={25}
-      />
+      <Text>Two places say different things. Say which one is right, and the app updates the other. Strongest first.</Text>
+      {state.items.map((c) => <FindingCard key={c.id} finding={c} inPlace={false} onChanged={changed(c.id)} />)}
       {state.more ? <Inline><Button onClick={() => loadPage(state.offset, true)}>Show more</Button></Inline> : null}
       {state.hidden ? <Text size="small">{state.hidden} more are hidden because you cannot open the page or the decision they involve.</Text> : null}
     </Stack>
@@ -187,6 +157,12 @@ function DecisionModal({ id, onClose, onChanged }) {
   const load = async () => setData(await call('getDecision', { id }));
   useEffect(() => { load(); }, [id]);
   const change = async (name) => { setBusy(true); try { await call(name, { decisionId: id, note: 'Changed from the ledger' }); await load(); onChanged(); } finally { setBusy(false); } };
+
+  const [undoing, setUndoing] = useState(null);
+  const undo = async () => {
+    setBusy(true); setUndoing('Putting the old wording back…');
+    try { await undoEverywhere(data.rollout.id, (left) => setUndoing(`${left} step${left === 1 ? '' : 's'} left…`)); setUndoing(null); await load(); onChanged(); } catch (e) { setUndoing(String(e?.message || e)); } finally { setBusy(false); }
+  };
 
   const d = data?.decision;
   return (
@@ -207,6 +183,15 @@ function DecisionModal({ id, onClose, onChanged }) {
                 {d.chosen.map((c) => <Tag key={`c${c}`} text={`chose ${c}`} color="green" />)}
                 {d.rejected.map((c) => <Tag key={`r${c}`} text={`ruled out ${c}`} color="red" />)}
               </Inline>
+            ) : null}
+
+            {data.rollout ? (
+              <SectionMessage appearance="information" title="You changed this decision">
+                <Stack space="space.100">
+                  <Text>{`It now reads: ${data.rollout.after} (${data.rollout.sentences} other sentence${data.rollout.sentences === 1 ? '' : 's'} updated.)`}</Text>
+                  <Inline space="space.100" alignBlock="center"><Button onClick={undo} isDisabled={busy}>Undo everything</Button>{undoing ? <Text size="small">{undoing}</Text> : null}</Inline>
+                </Stack>
+              </SectionMessage>
             ) : null}
 
             <Heading size="xsmall">Context from Teamwork Graph</Heading>
@@ -241,8 +226,9 @@ function DecisionModal({ id, onClose, onChanged }) {
         )}
       </ModalBody>
       <ModalFooter>
-        {d?.status === 'ACTIVE' ? <Button appearance="warning" onClick={() => change('supersedeDecision')} isDisabled={busy}>Mark superseded</Button> : null}
-        {d && d.status !== 'ACTIVE' ? <Button onClick={() => change('reactivateDecision')} isDisabled={busy}>Reactivate</Button> : null}
+        {d?.status === 'ACTIVE' ? <ChangeButton decisionId={d.id} current={d.statement} appearance="primary" onDone={async () => { await load(); onChanged(); }} /> : null}
+        {d?.status === 'ACTIVE' ? <Button onClick={() => change('supersedeDecision')} isDisabled={busy}>No longer applies</Button> : null}
+        {d && d.status !== 'ACTIVE' && !data.rollout ? <Button onClick={() => change('reactivateDecision')} isDisabled={busy}>Put back in force</Button> : null}
         <Button appearance="subtle" onClick={onClose}>Close</Button>
       </ModalFooter>
     </Modal>
@@ -260,6 +246,7 @@ function Ledger() {
   // Panels are mounted up front, so Health is told to refetch whenever its tab is opened or a judgment changes the data.
   const [healthKey, setHealthKey] = useState(0);
   const bumpHealth = () => setHealthKey((k) => k + 1);
+  const [inboxKey, setInboxKey] = useState(0);
 
   const load = async (f = filters) => {
     const r = await call('listLedger', { ...f, offset: 0 });
@@ -289,12 +276,20 @@ function Ledger() {
       const r = await call('seedRemove');
       setSample({ count: r.failed?.length ?? 0, confirm: false, removing: false, result: r });
       await load();
+      setInboxKey((k) => k + 1);
     } catch (e) {
       setSample((s) => ({ ...s, removing: false, confirm: false, result: { error: String(e?.message || e) } }));
     }
   };
 
   const rescanAll = async () => { setRescan('starting'); await call('rescanAll'); setRescan('started'); };
+  // While a re-scan runs, the numbers and the list refresh by themselves for ten minutes.
+  useEffect(() => {
+    if (rescan !== 'started') return undefined;
+    let n = 0;
+    const t = setInterval(() => { if (++n > 20) { clearInterval(t); setRescan(null); return; } load(); setInboxKey((k) => k + 1); }, 30000);
+    return () => clearInterval(t);
+  }, [rescan]);
 
   // Sample content: one short call per step, with real progress.
   const seedDemo = async () => {
@@ -316,6 +311,7 @@ function Ledger() {
       refreshSample();
       setSeed({ busy: false, done: total, total, label: '', result: summary });
       await load();
+      setInboxKey((k) => k + 1);
     } catch (e) {
       setSeed({ busy: false, done: 0, total: 0, label: '', result: { error: String(e?.message || e) } });
     }
@@ -342,9 +338,9 @@ function Ledger() {
       <Inline space="space.100" alignBlock="center" spread="space-between">
         <Stack space="space.100">
           <Heading size="large">Decision Ledger</Heading>
-          <Text>What your teams decided in Confluence and Jira, kept current automatically and checked against everything new.</Text>
+          <Text>What your teams decided in Confluence and Jira. When something disagrees, say which one is right and everything else follows.</Text>
         </Stack>
-        <Button onClick={() => rovo.open({ ...AGENT, prompt: 'What needs my attention in the decision ledger right now?' })}>Ask Stare Decisis</Button>
+        <Button onClick={() => rovo.open({ ...AGENT, prompt: 'What needs my attention in the decision ledger right now?' })}>Ask Rovo</Button>
       </Inline>
       <Inline space="space.200" shouldWrap>
         <Stat label="Active decisions" value={s.decisions.ACTIVE || 0} />
@@ -355,7 +351,7 @@ function Ledger() {
 
       {rescan === 'started' ? (
         <SectionMessage appearance="information" title="Re-scan started">
-          <Text>Every page and work item is being re-checked in the background (about five per second). Refresh in a few minutes to see updated counts.</Text>
+          <Text>Every page and work item is being re-checked in the background (about two per second). This page refreshes by itself; you can also leave it.</Text>
         </SectionMessage>
       ) : null}
 
@@ -377,7 +373,7 @@ function Ledger() {
           </SectionMessage>
       ) : null}
 
-      <Tabs id="ledger-tabs" defaultSelected={openConflicts > 0 ? 0 : 1} onChange={(index) => { if (index === 4) bumpHealth(); }}>
+      <Tabs id="ledger-tabs" defaultSelected={openConflicts > 0 ? 0 : 1} onChange={(index) => { if (index === 4) bumpHealth(); if (index === 1) load(); }}>
         <TabList>
           <Tab>{openConflicts ? `Needs attention (${openConflicts})` : 'Needs attention'}</Tab>
           <Tab>Decisions</Tab>
@@ -387,7 +383,7 @@ function Ledger() {
         </TabList>
         <TabPanel>
           <Box xcss={pad}>
-            {total === 0 ? <Empty onSeed={seedDemo} busy={seed.busy} /> : <ConflictInbox onChanged={() => { load(); bumpHealth(); }} />}
+            {total === 0 ? <Empty onSeed={seedDemo} busy={seed.busy} /> : <ConflictInbox refreshKey={inboxKey} onChanged={() => { load(); bumpHealth(); }} />}
           </Box>
         </TabPanel>
         <TabPanel>
@@ -455,13 +451,11 @@ function Ledger() {
         <TabPanel>
           <Box xcss={pad}>
             <Stack space="space.150">
-              <Text><Strong>1. Capture.</Strong> Confluence decision items (/decision) and sentences like “We chose Postgres over Mongo” in pages, comments, issues and issue comments become ledger entries automatically, with author and date.</Text>
-              <Text><Strong>2. Guard.</Strong> Every page or work item that is created or edited is checked against active decisions. Reversals, conflicting choices and changed numbers show up under the page title, in the Jira issue panel and in “Needs attention”.</Text>
-              <Text><Strong>3. Decide.</Strong> “Known, keep it” accepts a real conflict. “Not a conflict” hides a false alarm for good. Or mark the old decision superseded. Every change is audited and signed. In Jira, the “No open decision conflicts” workflow validator can block a transition until conflicts are judged.</Text>
-              <Text><Strong>Both directions.</Strong> New content is checked against existing decisions, and a newly recorded decision is checked against existing content, so order never matters. Trashed, archived or deleted content stops counting automatically.</Text>
-              <Text><Strong>4. Ask.</Strong> The Stare Decisis agent in Rovo, and any MCP client such as Claude Code, can list what needs attention, search decisions and check a plan before work starts. Changes made by agents need a preview and an explicit confirmation.</Text>
-              <Text><Strong>Meaning, not just words.</Strong> A small language model bundled inside the app finds statements that mean the same thing in different words, for example “invoices in a document database” against “PostgreSQL over MongoDB for billing”. Rules then decide whether they really disagree, including permission flips (“no deploys on Fridays” versus “lifting the Friday ban”), clashing numbers, days, regions and licences, and different plans, teams or systems that only look alike.</Text>
-              <Text><Strong>It shows its working.</Strong> Click <Strong>Why?</Strong> on any conflict to see what each side says, whether they share a subject, which rule fired, and the checks that could have cleared it. In <Strong>Check a draft</Strong>, tentative wording (“maybe we could…”) is only ever shown as a lower-confidence hint, never as a warning.</Text>
+              <Text><Strong>1. It remembers.</Strong> Decision items (/decision) and sentences like “Trials are capped at 14 days” or “We chose Postgres over Mongo” in Confluence pages, Jira work items and comments go into the ledger by themselves, with author and date.</Text>
+              <Text><Strong>2. It notices.</Strong> Every new or edited page and work item is checked against the decisions in force, and every new decision against what is already written. Conflicts show under the page title, in the Jira panel and in “Needs attention”.</Text>
+              <Text><Strong>3. It asks one question: which one is right?</Strong> <Strong>The earlier decision:</Strong> see the corrected sentence and apply it. <Strong>The newer one:</Strong> change the decision, and see every other page and work item that still says the old thing, each with its exact new wording. Tick, apply, undo if needed. Sentences that report what already happened are left alone.</Text>
+              <Text><Strong>4. It works where you work.</Strong> Ask the Stare Decisis agent in Rovo, or connect a coding agent through MCP: “What if we changed trials to 30 days?” In Jira, a workflow rule can stop a work item from moving on while a conflict is open.</Text>
+              <Text><Strong>Meaning, not just words.</Strong> A small language model inside the app finds sentences about the same thing in different words. Rules then decide whether they really disagree, and keep different plans, teams, regions and exceptions apart. <Strong>Why?</Strong> on any conflict shows each step.</Text>
               <Text size="small">Nothing leaves Atlassian: detection runs on Forge using deterministic rules plus the bundled model, with no calls to outside services and nothing trained on your data. Chat answers use Rovo.</Text>
             </Stack>
           </Box>

@@ -31,6 +31,8 @@ const RESTRICT_PHRASES = [
   // and not "no mandatory office days", which removes a requirement instead of making one)
   /(?:^|[.;]\s*)no\s+(?!longer\b|more\s+than\b|later\b|need\b)(?!(?:\w+\s+){0,2}(?:required|mandatory|needed|compulsory)\b)\w+/g,
   /\b(?:not|never)\s+(?:be\s+)?(?:allowed|permitted|authori[sz]ed|to\s+(?:access|use|ship|deploy|share|export))\b/g,
+  // "we never deploy on Fridays", "we do not share customer data"
+  /\b(?:never|(?:do|does|will|shall)\s+not|don't|doesn't|won't)\s+(?:release|ship|deploy|share|export|publish|access|store|sign)\b/g,
   /\b(?:must|may|can|should)\s+not\b|\bcannot\b|\bcan't\b|\bforbidden\b|\bprohibited\b|\bbanned\b|\bblocked\b/g,
   /\b(?:frozen|freeze|freezes|freezing)\b/g,
   /\bonly\b/g,

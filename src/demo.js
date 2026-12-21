@@ -51,6 +51,26 @@ const DECISION_PAGES = [
   },
 ];
 
+// Ordinary pages that repeat a decision. They agree with it today; when the decision changes, these are what has to follow.
+const REPEATING_PAGES = [
+  {
+    title: 'Sales playbook: Enterprise deals',
+    body: adf.doc(
+      adf.h(2, 'Before the first call'),
+      adf.p('Every Enterprise trial lasts 14 days. Starter trials run for 14 days as well, but they are set by the growth team.'),
+      adf.h(2, 'References'),
+      adf.p('We gave Globex a 14-day Enterprise trial in March. They signed a week later.'),
+    ),
+  },
+  {
+    title: 'Customer onboarding checklist',
+    body: adf.doc(
+      adf.p('Create the workspace, invite the admins and book the kick-off call.'),
+      adf.p('Remind the customer that Enterprise trials end after two weeks.'),
+    ),
+  },
+];
+
 // Content written later by other teams that quietly contradicts the decisions above.
 const CONFLICTING_PAGES = [
   {
@@ -78,6 +98,10 @@ const CONFLICTING_PAGE_FOR_ISSUES = {
 };
 
 const CONFLICTING_ISSUES = [
+  {
+    summary: 'Prepare the trial for Acme',
+    description: 'Acme will get a 14-day Enterprise trial. Set up the workspace and invite their admins.',
+  },
   {
     summary: 'Set up Azure AD SSO for the partner portal',
     description: 'We decided to roll out Azure AD for single sign-on in the partner portal so partners can use their own tenants.',
@@ -167,6 +191,7 @@ export async function removeSample() {
 export function seedSteps() {
   return [
     ...DECISION_PAGES.map((p, i) => ({ kind: 'page', page: p, label: p.title, i })),
+    ...REPEATING_PAGES.map((p, i) => ({ kind: 'page', page: p, label: p.title, i })),
     ...CONFLICTING_PAGES.map((p, i) => ({ kind: 'page', page: p, label: p.title, i })),
     ...(JIRA_ENABLED
       ? CONFLICTING_ISSUES.map((issue, i) => ({ kind: 'issue', issue, label: issue.summary, i }))

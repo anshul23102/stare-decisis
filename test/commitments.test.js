@@ -54,3 +54,11 @@ test('the verb "go" is not the language Go', () => {
   assert.deepEqual(D('Newsletters go out once a month').chosen, []);
   assert.deepEqual(D('We will write the gateway in Go').chosen, ['go']);
 });
+
+test('a ban on one kind of thing does not cover the other kinds', () => {
+  const joint = 'We do not offer joint accounts in Tally, so each user should have their own';
+  no('Some countries have restrictions on the type of account we can offer Tally balances to', joint);
+  no('Users can receive their payments in USD to their Tally account', joint);
+  no('Tally offers account details for both domestic and international payments', joint);
+  yes('We will offer joint accounts in Tally from March', joint);
+});

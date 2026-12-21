@@ -53,6 +53,10 @@ export function breaksProhibition(oldText, newText) {
   if (who.size && !shared(who, have).length) return null;
   const same = ACTS.find((g) => g.has(act)); // "offer", "give" and "get" are one act; so are "access", "open to" and "log in"
   if (!have.has(act) && !(same && [...have].some((x) => same.has(x)))) return null;
+  // "We do not offer joint accounts" says nothing about other accounts: the same kind of thing needs the same qualifier.
+  const object = words(m[2].split(/[,;.]|\b(?:to|with|for|in|on|at|from|by|about|during|until|so|because|and|or)\b/i)[0]).filter((w) => !SMALL.has(w)).map(root);
+  const kind = object.pop();
+  if (kind && have.has(kind) && object.some((w) => !have.has(w))) return null;
   const rule = roots(oldText); rule.delete(act);
   // A name in the rule ("the HR system") must be the one the new sentence talks about, not another system.
   const names = [...String(oldText).slice(1).matchAll(/\b[A-Z][\w-]+/g)].map((x) => root(x[0].toLowerCase()));
@@ -68,7 +72,7 @@ export function breaksProhibition(oldText, newText) {
 }
 
 // ---- 2. going around the only route
-const ONLY_ROUTE = /^(.*?)\bonly\s+(?:be\s+\w+\s+)?(?:through|via|in|with|on|using|by|from)\s+(?:the\s+)?([^,;.]+)|^(.*?)\b(?:through|via|using)\s+(?:the\s+)?([A-Z][\w.]*(?:\s+[A-Z][\w.]*)*)\s+only\b/;
+const ONLY_ROUTE = /^(.*?)\bonly\s+(?:be\s+\w+\s+)?(?:through|via|in|with|on|using|by|from)\s+(?:the\s+)?([^,;.]+)|^(.*?)\b(?:through|via|using|in)\s+(?:the\s+)?([A-Z][\w.]*(?:\s+[A-Z][\w.]*)*)\s+only\b/;
 const CALENDAR = /^(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)days?$|^(?:January|February|March|April|May|June|July|August|September|October|November|December)$/;
 const ROUTE = /\b(?:through|via|in|with|on|using|from|by|to)\s+(?:the\s+|our\s+|a\s+)?((?:[A-Z][\w.]*)(?:\s+[A-Z][\w.]*)*|paper|email|phone|fax|hand|any\s+\w+|another\s+\w+)\b/g;
 
@@ -197,7 +201,7 @@ export function tooOften(oldText, newText) {
 // ---- is it about the same thing? A number only clashes when the thing the rule is about ("laptops", "new hires") is there too.
 const BILLING = /\b(daily|weekly|monthly|quarterly|annual|yearly)\s+(?:plans?|subscriptions?|contracts?|billing|invoices?|fees?|reports?|members?\w*)\b/i;
 const VERBISH = /\s(?:is|are|was|were|will|must|may|can|should|shall|gets?|have|has|needs?|requires?|receives?|runs?|lasts?|stays?|expires?|costs?|takes?|ends?|starts?|reply|replies|need)\b/i;
-export function sameSubject(oldText, newText) {
+export function sameSubject(oldText, newText, sim = 0) {
   const pa = String(oldText).match(BILLING), pb = String(newText).match(BILLING);
   const norm = (x) => x.toLowerCase().replace('yearly', 'annual');
   if (pa && pb && norm(pa[1]) !== norm(pb[1])) return false;
@@ -217,7 +221,8 @@ export function sameSubject(oldText, newText) {
     const a = tail(String(oldText).slice(0, at)), b = tail(nt.slice(0, at2));
     if (a.length === 2 && b.length === 2 && a[1] === b[1] && a[0] !== b[0]) return false;
   }
-  return shared(lead, roots(newText)).length > 0;
+  // "Support replies to Premium customers" and "Premium customers get a reply": turned around, and nearly the same meaning
+  return shared(lead, roots(newText)).length > 0 || sim >= 0.85;
 }
 
 // ---- 3. using a named thing that was ruled out

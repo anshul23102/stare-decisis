@@ -51,12 +51,12 @@ export function explainFinding(f, { now = Date.now() } = {}) {
     nextSteps.push('Read both sides. If they are about different things, choose “Not a conflict”. That also teaches the false-alarm rate.');
   } else if (age !== null && age > 365) {
     nextSteps.push('Ask the decision owner whether the old decision still holds.');
-    nextSteps.push('If it does not, choose “This replaces the old decision” so the ledger is correct.');
+    nextSteps.push('If it does not, choose “The newer one” and the app updates the decision and everything that repeats it.');
   } else {
     nextSteps.push('Align this content with the decision, or talk to the decision owner before going ahead.');
-    nextSteps.push('If this is a deliberate change, choose “This replaces the old decision” so the ledger stays correct.');
+    nextSteps.push('If this is a deliberate change, choose “The newer one” and the app updates the decision and everything that repeats it.');
   }
-  nextSteps.push('If you already know about it and want to keep it, choose “Known, keep it”.');
+  nextSteps.push('If you already know about it and want to keep it, choose “Both, keep them”.');
 
   return { headline, confidence, points, nextSteps };
 }

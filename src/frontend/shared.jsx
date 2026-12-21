@@ -3,12 +3,13 @@
 
 import React, { useEffect, useState } from 'react';
 import {
-  Box, Button, ButtonGroup, Heading, Inline, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition,
-  SectionMessage, SectionMessageAction, Spinner,
+  Box, Button, ButtonGroup, Heading, Inline, Link, LinkButton, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition,
+  SectionMessage, Spinner,
   Stack, Strong, Em, Text, User, EmptyState, TextArea, xcss,
 } from '@forge/react';
 import { rovo } from '@forge/bridge';
 import { call } from './api.js';
+import { ChangeButton } from './change.jsx';
 
 export const AGENT = { type: 'forge', agentKey: 'precedent-agent', agentName: 'Stare Decisis' };
 
@@ -86,7 +87,7 @@ export function WhyButton({ id, label = 'Why?' }) {
 }
 
 /** "Suggest a fix": shows the exact change, applies it as the clicking person, and offers undo. */
-export function FixButton({ id, onDone, appearance = 'primary' }) {
+export function FixButton({ id, onDone, appearance = 'primary', label = 'Suggest a fix' }) {
   const [open, setOpen] = useState(false);
   const [data, setData] = useState(null);
   const [step, setStep] = useState('preview'); // preview | applied | undone
@@ -101,7 +102,7 @@ export function FixButton({ id, onDone, appearance = 'primary' }) {
   const close = async () => { setOpen(false); if (step !== 'preview') await onDone?.(step); };
   return (
     <>
-      <Button appearance={appearance} onClick={show}>Suggest a fix</Button>
+      <Button appearance={appearance} onClick={show}>{label}</Button>
       <ModalTransition>
         {open ? (
           <Modal onClose={close}>
@@ -139,66 +140,68 @@ export function FixButton({ id, onDone, appearance = 'primary' }) {
   );
 }
 
-/** One conflict card: what this content says, what was decided, where, by whom, and what to do. */
-export function FindingCard({ finding, onChanged }) {
+/**
+ * "Which one is right?": the one question a conflict asks. Earlier one: correct the newer sentence. Newer one: change the decision, and
+ * everything that repeats it. Both: accept it. Neither: it was a false alarm.
+ */
+export function Resolve({ finding: f, onChanged }) {
   const [busy, setBusy] = useState(null);
-  const d = finding.decision;
   const [error, setError] = useState(null);
-  const act = async (name, payload) => {
-    setBusy(name);
-    setError(null);
-    try {
-      const r = await call(name, payload);
-      if (r?.error) { setError(r.error); return; }
-      await onChanged?.();
-    } catch (e) {
-      setError(String(e?.message || e));
-    } finally { setBusy(null); }
+  const act = async (name) => {
+    setBusy(name); setError(null);
+    try { const r = await call(name, { id: f.id }); if (r?.error) setError(r.error); else await onChanged?.(name); } catch (e) { setError(String(e?.message || e)); } finally { setBusy(null); }
   };
-  const askRovo = () => rovo.open({
-    ...AGENT,
-    prompt: `This content says: "${finding.statement}". An earlier decision (${d.id}) says: "${d.statement}". Explain the conflict, who decided it, and what I should do.`,
-  });
-
+  const askRovo = () => rovo.open({ ...AGENT,
+    prompt: `This content says: "${f.statement}". An earlier decision (${f.decision.id}) says: "${f.decision.statement}". Explain the conflict, who decided it, and what I should do.` });
+  const later = f.cameFirst ? f.decision.url : f.containerUrl;
   return (
-    <SectionMessage
-      appearance={finding.relation === 'REVERSAL' ? 'warning' : 'discovery'}
-      title={finding.state === 'ACKNOWLEDGED' ? 'Acknowledged conflict' : finding.cameFirst ? 'Newer content contradicts this decision' : 'Possible conflict with an earlier decision'}
-      actions={[
-        <SectionMessageAction key="rovo" onClick={askRovo}>Ask Stare Decisis</SectionMessageAction>,
-        ...(finding.state === 'OPEN'
-          ? [
-            <SectionMessageAction key="ack" onClick={() => act('acknowledgeFinding', { id: finding.id })}>
-              {busy === 'acknowledgeFinding' ? 'Saving…' : 'Known, keep it'}
-            </SectionMessageAction>,
-            <SectionMessageAction key="dis" onClick={() => act('dismissFinding', { id: finding.id })}>
-              {busy === 'dismissFinding' ? 'Saving…' : 'Not a conflict'}
-            </SectionMessageAction>,
-          ]
-          : []),
-        <SectionMessageAction key="sup" onClick={() => act('supersedeDecision', { decisionId: d.id, byContainerKey: finding.containerKey, note: 'Superseded from conflict card' })}>
-          {busy === 'supersedeDecision' ? 'Saving…' : 'This replaces the old decision'}
-        </SectionMessageAction>,
-      ]}
-    >
-      <Stack space="space.100">
-        <Inline space="space.100" alignBlock="center">
-          <RelationLozenge relation={finding.relation} />
-          {finding.explain ? <Lozenge appearance={finding.explain.confidence.level === 'high' ? 'removed' : finding.explain.confidence.level === 'medium' ? 'inprogress' : 'default'}>{finding.explain.confidence.label}</Lozenge> : null}
+    <Stack space="space.100">
+      {f.cameFirst
+        ? <Text>The other side is newer. {later ? <Link href={later} openNewTab>Open it</Link> : 'Open it'} to settle this there.</Text>
+        : <Text><Strong>Which one is right?</Strong></Text>}
+      <Inline space="space.100" shouldWrap alignBlock="center">
+        {f.fixable ? <FixButton id={f.id} appearance="default" label="The earlier decision" onDone={onChanged} /> : null}
+        {!f.fixable && !f.cameFirst && later ? <LinkButton href={later} target="_blank">The earlier decision (edit by hand)</LinkButton> : null}
+        {f.changeable ? <ChangeButton findingId={f.id} label="The newer one" onDone={onChanged} /> : null}
+        {f.state === 'OPEN' ? <Button onClick={() => act('acknowledgeFinding')} isDisabled={!!busy}>{busy === 'acknowledgeFinding' ? 'Saving…' : 'Both, keep them'}</Button> : null}
+        {f.state === 'OPEN' ? <Button appearance="subtle" onClick={() => act('dismissFinding')} isDisabled={!!busy}>{busy === 'dismissFinding' ? 'Saving…' : 'Not a conflict'}</Button> : null}
+        <WhyButton id={f.id} />
+        <Button appearance="subtle" onClick={askRovo}>Ask Rovo</Button>
+      </Inline>
+      {error ? <SectionMessage appearance="error" title="Could not save that"><Text>{error}</Text></SectionMessage> : null}
+    </Stack>
+  );
+}
+
+const Side = ({ label, date, title, url, children }) => (
+  <Stack space="space.050">
+    <Text size="small">{label}{date ? `, ${formatDate(date)}` : ''}{title ? ': ' : ''}{url ? <Link href={url} openNewTab>{title}</Link> : title}</Text>
+    <Quote>{children}</Quote>
+  </Stack>
+);
+
+const frame = xcss({ borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'border.radius', padding: 'space.200' });
+
+/** One conflict: both sides in the order they were written, why they disagree, and the question. */
+export function FindingCard({ finding: f, onChanged, inPlace = true }) {
+  const d = f.decision;
+  const here = { label: inPlace ? 'Here' : f.cameFirst ? 'Decided earlier' : 'Written later', title: inPlace ? '' : f.containerTitle || f.containerKey, url: inPlace ? '' : f.containerUrl, text: f.statement };
+  const other = { label: f.cameFirst ? 'Written later' : 'Decided earlier', date: d.decidedAt, title: d.title, url: d.url, text: d.statement };
+  return (
+    <Box xcss={frame}>
+      <Stack space="space.150">
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          <RelationLozenge relation={f.relation} />
+          {f.state === 'ACKNOWLEDGED' ? <Lozenge>Known, kept</Lozenge> : null}
+          {f.explain ? <Text size="small">{f.explain.confidence.label}</Text> : null}
+          {d.ownerAccountId ? <Inline space="space.050" alignBlock="center"><Text size="small">Decided by</Text><User accountId={d.ownerAccountId} /></Inline> : null}
         </Inline>
-        {finding.explain ? <Text size="small">{finding.explain.points.join(' ')}</Text> : null}
-        <Text><Strong>Here:</Strong></Text>
-        <Quote>{finding.statement}</Quote>
-        <Text><Strong>{finding.cameFirst ? 'Written later' : 'Decided earlier'}</Strong>{d.decidedAt ? ` on ${formatDate(d.decidedAt)}` : ''}{d.title ? ' in ' : ''}{d.url ? <Link href={d.url} openNewTab>{d.title}</Link> : d.title}</Text>
-        <Quote>{d.statement}</Quote>
-        {d.ownerAccountId ? <Inline space="space.050" alignBlock="center"><Text>Owner:</Text><User accountId={d.ownerAccountId} /></Inline> : null}
-        {finding.explain ? <Text size="small"><Strong>Next step:</Strong> {finding.explain.nextSteps[0]}</Text> : <Text size="small">{finding.reason}</Text>}
-        <Text size="small">Confidence {Math.round(finding.score * 100)}%.</Text>
-        {finding.learned ? <Text size="small">Based on {finding.learned.basedOn} reviews on this site, warnings like this turn out to be real about {finding.learned.p}% of the time.</Text> : null}
-        {error ? <Text size="small">Could not save: {error}</Text> : null}
-        <ButtonGroup>{finding.fixable ? <FixButton id={finding.id} onDone={onChanged} /> : null}<WhyButton id={finding.id} /></ButtonGroup>
+        {(f.cameFirst ? [here, other] : [other, here]).map((x) => <Side key={x.label} label={x.label} date={x.date} title={x.title} url={x.url}>{x.text}</Side>)}
+        <Text>{f.reason}</Text>
+        {f.learned ? <Text size="small">On this site, warnings like this were real about {f.learned.p}% of the time ({f.learned.basedOn} reviews).</Text> : null}
+        <Resolve finding={f} onChanged={onChanged} />
       </Stack>
-    </SectionMessage>
+    </Box>
   );
 }
 
@@ -310,7 +313,7 @@ export function Empty({ onSeed, busy }) {
   return (
     <EmptyState
       header="Nothing recorded yet"
-      description="Stare Decisis fills the ledger by itself from Confluence decision items and from decisions written in pages, comments and work items. To see it work now, load a few sample pages and tickets (about 30 seconds)."
+      description="Stare Decisis reads what your teams decided in Confluence and Jira, warns when something newer says the opposite, and helps you make both sides agree. To see it work now, load 7 sample pages and 4 work items (about 40 seconds). You can remove them with one button."
       primaryAction={<Button appearance="primary" onClick={onSeed} isDisabled={busy}>{busy ? 'Creating sample content…' : 'Load sample decisions'}</Button>}
     />
   );

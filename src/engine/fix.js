@@ -34,7 +34,7 @@ export function amountSpans(text) {
   return [...String(text).matchAll(AMOUNT)].map((m) => ({ q: quantities(m[0])[0], start: m.index, end: m.index + m[0].length, text: m[0] })).filter((x) => x.q);
 }
 // "a 30-day trial" keeps its hyphen: "14 days" becomes "14-day"
-const likeThis = (replacement, original) => (/\w-[a-z]/i.test(original) ? replacement.replace(/\s+/, '-').replace(/s$/, '') : replacement.replace(/^(\d+|\w+)-(\w+?)s?$/, (_, n, u) => (/^\d|^[a-z]+$/i.test(n) ? `${n} ${u}s` : `${n} ${u}`)));
+export const likeThis = (replacement, original) => (/\w-[a-z]/i.test(original) ? replacement.replace(/\s+/, '-').replace(/s$/, '') : replacement.replace(/^(\d+|\w+)-(\w+?)s?$/, (_, n, u) => (/^\d|^[a-z]+$/i.test(n) ? `${n} ${u}s` : `${n} ${u}`)));
 
 const DAY = /\b(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day(s?)\b/gi;
 
@@ -86,7 +86,7 @@ function candidate(text, decision) {
 }
 
 // "We refunded Contoso after 5 months" reports what happened. Changing the number would make the page untrue, so a person decides.
-const REPORTS_PAST = /\b(?:was|were|did|had)\b|^(?:We|I|They|He|She|[A-Z]\w+(?:\s+[A-Z]?\w+)?)\s+(?!agreed|decided|planned|need|proposed|wanted|intend)\w+ed\b(?!\s+by\b)/;
+export const REPORTS_PAST = /\b(?:was|were|did|had)\b|^(?:We|I|They|He|She|[A-Z]\w+(?:\s+(?!(?:is|are|be|will|get|gets|stay|stays)\b)[A-Z]?\w+)?)\s+(?!agreed|decided|planned|need|proposed|wanted|intend)\w+ed\b(?!\s+by\b)/;
 
 const CHANGE = '(?:mov|switch|migrat|chang|extend|rais|increas|reduc|shorten|lower|cutt?)';
 const CHANGED = '(?:moved|switched|migrated|changed|extended|raised|increased|reduced|shortened|lowered|cut)';
@@ -99,7 +99,7 @@ const KEEP = [
   [new RegExp(`\\b(?:move|switch|migrate|change)${FROM}\\s+to\\s+$`, 'i'), () => 'stay'],
   [new RegExp(`\\b(?:move|switch|migrate|change|extend|raise|increase|reduce|shorten|lower|cut)\\s+([^,.;]{2,40}?)${FROM}\\s+to\\s+$`, 'i'), (m) => `keep ${m[1]}`],
 ];
-const ANY_CHANGE = new RegExp(`\\b(?:${CHANGE}(?:e|es|s|ed|ing)?|cut|replac\\w+)\\b(?=.*\\b(?:to|with)\\b)`, 'i');
+export const ANY_CHANGE = new RegExp(`\\b(?:${CHANGE}(?:e|es|s|ed|ing)?|cut|replac\\w+)\\b(?=.*\\b(?:to|with)\\b)`, 'i');
 const WHEN = /^\s+(?:starting|beginning|effective|from|in|by|next|this|over)\b[^.,;]{0,40}(?=[.]?$)/i;
 
 /** "Trials will be extended to 30 days" announces a change. With the decided value nothing changes, so it must say "stay at 14 days". */

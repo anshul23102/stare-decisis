@@ -51,7 +51,7 @@ export function createTokenizer(vocab, { maxLength = 128 } = {}) {
       let end = chars.length, found = null;
       while (start < end) {
         const sub = (start > 0 ? '##' : '') + chars.slice(start, end).join('');
-        if (sub in vocab) { found = vocab[sub]; break; }
+        if (Object.hasOwn(vocab, sub)) { found = vocab[sub]; break; }
         end -= 1;
       }
       if (found === null) return [UNK]; // the whole word becomes [UNK], as in BERT

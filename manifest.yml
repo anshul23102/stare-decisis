@@ -60,6 +60,7 @@ modules:
         - get-decision
         - decision-brief
         - impact-of-decision
+        - preview-decision-change
         - propose-supersede
         - confirm-supersede
         - record-decision
@@ -130,6 +131,24 @@ modules:
           type: string
           required: true
           description: The id of the decision, from search-decisions.
+    - key: preview-decision-change
+      name: Preview a decision change
+      function: action-preview-change
+      actionVerb: GET
+      description: |
+        Show what would have to change if a decision changed: every page and work item that still says the old thing, with the exact
+        new sentence for each, and the ones a person must reword. Changes nothing. Use for "what if we changed X to Y?".
+      inputs:
+        decisionId:
+          title: Decision id
+          type: string
+          required: true
+          description: The id of the decision, from search-decisions.
+        newDecision:
+          title: New decision
+          type: string
+          required: true
+          description: The decision as it would read after the change, as one full sentence, for example "Enterprise trials are capped at 30 days".
     - key: get-decision
       name: Get decision
       function: action-get
@@ -199,6 +218,7 @@ modules:
         - get-decision
         - decision-brief
         - impact-of-decision
+        - preview-decision-change
         - record-decision
         - propose-supersede
         - confirm-supersede
@@ -300,6 +320,8 @@ modules:
       handler: index.actionDecisionBrief
     - key: action-impact
       handler: index.actionImpact
+    - key: action-preview-change
+      handler: index.actionPreviewChange
     - key: action-propose
       handler: index.actionProposeSupersede
     - key: action-confirm

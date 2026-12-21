@@ -32,6 +32,8 @@ import { fitSiteModel, predict, describe } from './engine/learn.js';
 import { filterVisible } from './access.js';
 import { decisionContext } from './twg.js';
 import { fixFor, previewFix, applyFix, undoFix } from './fixes.js';
+import { planRollout, startRollout, applyRollout, finishRollout, undoRollout, rolloutFor, findUpdates, readNewDecision } from './rollout.js';
+import { proposeDecision } from './engine/change.js';
 import { seedPrepare, seedStep, sampleItems, removeSample } from './demo.js';
 import { laneFor } from './lanes.js';
 import { semanticSearch, invalidateDecisionVectors, ensureVectors, backfillDecisionVectors } from './semantic/index.js';
@@ -262,6 +264,8 @@ function shapeFinding(f) {
       containerKey: null,
     },
     cameFirst: !!Number(f.came_first),
+    // the newer side can become the decision, unless this row is the older side of the pair
+    changeable: !Number(f.came_first) && ['OPEN', 'ACKNOWLEDGED'].includes(f.state) && f.decision_status === 'ACTIVE',
     fixable: !Number(f.came_first) && !Number(f.formal_side) && ['OPEN', 'ACKNOWLEDGED'].includes(f.state) && f.decision_status === 'ACTIVE' && !!fixFor(f.statement, f.decision_statement),
     containerKey: f.container_key,
     containerTitle: f.container_title || null,
@@ -363,7 +367,7 @@ define('getDecision', async ({ payload, context }) => {
     repo.auditFor(d.id),
     decisionContext({ cloudId: context.cloudId, decision: d }),
   ]);
-  return { decision: d, findings, history, graph };
+  return { decision: d, findings, history, graph, rollout: await rolloutFor(d.id, context.accountId) };
 });
 
 define('listLedger', async ({ payload, context }) => {
@@ -379,7 +383,7 @@ define('checkText', async ({ payload, context }) => checkFreeText(context.accoun
 
 /**
  * Judge a conflict:
- *   ACKNOWLEDGED  "Known, keep it": a real conflict that people accept (stays visible, stops blocking Jira)
+ *   ACKNOWLEDGED  "Both, keep them": a real conflict that people accept (stays visible, stops blocking Jira)
  *   DISMISSED     "Not a conflict": a false alarm. Hidden from every view and never re-raised for the same text;
  *                 counted in the Health tab so the false-alarm rate is visible.
  */
@@ -405,6 +409,21 @@ define('dismissFinding', async ({ payload, context }) => judgeFinding(payload.id
 define('previewFix', async ({ payload, context }) => previewFix(payload?.id, context));
 define('applyFix', async ({ payload, context }) => applyFix(payload?.id, String(payload?.after || ''), context));
 define('undoFix', async ({ payload, context }) => undoFix(payload?.id, context));
+
+/** "Change a decision everywhere": plan, change the decision, one call per page, finish; undo works the same way (see rollout.js). */
+define('proposeChange', async ({ payload, context }) => {
+  const f = await repo.getFinding(String(payload?.findingId || ''));
+  const d = f && await repo.getDecision(f.decision_id);
+  if (!d) return { error: 'That conflict no longer exists.' };
+  const seen = await filterVisible(context.accountId, [{ containerKey: f.container_key }, { containerKey: d.containerKey }]);
+  if (seen.length < 2) return { error: 'You do not have access to both sides of this conflict.' };
+  return { decisionId: d.id, current: d.statement, newer: f.statement, ...proposeDecision(d.statement, f.statement) };
+});
+define('planRollout', async ({ payload, context }) => planRollout(payload?.decisionId, payload?.text, context));
+define('startRollout', async ({ payload, context }) => startRollout(payload?.id, context));
+define('applyRollout', async ({ payload, context }) => applyRollout(payload?.id, payload?.rows, context));
+define('finishRollout', async ({ payload, context }) => finishRollout(payload?.id, context));
+define('undoRollout', async ({ payload, context }) => undoRollout(payload?.id, context));
 
 /** Site-wide inbox of open conflicts, best first; both the page or issue and the decision must be visible to the user. */
 define('exportLedger', async ({ payload, context }) => {
@@ -664,6 +683,26 @@ async function actionImpactImpl(payload, context) {
   };
 }
 
+/** "What would have to change if we changed this decision to ...?": a read-only preview. The change itself is made in the app, by a person. */
+async function actionPreviewChangeImpl(payload, context) {
+  const d = await repo.getDecision(String(payload?.decisionId || ''));
+  if (!d) return { error: 'Decision not found' };
+  const [visible] = await filterVisible(context.accountId, [d]);
+  if (!visible) return { error: 'You do not have access to the source of this decision' };
+  if (d.status !== 'ACTIVE') return { error: `Decision is already ${d.status}` };
+  const next = readNewDecision(d, payload?.newDecision);
+  if (next.error) return next;
+  const { items, hidden } = await findUpdates(d, next.decision, context.accountId);
+  const pick = (status) => items.filter((x) => x.status === status);
+  const row = (x) => ({ where: x.title, url: x.url, now: x.before, ...(x.after ? { after: x.after } : { why: x.why }) });
+  return {
+    changesNothing: true, decision: brief(d), newDecision: next.decision.statement,
+    canBeUpdated: pick('ready').slice(0, 20).map(row), needsAPerson: pick('person').slice(0, 10).map(row), leftAloneAsHistory: pick('history').length,
+    counts: { update: pick('ready').length, person: pick('person').length }, hiddenFromYou: hidden,
+    instruction: 'This is a preview. To make the change, open the Decision Ledger, open this decision and choose "Change this decision". Every edit is shown there first and can be undone.',
+  };
+}
+
 /** Step 1 of a write: describe the change and issue a one-time confirmation code. Changes nothing. */
 async function actionProposeSupersedeImpl(payload, context) {
   const d = await repo.getDecision(String(payload?.decisionId || ''));
@@ -734,6 +773,7 @@ export const actionListOpenConflicts = guard(actionListOpenConflictsImpl);
 export const actionGetDecision = guard(actionGetDecisionImpl);
 export const actionDecisionBrief = guard(actionDecisionBriefImpl);
 export const actionImpact = guard(actionImpactImpl);
+export const actionPreviewChange = guard(actionPreviewChangeImpl);
 export const actionProposeSupersede = guard(actionProposeSupersedeImpl);
 export const actionConfirmSupersede = guard(actionConfirmSupersedeImpl);
 export const actionRecordDecision = guard(actionRecordDecisionImpl);

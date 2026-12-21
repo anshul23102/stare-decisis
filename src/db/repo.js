@@ -308,7 +308,7 @@ export async function findingsForContainer(containerKey, { includeResolved = fal
                      d.container_key AS decision_container_key, d.owner_account_id AS decision_owner,
                      d.decided_at AS decision_decided_at, d.status AS decision_status, ${CAME_FIRST} AS came_first, ${FORMAL_SIDE} AS formal_side
               FROM findings f JOIN decisions d ON d.id = f.decision_id
-              WHERE f.container_key = ? AND f.state <> 'DISMISSED' ${includeResolved ? '' : "AND f.state <> 'RESOLVED'"}
+              WHERE f.container_key = ? AND ${NOT_IN_DISPUTE} AND f.state <> 'DISMISSED' ${includeResolved ? '' : "AND f.state <> 'RESOLVED'"}
               ORDER BY f.score DESC LIMIT 50`)
     .bindParams(containerKey)
     .execute();
@@ -329,6 +329,16 @@ const CAME_FIRST = `EXISTS (
 const FORMAL_SIDE = `(d.source <> 'native' AND EXISTS (
   SELECT 1 FROM decisions o WHERE o.container_key = f.container_key AND INSTR(o.statement, f.statement) > 0 AND o.source = 'native'))`;
 
+/**
+ * A decision that itself contradicts an earlier one, and has not been settled, binds nobody yet. Without this, one ticket saying "trials
+ * will be 30 days" would raise a warning on every page that correctly repeats the 14-day rule, and block their work items. The page of
+ * the earlier decision still sees the challenge.
+ */
+const NOT_IN_DISPUTE = `NOT EXISTS (
+  SELECT 1 FROM findings c JOIN decisions cd ON cd.id = c.decision_id
+  WHERE c.container_key = d.container_key AND INSTR(d.statement, c.statement) > 0 AND c.state IN ('OPEN', 'ACKNOWLEDGED')
+    AND cd.status = 'ACTIVE' AND cd.decided_at < d.decided_at AND cd.container_key <> f.container_key)`;
+
 const NOT_MIRRORED_DUPLICATE = `NOT EXISTS (
   SELECT 1 FROM findings m JOIN decisions md ON md.id = m.decision_id
   WHERE m.state = f.state AND (md.decided_at < d.decided_at OR (md.decided_at = d.decided_at AND m.id < f.id))
@@ -336,7 +346,8 @@ const NOT_MIRRORED_DUPLICATE = `NOT EXISTS (
     AND md.container_key = f.container_key AND INSTR(md.statement, f.statement) > 0)
   AND NOT EXISTS (
   SELECT 1 FROM findings w WHERE w.state = f.state AND w.decision_id = f.decision_id AND w.container_key = f.container_key
-    AND w.statement <> f.statement AND INSTR(w.statement, f.statement) > 0)`;
+    AND w.statement <> f.statement AND INSTR(w.statement, f.statement) > 0)
+  AND ${NOT_IN_DISPUTE}`;
 
 /**
  * Site-wide conflicts inbox: open findings, best first, one row per distinct disagreement.
@@ -553,7 +564,8 @@ export async function upsertFindings(findings) {
 }
 
 export async function openFindingCount(containerKey) {
-  const res = await sql.prepare(`SELECT COUNT(*) AS n FROM findings WHERE container_key = ? AND state = 'OPEN'`)
+  const res = await sql.prepare(`SELECT COUNT(*) AS n FROM findings f JOIN decisions d ON d.id = f.decision_id
+      WHERE f.container_key = ? AND f.state = 'OPEN' AND ${NOT_IN_DISPUTE}`)
     .bindParams(containerKey).execute();
   return Number(res.rows[0]?.n || 0);
 }
@@ -718,8 +730,9 @@ export async function statementVectorPage(ver, afterId = '', excludeContainerKey
               FROM statements s JOIN vectors v ON v.text_hash = s.statement_hash AND v.ver = ?
               WHERE s.id > ? AND s.container_key <> ? ORDER BY s.id LIMIT ${Number(limit) | 0}`)
     .bindParams(ver, afterId, excludeContainerKey).execute();
-  return res.rows.map((r) => ({ id: r.id, vec: r.vec,
-    statement: { ...j(r.payload, {}), containerKey: r.container_key, product: r.product, containerTitle: r.container_title, containerUrl: r.container_url, scopeKey: r.scope_key } }));
+  // Scope, exceptions and expiry are worked out again, exactly as in candidateStatements.
+  return res.rows.map((r) => ({ r, s: j(r.payload, {}) })).map(({ r, s }) => ({ id: r.id, vec: r.vec,
+    statement: { ...s, facets: extractFacets(s.statement || ''), unprompted: !isCheckable(s), containerKey: r.container_key, product: r.product, containerTitle: r.container_title, containerUrl: r.container_url, scopeKey: r.scope_key } }));
 }
 
 /** Decisions stored before statement hashes existed get theirs (Forge SQL does not allow SHA2 in queries, so it is done here). */

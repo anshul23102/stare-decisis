@@ -1,6 +1,6 @@
 // Per-site learning with a statistical guarantee on false alarms.
 //
-// Every "Known, keep it" (a real conflict) and "Not a conflict" (a false alarm) is a labelled example from the
+// Every "Both, keep them" (a real conflict) and "Not a conflict" (a false alarm) is a labelled example from the
 // customer's own content. This module turns those labels into two things:
 //
 //   1. a small logistic model that estimates how likely a warning is to be real on THIS site, started from a prior

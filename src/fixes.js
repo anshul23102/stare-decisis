@@ -40,7 +40,7 @@ function fail(status, what) {
   return new Error(`The ${what} could not be updated (error ${status}). Nothing was changed.`);
 }
 
-async function readContent(containerKey) {
+export async function readContent(containerKey) {
   const [product, , id] = String(containerKey).split(':');
   if (product === 'jira') {
     const issue = await readIssueForEdit(id);
@@ -55,7 +55,7 @@ async function readContent(containerKey) {
   return { product, id, doc: JSON.parse(page.body?.atlas_doc_format?.value || 'null'), title: page.title, version: page.version?.number };
 }
 
-async function writeContent(content, changed, message) {
+export async function writeContent(content, changed, message) {
   if (content.product === 'jira') {
     const status = await writeIssueFields(content.id, { ...(changed.doc ? { description: changed.doc } : {}), ...(changed.summary ? { summary: changed.summary } : {}) });
     if (status >= 300) throw fail(status, 'work item');
@@ -72,7 +72,7 @@ async function writeContent(content, changed, message) {
   if (!res.ok) throw fail(res.status, 'page');
 }
 
-const whyNot = (count) => (count > 1
+export const whyNot = (count) => (count > 1
   ? 'This sentence appears more than once, so please change it by hand.'
   : 'The sentence was edited, is in a comment, or is split by formatting, so please change it by hand.');
 
@@ -102,11 +102,11 @@ async function plan(id, context) {
 }
 
 /** Re-index so the warning, the byline and the Jira gate catch up now. The product event does the same a little later. */
-async function refresh(content) {
+export async function refresh(content) {
   try { await indexContainer({ product: content.product, id: content.id, force: true }); } catch (e) { console.warn('fix: re-check left to the page event', String(e?.message || e).slice(0, 120)); }
 }
 
-const guarded = async (fn) => { try { return await fn(); } catch (e) { return { error: String(e?.message || e) }; } };
+export const guarded = async (fn) => { try { return await fn(); } catch (e) { return { error: String(e?.message || e) }; } };
 
 export const previewFix = (id, context) => guarded(async () => {
   const p = await plan(id, context);

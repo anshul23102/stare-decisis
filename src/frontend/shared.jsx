@@ -163,6 +163,11 @@ export function ContainerView() {
 }
 
 /** "Check before you write": paste a plan or a sentence and see which decisions it would contradict. */
+/** Findings that were understood but are not strong enough to flag: shown only when someone asks, never as a warning. */
+const softHints = (res) => (res.findings || [])
+  .filter((f) => !f.flagged && (f.relation === 'CONFLICT' || f.relation === 'REVERSAL') && f.score >= 0.15)
+  .slice(0, 3);
+
 export function CheckBox() {
   const [text, setText] = useState('');
   const [res, setRes] = useState(null);
@@ -173,7 +178,7 @@ export function CheckBox() {
       <TextArea placeholder="Paste a plan, a proposal or a sentence, e.g. “We will move billing to MongoDB next sprint.”" onChange={(e) => { const v = e.target.value; setText(v); }} />
       <Inline><Button appearance="primary" onClick={run} isDisabled={busy || text.trim().length < 8}>{busy ? 'Checking…' : 'Check against decisions'}</Button></Inline>
       {res ? (
-        res.findings.filter((f) => f.flagged).length ? (
+        res.findings.filter((f) => f.flagged).length || softHints(res).length ? (
           <Stack space="space.100">
             {res.findings.filter((f) => f.flagged).map((f, i) => (
               <SectionMessage key={i} appearance="warning" title="Conflicts with an earlier decision">
@@ -184,6 +189,19 @@ export function CheckBox() {
                 </Stack>
               </SectionMessage>
             ))}
+            {softHints(res).length ? (
+              <SectionMessage appearance="information" title={res.findings.some((f) => f.flagged) ? 'Also worth a look (lower confidence)' : 'No firm conflict, but worth a look (lower confidence)'}>
+                <Stack space="space.100">
+                  <Text size="small">The wording is not clear enough to warn about, so these are not flagged anywhere else. Read both sides before deciding.</Text>
+                  {softHints(res).map((f, i) => (
+                    <Stack key={i} space="space.050">
+                      <Quote>{f.decision.statement}</Quote>
+                      <Text size="small">{f.reason} {f.decision.url ? <Link href={f.decision.url} openNewTab>{f.decision.title}</Link> : f.decision.title}</Text>
+                    </Stack>
+                  ))}
+                </Stack>
+              </SectionMessage>
+            ) : null}
           </Stack>
         ) : <SectionMessage appearance="success" title="No conflict found"><Text>No active decision you can see contradicts this. For subtle cases, ask the Stare Decisis agent.</Text></SectionMessage>
       ) : null}

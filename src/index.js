@@ -294,7 +294,7 @@ async function visibleFindings(accountId, containerKey) {
 }
 
 async function checkFreeText(accountId, text) {
-  const statements = checkableStatements(text, { plain: true });
+  const statements = checkableStatements(text, { plain: true, includeHedged: true });
   const asDecisions = extractDecisions(text, { plain: true });
   const results = await checkStatements(statements);
   const shaped = results.map((f) => ({

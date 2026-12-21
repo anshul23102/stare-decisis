@@ -57,6 +57,7 @@ export const FAMILIES = [
   ['heroku', 'fargate', 'ecs', 'cloud-run', 'app-engine'],
   ['circleci', 'jenkins', 'github-actions', 'bitbucket-pipelines', 'gitlab-ci', 'travis', 'buildkite'],
   ['scrum', 'kanban'],
+  ['react-native', 'flutter', 'xamarin', 'ionic', 'swiftui', 'jetpack-compose', 'kotlin-multiplatform', 'native-apps'],
 ];
 
 const PROTECTED = new Set([...SYNONYMS.values(), ...FAMILIES.flat()]);

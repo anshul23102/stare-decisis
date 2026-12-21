@@ -25,3 +25,24 @@ test('the same tier with a different number is still a conflict', () => {
 test('"kept" and "retained" are the same retention verb', () => {
   assert.ok(run(['Logs are retained for 90 days.'], 'Logs will be kept for 30 days.').length > 0);
 });
+
+test('a shared retention verb and unit is not a shared topic (logs versus backups)', () => {
+  assert.equal(run(['Logs are retained for 90 days.'], 'Backups are kept for 30 days.').length, 0);
+});
+
+test('mobile frameworks are one family: Flutter against React Native', () => {
+  assert.ok(run(['The mobile app will be built with React Native.'], 'The mobile app will be rewritten in Flutter.').length > 0);
+});
+
+test('hedged drafts are compared only on request and can never be a firm flag', () => {
+  const idx = new LedgerIndex();
+  const d = extractDecisions('We will use PostgreSQL over MongoDB for the billing service.', { plain: true, native: true })[0];
+  idx.add('0', { ...d, status: 'ACTIVE' });
+  const text = 'Maybe we could store invoices in MongoDB.';
+  // page scanning: tentative talk is ignored, as before
+  assert.equal(findConflicts(checkableStatements(text, { plain: true }), idx, { threshold: 0 }).length, 0);
+  // an explicit check sees it, but only as a lower-confidence finding
+  const hints = findConflicts(checkableStatements(text, { plain: true, includeHedged: true }), idx, { threshold: 0 });
+  assert.ok(hints.length > 0);
+  assert.ok(hints.every((h) => h.flagged === false));
+});

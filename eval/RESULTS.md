@@ -88,3 +88,15 @@ After the fixes: 29 of 36. The remaining differences are two debatable labels (a
 to a decision is defensible) and five phrasings that need meaning or hedging ("should expose a GraphQL endpoint", "rewritten in Flutter"),
 which the precision-first design leaves to the semantic layer. Held-out set 2 moved from precision 90.9 / recall 45.5 to 91.7 / 50.0;
 the author sets stay at 100%, and all 4,098 metamorphic relations hold.
+
+### Update: hedged phrasings
+
+- Hedged or tentative drafts ("maybe we could store invoices in MongoDB") are now compared when someone explicitly runs *Check a draft*
+  or asks the agent, but only as a separate "lower confidence, worth a look" block. They can never be a firm flag, and page scanning
+  still ignores tentative talk, so there is no new noise on content nobody asked about. On seven hedged drafts, three surface as
+  hints and none as a warning; questions ("what if we used...?") and conditionals ("if we ever need...") stay silent on purpose.
+- Mobile frameworks are one concept family, so "rewritten in Flutter" is caught against "built with React Native".
+- A number clash now needs a shared topic word, not just a shared generic verb: "Backups are kept for 30 days" no longer scores against
+  "Logs are retained for 90 days" (found while measuring; the first attempt, treating retention verbs as stop-words, lost a real held-out
+  conflict and was replaced by this narrower gate).
+- Blind probe 3 is now 30 of 36; held-out set 2 stays at precision 91.7 / recall 50.0; author sets 100%; 4,098 relations hold; 120 tests.

@@ -161,7 +161,7 @@ export const INSTRUCTIONAL = /\b(?:you|your|yours|you're|you've|you'll|you'd)\b|
 const HISTORICAL = /^\s*(?:last|in)\s+(?:year|quarter|month|20\d\d)\b|\bback\s+in\s+20\d\d\b/i;
 const REPORTED = /\b(?:vendor|customer|client|partner|they|he|she|analyst)s?\s+(?:said|says|told\s+us|mentioned|claimed)\b|^\s*(?:customer|client|user|prospect)s?\s+(?:quote|said|says|feedback|wrote)\b|^\s*["“]|\b(?:said|says|told\s+us|wrote)\s*[:,]?\s*["“]/i;
 
-export function extractFromSentence(sentence, { native = false, heading = '' } = {}) {
+export function extractFromSentence(sentence, { native = false, heading = '', allowHedged = false } = {}) {
   const s = clean(normalize(sentence));
   if (s.length < 8 || s.length > 400) return null;
   if (!native && (REPORTED.test(s) || HISTORICAL.test(s) || INSTRUCTIONAL.test(s))) return null;
@@ -172,7 +172,7 @@ export function extractFromSentence(sentence, { native = false, heading = '' } =
     const object = cue.obj ? cue.obj(m) : m[1];
     if (!object || object.trim().length < 2) continue;
     const hedged = HEDGES.test(s);
-    if (hedged && !native) return null;
+    if (hedged && !native && !allowHedged) return null;
     const { chosen, rejected, polarity } = parseOptions(object, cue.pol);
     const subjectTerms = [...new Set(terms(`${heading} ${s}`))].slice(0, 16);
     if (!chosen.length && !rejected.length) continue;
@@ -184,6 +184,7 @@ export function extractFromSentence(sentence, { native = false, heading = '' } =
       subjectTerms,
       confidence: native ? Math.max(0.95, cue.w) : cue.w,
       source: native ? 'native' : 'pattern',
+      ...(hedged && allowHedged ? { hedged: true } : {}),
       quantities: quantities(s),
       facets: extractFacets(s),
       evidence: { text: s, heading },
@@ -288,7 +289,12 @@ function sectionKind(heading) {
  * that contradicts an active decision, not only sentences phrased as decisions,
  * so every sentence is parsed; cue-phrased decisions keep their higher confidence.
  */
-export function checkableStatements(body, { plain = false, title = '' } = {}) {
+/**
+ * Statements worth checking against the ledger. With `includeHedged` (an explicit "check this draft", never page scanning),
+ * tentative sentences ("we should probably...") are compared too and marked `hedged`, so they can only ever be shown as
+ * lower-confidence hints, not as warnings.
+ */
+export function checkableStatements(body, { plain = false, title = '', includeHedged = false } = {}) {
   const doc = plain ? null : readDocument(body, { title });
   if (doc?.page.state === 'INACTIVE') return []; // obsolete content must not raise warnings
   const decided = extractDecisions(body, { plain, title });
@@ -301,9 +307,11 @@ export function checkableStatements(body, { plain = false, title = '' } = {}) {
     for (const sent of sentences(b.text)) {
       const d = extractFromSentence(sent, { native: true, heading: b.heading });
       if (!d || seen.has(d.statement)) continue;
-      if (/\?\s*$/.test(sent) || HEDGES.test(sent) || REPORTED.test(sent) || INSTRUCTIONAL.test(sent)) continue;
+      if (/\?\s*$/.test(sent) || REPORTED.test(sent) || INSTRUCTIONAL.test(sent)) continue;
+      const hedged = HEDGES.test(sent);
+      if (hedged && !includeHedged) continue;
       seen.add(d.statement);
-      extra.push({ ...d, source: 'statement', confidence: 0.7 });
+      extra.push({ ...d, source: 'statement', confidence: hedged ? 0.5 : 0.7, ...(hedged ? { hedged: true } : {}) });
     }
   }
   return [...decided, ...extra];

@@ -45,6 +45,7 @@ const PROCESS_WORDS = new Set(['approv', 'approve', 'sign', 'off', 'offer', 'cap
   'call', 'confirm', 'mandat', 'select', 'chose', 'pick', 'org', 'everyone', 'employee', 'policy', 'goes', 'go', 'back',
   'after', 'now', 'raised', 'rais', 'lower', 'chang', 'moved', 'mov', 'switch', 'review', 'infra', 'sync', 'standup', 'meet',
   'start', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'next', 'company', 'wide', 'company-wide']);
+const GENERIC_STEMS = new Set(['retai', 'reten', 'kept', 'keep', 'limit', 'maxim', 'minim', 'cappe']);
 export function subjectOf(d) {
   // Only named options (Postgres, Okta) are removed from the subject; generic option text stays.
   const optWords = new Set([...(d.chosen || []), ...(d.rejected || [])].flatMap((o) => o.split(' ')).filter((w) => KNOWN_OPTIONS.has(w)));
@@ -164,7 +165,12 @@ function relateCore(nu, old, sim = 0) {
   // Same subject, same unit, different number ("trials capped at 14 days" vs "extended to 30 days").
   // A number clash is a strong claim, so shared words (or very strong similarity) must back it: card-dispute limits of
   // 120 days and enterprise trials of 14 days are both "time limits in days" to an embedding, and are not the same thing.
-  if (lexical >= 0.2 || sim >= SEMANTIC_STRONG_SIM) {
+  // The shared words must include a real topic word, not only a generic verb ("kept", "retained"): logs and backups are
+  // both "kept for N days" and are still different things.
+  const topicOf = (d) => subjectOf(d).filter((t) => !GENERIC_STEMS.has(t));
+  const nuTopic = topicOf(nu), oldTopic = topicOf(old);
+  const sharesTopic = !nuTopic.length || !oldTopic.length || nuTopic.some((t) => oldTopic.includes(t));
+  if (sharesTopic && (lexical >= 0.2 || sim >= SEMANTIC_STRONG_SIM)) {
     for (const q of nu.quantities || []) {
       const o = (old.quantities || []).find((x) => quantitiesDiffer(q, x) === true);
       if (o) return { relation: 'CONFLICT', strength: 0.8, overlap,
@@ -293,7 +299,7 @@ export function findConflicts(newDecisions, index, { threshold = 0.45, excludeId
         decisionId: c.id,
         relation: rel.relation,
         // Plain statements (not phrased as decisions) need stronger evidence to raise a flag.
-        flagged: FLAG_RELATIONS.has(rel.relation) && score >= bar(nu.source === 'statement', threshold, sim),
+        flagged: !nu.hedged && FLAG_RELATIONS.has(rel.relation) && score >= bar(nu.source === 'statement', threshold, sim),
         score: Math.round(score * 100) / 100,
         reason: rel.reason,
         newStatement: nu.statement,

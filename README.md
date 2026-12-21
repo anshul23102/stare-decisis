@@ -32,6 +32,18 @@ That is the Codegeist 2026 challenge in one sentence: *"knowing what to do takes
 
 Judges said this year that gates built into existing workflows beat chat windows. Precedent's main interface is the place you already work: the page byline and the issue panel. Chat is the second way in, not the first.
 
+## Built for real sites
+
+| Mechanism | What it does |
+|---|---|
+| **Two-way checking** | New content is checked against existing decisions, and every *new* decision is checked against existing content (an indexed store of checkable statements), so the order in which things were written never matters. |
+| **Jira workflow gate** | The `No open decision conflicts (Precedent)` validator (a Jira expression over the `precedent-status` issue property the app keeps current) blocks a transition, e.g. to Done, until conflicts are acknowledged or the old decision is superseded. No app call happens at transition time. |
+| **Content lifecycle** | Trashed, archived or deleted pages and deleted issues retract their decisions and resolve their conflicts; restored or unarchived content is re-indexed. |
+| **Scope-aware conflicts** | Decisions from another space or project are down-weighted by default; admins can require same-scope matches or treat decisions as site-wide. |
+| **Admin settings** | Confluence administration → Precedent: sensitivity (strict / balanced / broad), cross-scope policy, and spaces to exclude (help-centre, archive). |
+| **Self-healing indexing** | Content-hash idempotency, per-item concurrency keys, retries on 429/5xx, schema created on first use, versioned re-index, and a **Re-scan site** button. |
+| **Health view** | Ledger → Health: tracked items, current vs retracted, statements stored, indexing errors with messages. |
+
 ## Architecture
 
 ```
@@ -141,7 +153,9 @@ Software teams that write decisions down (ADRs, RFCs, design docs, meeting notes
    - *Does this plan contradict any decision: "We will move billing to MongoDB next sprint"?*
    - *Mark the Okta SSO decision as superseded* (you'll get a preview and a code; nothing changes until you confirm)
 6. Edit any page: add a sentence like *"We will deploy on Fridays from now on."* Publish, wait a few seconds, refresh. The byline shows the conflict.
-7. **MCP (optional):** in admin.atlassian.com → Apps → Sites → your site → Connected apps → Precedent, turn on **Expose tools to MCP-compatible apps**. Then in Claude Code:
+7. **Workflow gate (optional):** in a company-managed Jira project, edit the workflow, add the validator **No open decision conflicts (Precedent)** to the transition to Done, then try to close *Set up Azure AD SSO for the partner portal*. The transition is blocked until you acknowledge the conflict in the Precedent panel.
+8. **Settings:** Confluence administration → **Precedent** to change sensitivity, the cross-scope policy, or exclude spaces.
+9. **MCP (optional):** in admin.atlassian.com → Apps → Sites → your site → Connected apps → Precedent, turn on **Expose tools to MCP-compatible apps**. Then in Claude Code:
    ```bash
    claude mcp add --transport http precedent https://mcp.atlassian.com/forge/381760a4-be77-4c7b-97ba-4db29d17040d
    ```
@@ -163,4 +177,4 @@ forge install --site <site>.atlassian.net --product jira -e development
 
 - Conflict recall on unseen phrasing is about 45%; semantic cases rely on the Rovo agent.
 - English only.
-- Next: a Jira workflow validator that blocks a transition while an unacknowledged conflict is open; a Teamwork Graph connector that publishes decisions as graph objects; Bitbucket pull request checks.
+- Next: a Teamwork Graph connector that publishes decisions as graph objects; Bitbucket pull request checks; staleness alerts when an owner changes team.

@@ -31,6 +31,36 @@ function Stat({ label, value }) {
   );
 }
 
+function HealthPanel() {
+  const [h, setH] = useState(null);
+  useEffect(() => { invoke('getHealth').then(setH); }, []);
+  if (!h) return <Spinner label="Checking health" />;
+  const total = Object.values(h.sources).reduce((a, b) => a + b, 0);
+  const rows = (h.errors || []).map((e, i) => ({
+    key: `e${i}`,
+    cells: [
+      { key: 'item', content: <Text>{e.container_key}</Text> },
+      { key: 'error', content: <Text size="small">{e.last_error}</Text> },
+      { key: 'when', content: <Text size="small">{formatDate(e.indexed_at)}</Text> },
+    ],
+  }));
+  return (
+    <Stack space="space.200">
+      <Inline space="space.200" shouldWrap>
+        <Stat label="Pages and issues tracked" value={total} />
+        <Stat label="Indexed and current" value={h.sources.ACTIVE || 0} />
+        <Stat label="Retracted (trashed, archived, deleted, excluded)" value={total - (h.sources.ACTIVE || 0) - (h.sources.ERROR || 0)} />
+        <Stat label="Errors" value={h.sources.ERROR || 0} />
+        <Stat label="Checkable statements stored" value={h.statements} />
+      </Inline>
+      <Text size="small">{h.lastRescan ? `Last ${h.lastRescan.action === 'RESCAN_STARTED' ? 're-scan' : 'sample load'}: ${formatDate(h.lastRescan.created_at)}` : 'No re-scan run yet.'} New and edited content is checked automatically through product events.</Text>
+      {rows.length ? (
+        <DynamicTable head={{ cells: [{ key: 'item', content: 'Item' }, { key: 'error', content: 'Last error' }, { key: 'when', content: 'When' }] }} rows={rows} />
+      ) : <SectionMessage appearance="success" title="No indexing errors"><Text>Every tracked page and work item was indexed successfully.</Text></SectionMessage>}
+    </Stack>
+  );
+}
+
 function DecisionModal({ id, onClose, onChanged }) {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -161,6 +191,7 @@ function Ledger() {
           <Tab>Decisions</Tab>
           <Tab>Check a draft</Tab>
           <Tab>How it works</Tab>
+          <Tab>Health</Tab>
         </TabList>
         <TabPanel>
           <Box xcss={pad}>
@@ -207,10 +238,16 @@ function Ledger() {
             <Stack space="space.150">
               <Text><Strong>1. Capture.</Strong> Confluence decision items (/decision) and sentences like “We chose Postgres over Mongo” in pages, issues and comments become ledger entries automatically, with author and date.</Text>
               <Text><Strong>2. Guard.</Strong> Every page or work item that is created or edited is checked against active decisions. Reversals, conflicting choices and changed numbers show up under the page title and in the Jira issue panel.</Text>
-              <Text><Strong>3. Resolve.</Strong> Acknowledge a conflict, or mark the old decision superseded. Every change is audited.</Text>
+              <Text><Strong>3. Resolve.</Strong> Acknowledge a conflict, or mark the old decision superseded. Every change is audited. In Jira, the "No open decision conflicts" workflow validator can block a transition until conflicts are resolved.</Text>
+              <Text><Strong>Both directions.</Strong> New content is checked against existing decisions, and a newly recorded decision is checked against existing content, so order never matters. Trashed, archived or deleted content stops counting automatically.</Text>
               <Text><Strong>4. Ask.</Strong> The Precedent agent in Rovo, and any MCP client such as Claude Code, can search decisions and check a plan before work starts. Changes made by agents need a preview and an explicit confirmation.</Text>
               <Text size="small">Nothing leaves Atlassian: detection is deterministic and runs on Forge; reasoning uses Rovo.</Text>
             </Stack>
+          </Box>
+        </TabPanel>
+        <TabPanel>
+          <Box xcss={pad}>
+            <HealthPanel />
           </Box>
         </TabPanel>
       </Tabs>

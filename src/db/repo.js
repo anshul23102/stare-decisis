@@ -101,7 +101,7 @@ export async function reconcileContainerDecisions(meta, extracted) {
   const existing = await decisionsForContainer(meta.containerKey);
   const byHash = new Map(existing.map((d) => [sha(d.statement), d]));
   const seen = new Set();
-  const result = { inserted: 0, retracted: 0, kept: 0, decisions: [] };
+  const result = { inserted: 0, retracted: 0, kept: 0, decisions: [], insertedIds: [] };
   const ts = nowSql();
 
   for (const d of extracted) {
@@ -143,6 +143,7 @@ export async function reconcileContainerDecisions(meta, extracted) {
     await writeTerms(id, d);
     await audit({ action: 'DECISION_RECORDED', targetId: id, detail: { source: d.source, container: meta.containerKey } });
     result.inserted++;
+    result.insertedIds.push(id);
     result.decisions.push({ ...d, id, status: 'ACTIVE', containerKey: meta.containerKey, containerTitle: meta.title, containerUrl: meta.url, product: meta.product });
   }
 
@@ -296,10 +297,11 @@ export async function getSource(containerKey) {
 
 export async function putSource(containerKey, { contentHash, versionNumber = null, decisionCount = 0, findingCount = 0 }) {
   await sql
-    .prepare(`INSERT INTO indexed_sources (container_key, content_hash, version_number, decision_count, finding_count, indexed_at)
-              VALUES (?, ?, ?, ?, ?, ?)
+    .prepare(`INSERT INTO indexed_sources (container_key, content_hash, version_number, decision_count, finding_count, indexed_at, state, last_error)
+              VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', NULL)
               ON DUPLICATE KEY UPDATE content_hash = VALUES(content_hash), version_number = VALUES(version_number),
-                decision_count = VALUES(decision_count), finding_count = VALUES(finding_count), indexed_at = VALUES(indexed_at)`)
+                decision_count = VALUES(decision_count), finding_count = VALUES(finding_count), indexed_at = VALUES(indexed_at),
+                state = 'ACTIVE', last_error = NULL`)
     .bindParams(containerKey, contentHash, versionNumber, decisionCount, findingCount, nowSql())
     .execute();
 }
@@ -312,4 +314,154 @@ export async function stats() {
   ]);
   const toMap = (rows, k) => Object.fromEntries(rows.map((r) => [r[k], Number(r.n)]));
   return { decisions: toMap(d.rows, 'status'), findings: toMap(f.rows, 'state'), sources: Number(s.rows[0]?.n || 0) };
+}
+
+// ------------------------------------------------------------------ statements (two-way checking)
+const STATEMENT_BATCH = 40;
+
+/** Only statements naming an option or a number can contradict a decision, so only those are stored. */
+export function isCheckable(s) {
+  return (s.chosen?.length || s.rejected?.length || s.quantities?.length) > 0;
+}
+
+function statementTerms(s) {
+  const weights = new Map();
+  for (const t of (s.subjectTerms || []).slice(0, 10)) weights.set(String(t).slice(0, 64), 1);
+  for (const o of [...(s.chosen || []), ...(s.rejected || [])]) for (const t of o.split(' ')) weights.set(t.slice(0, 64), 3);
+  return weights;
+}
+
+/**
+ * Replace the stored checkable statements of a page/issue. Multi-row inserts in batches keep this to a
+ * handful of SQL calls per page even for long documents.
+ */
+export async function replaceContainerStatements(meta, statements) {
+  await sql.prepare(`DELETE FROM statement_terms WHERE statement_id IN (SELECT id FROM statements WHERE container_key = ?)`)
+    .bindParams(meta.containerKey).execute();
+  await sql.prepare(`DELETE FROM statements WHERE container_key = ?`).bindParams(meta.containerKey).execute();
+  const rows = [];
+  const seen = new Set();
+  for (const s of statements) {
+    if (!isCheckable(s)) continue;
+    const h = sha(s.statement);
+    if (seen.has(h)) continue;
+    seen.add(h);
+    rows.push({ id: newId('stm'), s, h });
+  }
+  const ts = nowSql();
+  for (let i = 0; i < rows.length; i += STATEMENT_BATCH) {
+    const chunk = rows.slice(i, i + STATEMENT_BATCH);
+    const params = [];
+    for (const { id, s, h } of chunk) {
+      const payload = JSON.stringify({
+        statement: s.statement, polarity: s.polarity, chosen: s.chosen, rejected: s.rejected,
+        subjectTerms: (s.subjectTerms || []).slice(0, 20), quantities: s.quantities, confidence: s.confidence, source: s.source,
+      });
+      params.push(id, meta.containerKey, meta.product, (meta.title || '').slice(0, 500), (meta.url || '').slice(0, 1000),
+        meta.scopeKey || null, s.statement.slice(0, 4000), h, payload.slice(0, 60000), ts);
+    }
+    await sql.prepare(`INSERT INTO statements (id, container_key, product, container_title, container_url, scope_key, statement,
+      statement_hash, payload, created_at) VALUES ${chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')}`)
+      .bindParams(...params).execute();
+    const termRows = [];
+    for (const { id, s } of chunk) for (const [term, w] of statementTerms(s)) termRows.push([term, id, w]);
+    for (let j = 0; j < termRows.length; j += 200) {
+      const tchunk = termRows.slice(j, j + 200);
+      await sql.prepare(`INSERT INTO statement_terms (term, statement_id, weight) VALUES ${tchunk.map(() => '(?, ?, ?)').join(', ')}
+        ON DUPLICATE KEY UPDATE weight = VALUES(weight)`).bindParams(...tchunk.flat()).execute();
+    }
+  }
+  return rows.length;
+}
+
+/** Stored statements sharing the most weighted terms with a decision, outside the decision's own container. */
+export async function candidateStatements(queryTerms, { excludeContainerKey = '', limit = 200 } = {}) {
+  const termsList = [...new Set(queryTerms.map((t) => String(t).slice(0, 64)))].slice(0, 60);
+  if (!termsList.length) return [];
+  const res = await sql
+    .prepare(`SELECT s.* FROM statements s
+              JOIN (SELECT statement_id, SUM(weight) AS w FROM statement_terms
+                    WHERE term IN (${termsList.map(() => '?').join(', ')}) GROUP BY statement_id
+                    ORDER BY w DESC LIMIT ${Number(limit) | 0}) c ON c.statement_id = s.id
+              WHERE s.container_key <> ?`)
+    .bindParams(...termsList, excludeContainerKey)
+    .execute();
+  return res.rows.map((r) => ({ ...j(r.payload, {}), containerKey: r.container_key, product: r.product,
+    containerTitle: r.container_title, containerUrl: r.container_url, scopeKey: r.scope_key }));
+}
+
+export async function deleteContainerStatements(containerKey) {
+  await sql.prepare(`DELETE FROM statement_terms WHERE statement_id IN (SELECT id FROM statements WHERE container_key = ?)`)
+    .bindParams(containerKey).execute();
+  await sql.prepare(`DELETE FROM statements WHERE container_key = ?`).bindParams(containerKey).execute();
+}
+
+/** Add or refresh findings without resolving other findings of the same container (used by reverse checks). */
+export async function upsertFindings(findings) {
+  const ts = nowSql();
+  for (const f of findings) {
+    await sql
+      .prepare(`INSERT INTO findings (id, decision_id, product, container_key, container_title, container_url, statement,
+                statement_hash, relation, score, reason, state, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, ?)
+                ON DUPLICATE KEY UPDATE relation = VALUES(relation), score = VALUES(score), reason = VALUES(reason),
+                  updated_at = VALUES(updated_at), state = IF(state = 'RESOLVED', 'OPEN', state)`)
+      .bindParams(newId('fnd'), f.decisionId, f.product, f.containerKey, (f.containerTitle || '').slice(0, 500),
+        (f.containerUrl || '').slice(0, 1000), f.newStatement.slice(0, 4000), sha(f.newStatement), f.relation, f.score,
+        (f.reason || '').slice(0, 500), ts, ts)
+      .execute();
+  }
+}
+
+export async function openFindingCount(containerKey) {
+  const res = await sql.prepare(`SELECT COUNT(*) AS n FROM findings WHERE container_key = ? AND state = 'OPEN'`)
+    .bindParams(containerKey).execute();
+  return Number(res.rows[0]?.n || 0);
+}
+
+/** Containers whose open findings point at a decision (to refresh Jira gate status after a supersede). */
+export async function containersWithFindingsFor(decisionId) {
+  const res = await sql.prepare(`SELECT DISTINCT container_key FROM findings WHERE decision_id = ?`).bindParams(decisionId).execute();
+  return res.rows.map((r) => r.container_key);
+}
+
+// ------------------------------------------------------------------ content lifecycle
+/** Page trashed/archived/deleted or issue deleted: retract its decisions, drop its statements, resolve its findings. */
+export async function retractContainer(containerKey, reason) {
+  const ts = nowSql();
+  const decisions = await decisionsForContainer(containerKey);
+  for (const d of decisions.filter((x) => x.status === 'ACTIVE')) {
+    await sql.prepare(`UPDATE decisions SET status = 'RETRACTED', updated_at = ? WHERE id = ?`).bindParams(ts, d.id).execute();
+    await deleteTerms(d.id);
+    await sql.prepare(`UPDATE findings SET state = 'RESOLVED', updated_at = ? WHERE decision_id = ? AND state <> 'RESOLVED'`)
+      .bindParams(ts, d.id).execute();
+    await audit({ action: 'DECISION_RETRACTED', targetId: d.id, detail: { reason, container: containerKey } });
+  }
+  await sql.prepare(`UPDATE findings SET state = 'RESOLVED', updated_at = ? WHERE container_key = ? AND state <> 'RESOLVED'`)
+    .bindParams(ts, containerKey).execute();
+  await deleteContainerStatements(containerKey);
+  await sql.prepare(`UPDATE indexed_sources SET state = ?, indexed_at = ? WHERE container_key = ?`)
+    .bindParams(reason.toUpperCase().slice(0, 16), ts, containerKey).execute();
+  return decisions.length;
+}
+
+export async function recordSourceError(containerKey, message) {
+  await sql.prepare(`INSERT INTO indexed_sources (container_key, content_hash, decision_count, finding_count, indexed_at, state, last_error)
+      VALUES (?, '', 0, 0, ?, 'ERROR', ?) ON DUPLICATE KEY UPDATE state = 'ERROR', last_error = VALUES(last_error), indexed_at = VALUES(indexed_at)`)
+    .bindParams(containerKey, nowSql(), String(message).slice(0, 500)).execute();
+}
+
+export async function health() {
+  const [bySource, errors, statements, lastAudit] = await Promise.all([
+    sql.executeRaw(`SELECT state, COUNT(*) AS n FROM indexed_sources GROUP BY state`),
+    sql.executeRaw(`SELECT container_key, last_error, indexed_at FROM indexed_sources WHERE state = 'ERROR' ORDER BY indexed_at DESC LIMIT 10`),
+    sql.executeRaw(`SELECT COUNT(*) AS n FROM statements`),
+    sql.executeRaw(`SELECT action, created_at FROM audit_log WHERE action IN ('RESCAN_STARTED', 'DEMO_SEEDED') ORDER BY created_at DESC LIMIT 1`),
+  ]);
+  return {
+    sources: Object.fromEntries(bySource.rows.map((r) => [r.state || 'ACTIVE', Number(r.n)])),
+    errors: errors.rows,
+    statements: Number(statements.rows[0]?.n || 0),
+    lastRescan: lastAudit.rows[0] || null,
+  };
 }

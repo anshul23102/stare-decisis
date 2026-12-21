@@ -1,0 +1,86 @@
+// Confluence administration > Precedent: tune how conflicts are flagged and which spaces are indexed.
+import React, { useEffect, useState } from 'react';
+import ForgeReconciler, {
+  Button, Heading, Inline, Label, SectionMessage, Select, Spinner, Stack, Text,
+} from '@forge/react';
+import { invoke } from '@forge/bridge';
+
+const SENSITIVITY = [
+  { label: 'Strict: only strong, explicit conflicts (fewest warnings)', value: 'strict' },
+  { label: 'Balanced (recommended)', value: 'balanced' },
+  { label: 'Broad: also weaker matches (more warnings)', value: 'broad' },
+];
+const CROSS_SCOPE = [
+  { label: 'Down-weight decisions from other spaces (recommended)', value: 'down-weight' },
+  { label: 'Only compare within the same space or project', value: 'same-scope-only' },
+  { label: 'Treat every decision as site-wide', value: 'site-wide' },
+];
+
+function Settings() {
+  const [state, setState] = useState(null);
+  const [scopes, setScopes] = useState([]);
+  const [saved, setSaved] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      const [s, sc] = await Promise.all([invoke('getSettings'), invoke('listScopes')]);
+      setState(s);
+      setScopes(sc || []);
+    })();
+  }, []);
+
+  if (!state) return <Spinner label="Loading settings" />;
+  const pick = (opts, v) => opts.find((o) => o.value === v);
+
+  const save = async () => {
+    setBusy(true);
+    try { setSaved(await invoke('saveSettings', state)); } finally { setBusy(false); }
+  };
+
+  return (
+    <Stack space="space.300">
+      <Stack space="space.100">
+        <Heading size="large">Precedent settings</Heading>
+        <Text>Control how strictly new content is compared with recorded decisions, and which spaces Precedent reads.</Text>
+      </Stack>
+
+      <Stack space="space.100">
+        <Label labelFor="sensitivity">Sensitivity</Label>
+        <Select inputId="sensitivity" options={SENSITIVITY} value={pick(SENSITIVITY, state.sensitivity)}
+          onChange={(o) => setState((s) => ({ ...s, sensitivity: o.value }))} />
+      </Stack>
+
+      <Stack space="space.100">
+        <Label labelFor="scope">Decisions from other spaces and projects</Label>
+        <Select inputId="scope" options={CROSS_SCOPE} value={pick(CROSS_SCOPE, state.crossScope)}
+          onChange={(o) => setState((s) => ({ ...s, crossScope: o.value }))} />
+        <Text size="small">A billing decision in the Engineering space can still matter in a Product space, but usually less.</Text>
+      </Stack>
+
+      <Stack space="space.100">
+        <Label labelFor="excluded">Spaces Precedent should not read</Label>
+        <Select inputId="excluded" isMulti options={scopes}
+          value={scopes.filter((o) => state.excludedScopes.includes(o.value))}
+          onChange={(vals) => setState((s) => ({ ...s, excludedScopes: (vals || []).map((v) => v.value) }))} />
+        <Text size="small">Use this for help-centre, archive or personal spaces. Decisions already recorded from these spaces are retracted on the next re-scan.</Text>
+      </Stack>
+
+      <Inline space="space.100" alignBlock="center">
+        <Button appearance="primary" onClick={save} isDisabled={busy}>{busy ? 'Saving…' : 'Save settings'}</Button>
+      </Inline>
+
+      {saved ? (
+        saved.error
+          ? <SectionMessage appearance="error" title="Not saved"><Text>{saved.error}</Text></SectionMessage>
+          : <SectionMessage appearance="success" title="Settings saved"><Text>New and edited content uses these settings now. Run "Re-scan site" on the Decision Ledger page to apply them to existing content.</Text></SectionMessage>
+      ) : null}
+    </Stack>
+  );
+}
+
+ForgeReconciler.render(
+  <React.StrictMode>
+    <Settings />
+  </React.StrictMode>,
+);

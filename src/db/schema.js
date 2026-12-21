@@ -92,6 +92,32 @@ const CREATE_SOURCES = `CREATE TABLE IF NOT EXISTS indexed_sources (
   indexed_at DATETIME NOT NULL
 )`;
 
+// Statements that could contradict a decision (they name an option or a number), kept per page/issue so a
+// NEW decision can be checked against EXISTING content (two-way checking). Only checkable statements are
+// stored, which keeps the table small even on large sites.
+const CREATE_STATEMENTS = `CREATE TABLE IF NOT EXISTS statements (
+  id VARCHAR(40) PRIMARY KEY,
+  container_key VARCHAR(80) NOT NULL,
+  product VARCHAR(16) NOT NULL,
+  container_title VARCHAR(512),
+  container_url VARCHAR(1024),
+  scope_key VARCHAR(64),
+  statement TEXT NOT NULL,
+  statement_hash VARCHAR(64) NOT NULL,
+  payload TEXT NOT NULL,
+  created_at DATETIME NOT NULL
+)`;
+const IDX_STATEMENTS_CONTAINER = `CREATE INDEX idx_statements_container ON statements (container_key)`;
+const CREATE_STATEMENT_TERMS = `CREATE TABLE IF NOT EXISTS statement_terms (
+  term VARCHAR(64) NOT NULL,
+  statement_id VARCHAR(40) NOT NULL,
+  weight TINYINT NOT NULL DEFAULT 1,
+  PRIMARY KEY (term, statement_id)
+)`;
+const IDX_STATEMENT_TERMS = `CREATE INDEX idx_statement_terms_statement ON statement_terms (statement_id)`;
+const ADD_SOURCE_STATE = `ALTER TABLE indexed_sources ADD COLUMN state VARCHAR(16) NOT NULL DEFAULT 'ACTIVE'`;
+const ADD_SOURCE_ERROR = `ALTER TABLE indexed_sources ADD COLUMN last_error VARCHAR(512)`;
+
 export const migrations = migrationRunner
   .enqueue('v001_create_decisions', CREATE_DECISIONS)
   .enqueue('v002_idx_decisions_container', IDX_DECISIONS_CONTAINER)
@@ -103,7 +129,13 @@ export const migrations = migrationRunner
   .enqueue('v008_idx_findings_decision', IDX_FINDINGS_DECISION)
   .enqueue('v009_create_audit_log', CREATE_AUDIT)
   .enqueue('v010_idx_audit_target', IDX_AUDIT_TARGET)
-  .enqueue('v011_create_indexed_sources', CREATE_SOURCES);
+  .enqueue('v011_create_indexed_sources', CREATE_SOURCES)
+  .enqueue('v012_create_statements', CREATE_STATEMENTS)
+  .enqueue('v013_idx_statements_container', IDX_STATEMENTS_CONTAINER)
+  .enqueue('v014_create_statement_terms', CREATE_STATEMENT_TERMS)
+  .enqueue('v015_idx_statement_terms', IDX_STATEMENT_TERMS)
+  .enqueue('v016_sources_state', ADD_SOURCE_STATE)
+  .enqueue('v017_sources_last_error', ADD_SOURCE_ERROR);
 
 /**
  * Apply pending migrations. Retries for up to 60 s to ride out the per-install DDL rate limit;
@@ -126,7 +158,7 @@ export async function runMigrations() {
   throw lastError;
 }
 
-const SCHEMA_FLAG = 'schema:applied:v011';
+const SCHEMA_FLAG = 'schema:applied:v017';
 
 /**
  * Make sure the schema exists before any query. Cheap after the first success (one KVS read).

@@ -30,6 +30,14 @@ modules:
       icon: resource:icons;precedent.svg
       route: decision-ledger
 
+  confluence:globalSettings:
+    - key: precedent-settings
+      resource: settings
+      render: native
+      resolver:
+        function: resolver
+      title: Precedent
+
   # ---------------------------------------------------------------- Rovo agent, actions, MCP
   rovo:agent:
     - key: precedent-agent
@@ -169,6 +177,22 @@ modules:
         - avi:jira:created:issue
         - avi:jira:updated:issue
         - avi:jira:commented:issue
+    - key: precedent-content-lifecycle
+      function: on-lifecycle-content
+      events:
+        - avi:confluence:trashed:page
+        - avi:confluence:deleted:page
+        - avi:confluence:archived:page
+        - avi:confluence:restored:page
+        - avi:confluence:unarchived:page
+        - avi:jira:deleted:issue
+  jira:workflowValidator:
+    - key: precedent-no-open-conflicts
+      name: No open decision conflicts (Precedent)
+      description: Blocks the transition while Precedent reports an unacknowledged conflict between this work item and an earlier decision.
+      expression: "issue.properties['precedent-status'] == null || issue.properties['precedent-status'].open == 0"
+      errorMessage: "This work item contradicts an earlier decision. Open the Precedent panel and acknowledge the conflict, or mark the old decision superseded, then try again."
+      evaluationContext: app
   scheduledTrigger:
     - key: precedent-hourly
       function: hourly
@@ -200,6 +224,8 @@ modules:
       handler: index.onJiraEvent
     - key: hourly
       handler: index.hourly
+    - key: on-lifecycle-content
+      handler: index.onContentLifecycle
     - key: index-consumer
       handler: index.indexConsumer
       timeoutSeconds: 900
@@ -229,6 +255,8 @@ resources:
     path: src/frontend/issue.jsx
   - key: ledger
     path: src/frontend/ledger.jsx
+  - key: settings
+    path: src/frontend/settings.jsx
   - key: icons
     path: resources/icons
   - key: agent
@@ -239,6 +267,7 @@ permissions:
     - storage:app
     - read:page:confluence
     - write:page:confluence
+    - write:confluence-content
     - read:space:confluence
     - read:confluence-content.summary
     - read:jira-work

@@ -1,0 +1,43 @@
+// Admin settings (Confluence global settings page), stored in KVS.
+//   sensitivity:  strict | balanced | broad   -> minimum score for a conflict to be flagged
+//   crossScope:   down-weight | same-scope-only | site-wide
+//                 how decisions from another space/project count against new content
+//   excludedScopes: ['space:123', 'project:ABC']  -> never indexed (e.g. help-centre or archive spaces)
+
+import { kvs } from '@forge/kvs';
+
+export const DEFAULT_SETTINGS = { sensitivity: 'balanced', crossScope: 'down-weight', excludedScopes: [] };
+export const THRESHOLDS = { strict: 0.55, balanced: 0.45, broad: 0.35 };
+const CROSS_SCOPE_FACTOR = { 'down-weight': 0.8, 'same-scope-only': 0, 'site-wide': 1 };
+const KEY = 'settings:v1';
+
+let cached = null;
+export async function getSettings() {
+  if (cached) return cached;
+  const stored = await kvs.get(KEY).catch(() => null);
+  cached = { ...DEFAULT_SETTINGS, ...(stored || {}) };
+  return cached;
+}
+
+export async function saveSettings(input, accountId) {
+  const next = {
+    sensitivity: THRESHOLDS[input?.sensitivity] ? input.sensitivity : DEFAULT_SETTINGS.sensitivity,
+    crossScope: input?.crossScope in CROSS_SCOPE_FACTOR ? input.crossScope : DEFAULT_SETTINGS.crossScope,
+    excludedScopes: Array.isArray(input?.excludedScopes)
+      ? [...new Set(input.excludedScopes.filter((s) => /^(space|project):[\w-]+$/.test(s)))].slice(0, 200) : [],
+    updatedBy: accountId, updatedAt: new Date().toISOString(),
+  };
+  await kvs.set(KEY, next);
+  cached = next;
+  return next;
+}
+
+/** Score after applying the cross-scope policy; 0 means "do not flag". */
+export function scopedScore(score, newScope, decisionScope, settings) {
+  if (!newScope || !decisionScope || newScope === decisionScope) return score;
+  return score * (CROSS_SCOPE_FACTOR[settings.crossScope] ?? 0.8);
+}
+
+export function isExcluded(scopeKey, settings) {
+  return !!scopeKey && settings.excludedScopes.includes(scopeKey);
+}

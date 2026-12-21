@@ -15,13 +15,16 @@ import { randomUUID } from 'node:crypto';
 
 import { runMigrations, ensureSchema } from './db/schema.js';
 import * as repo from './db/repo.js';
-import { indexContainer, checkStatements, INDEX_VERSION } from './ingest/pipeline.js';
+import { indexContainer, checkStatements, reverseCheck, INDEX_VERSION } from './ingest/pipeline.js';
+import { refreshGateStatus } from './ingest/gate.js';
 import { listConfluencePages, listJiraIssues } from './ingest/sources.js';
 import { checkableStatements, extractDecisions } from './engine/extract.js';
 import { filterVisible } from './access.js';
 import { decisionContext } from './twg.js';
 import { seedDemoContent } from './demo.js';
 import { JIRA_ENABLED } from './config.js';
+import { getSettings, saveSettings } from './settings.js';
+import api, { route } from '@forge/api';
 
 /** Backfill jobs for every enabled product. */
 const backfillJobs = (confluenceDelay, jiraDelay) => [
@@ -81,6 +84,31 @@ export async function onJiraEvent(event) {
   await enqueueIndex('jira', key);
 }
 
+// ------------------------------------------------------------ content lifecycle
+// Trashed, archived or deleted content no longer represents a live decision: retract its decisions and
+// resolve its conflicts. Restored or unarchived content is re-indexed from scratch.
+const RETRACT_EVENTS = {
+  'avi:confluence:trashed:page': 'trashed', 'avi:confluence:deleted:page': 'deleted',
+  'avi:confluence:archived:page': 'archived', 'avi:jira:deleted:issue': 'deleted',
+};
+export async function onContentLifecycle(event) {
+  await ensureSchema();
+  const type = event?.eventType;
+  const isJira = String(type || '').startsWith('avi:jira:');
+  const id = isJira ? (event?.issue?.key || event?.issue?.id) : event?.content?.id;
+  if (!id) return;
+  const key = isJira ? `jira:issue:${id}` : `confluence:page:${id}`;
+  if (RETRACT_EVENTS[type]) {
+    const n = await repo.retractContainer(key, RETRACT_EVENTS[type]);
+    await refreshGateStatus([key]);
+    console.log('retracted', key, RETRACT_EVENTS[type], n);
+    return;
+  }
+  // restored / unarchived
+  await indexQueue.push({ body: { product: isJira ? 'jira' : 'confluence', id: String(id), force: true },
+    concurrency: { key: `${isJira ? 'jira' : 'confluence'}-${id}`, limit: 1 } });
+}
+
 // ============================================================ consumers
 /** Consumer: index one page or issue. Transient failures are retried by the async events API. */
 export async function indexConsumer(event) {
@@ -100,6 +128,7 @@ export async function indexConsumer(event) {
       return new InvocationError({ retryAfter: 60, retryReason: InvocationErrorCode.FUNCTION_RETRY_REQUEST });
     }
     console.error('index failed', product, id, msg);
+    await repo.recordSourceError(product === 'jira' ? `jira:issue:${id}` : `confluence:page:${id}`, msg).catch(() => {});
   }
 }
 
@@ -248,6 +277,7 @@ define('acknowledgeFinding', async ({ payload, context }) => {
   const [ok] = await filterVisible(context.accountId, [f], (x) => x.container_key);
   if (!ok) return { error: 'No access' };
   await repo.setFindingState(f.id, 'ACKNOWLEDGED', { actorAccountId: context.accountId, note: payload.note || '' });
+  await refreshGateStatus([f.container_key]);
   return { ok: true };
 });
 
@@ -256,9 +286,11 @@ define('supersedeDecision', async ({ payload, context }) => {
   if (!d) return { error: 'Not found' };
   const [ok] = await filterVisible(context.accountId, [d]);
   if (!ok) return { error: 'No access' };
+  const affected = await repo.containersWithFindingsFor(d.id);
   const updated = await repo.setDecisionStatus(d.id, 'SUPERSEDED', {
     actorAccountId: context.accountId, actorKind: 'user', note: payload.note || '', supersededBy: payload.byContainerKey || null,
   });
+  await refreshGateStatus(affected);
   return { ok: true, decision: updated };
 });
 
@@ -267,7 +299,40 @@ define('reactivateDecision', async ({ payload, context }) => {
   if (!d) return { error: 'Not found' };
   const [ok] = await filterVisible(context.accountId, [d]);
   if (!ok) return { error: 'No access' };
-  return { ok: true, decision: await repo.setDecisionStatus(d.id, 'ACTIVE', { actorAccountId: context.accountId, note: 'reactivated' }) };
+  const updated = await repo.setDecisionStatus(d.id, 'ACTIVE', { actorAccountId: context.accountId, note: 'reactivated' });
+  // A reactivated decision is checked against existing content again.
+  const touched = await reverseCheck([updated], { excludeContainerKey: updated.containerKey });
+  await refreshGateStatus(touched);
+  return { ok: true, decision: updated, newConflicts: touched.length };
+});
+
+define('getHealth', async () => repo.health());
+
+define('getSettings', async () => getSettings());
+
+define('saveSettings', async ({ payload, context }) => {
+  // Only the Confluence global settings module (admin-only in Confluence) may change settings.
+  if (context?.moduleKey !== 'precedent-settings') return { error: 'Settings can only be changed from Confluence administration.' };
+  const saved = await saveSettings(payload, context.accountId);
+  await repo.audit({ actorAccountId: context.accountId, action: 'SETTINGS_CHANGED', detail: saved });
+  return saved;
+});
+
+define('listScopes', async () => {
+  // Spaces the admin can see, for the exclusion picker (first 250).
+  const out = [];
+  let next = null;
+  for (let i = 0; i < 5; i++) {
+    const res = next
+      ? await api.asUser().requestConfluence(route`/wiki/api/v2/spaces?limit=50&cursor=${next}`)
+      : await api.asUser().requestConfluence(route`/wiki/api/v2/spaces?limit=50`);
+    if (!res.ok) break;
+    const data = await res.json();
+    out.push(...(data.results || []).map((s) => ({ value: `space:${s.id}`, label: `${s.name} (${s.key})` })));
+    next = data._links?.next ? new URLSearchParams(data._links.next.split('?')[1]).get('cursor') : null;
+    if (!next) break;
+  }
+  return out;
 });
 
 define('rescanAll', async ({ context }) => {
@@ -359,9 +424,11 @@ export async function actionConfirmSupersede(payload, context) {
   if (!pending) return { error: 'Unknown or expired confirmation code. Propose the change again.' };
   if (pending.accountId !== context.accountId) return { error: 'This confirmation code belongs to a different user.' };
   await kvs.delete(`confirm:${code}`);
+  const affected = await repo.containersWithFindingsFor(pending.decisionId);
   const updated = await repo.setDecisionStatus(pending.decisionId, 'SUPERSEDED', {
     actorAccountId: context.accountId, actorKind: 'rovo', note: pending.reason,
   });
+  await refreshGateStatus(affected);
   return { applied: true, decision: brief(updated) };
 }
 
@@ -376,5 +443,8 @@ export async function actionRecordDecision(payload, context) {
     actorAccountId: context.accountId, actorKind: 'rovo', containerKey: `manual:${context.accountId}`,
     title: payload?.context ? `Recorded via Rovo: ${String(payload.context).slice(0, 120)}` : 'Recorded via Rovo', url: '',
   });
-  return { recorded: true, decision: saved ? brief(saved) : null, conflictsWith: conflicts.slice(0, 5) };
+  // Existing pages and issues that already contradict the new decision get flagged too.
+  const touched = saved ? await reverseCheck([saved], { excludeContainerKey: saved.containerKey }) : [];
+  await refreshGateStatus(touched);
+  return { recorded: true, decision: saved ? brief(saved) : null, conflictsWith: conflicts.slice(0, 5), existingContentNowFlagged: touched.length };
 }

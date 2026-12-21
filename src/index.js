@@ -262,7 +262,7 @@ function shapeFinding(f) {
       containerKey: null,
     },
     cameFirst: !!Number(f.came_first),
-    fixable: !Number(f.came_first) && ['OPEN', 'ACKNOWLEDGED'].includes(f.state) && f.decision_status === 'ACTIVE' && !!fixFor(f.statement, f.decision_statement),
+    fixable: !Number(f.came_first) && !Number(f.formal_side) && ['OPEN', 'ACKNOWLEDGED'].includes(f.state) && f.decision_status === 'ACTIVE' && !!fixFor(f.statement, f.decision_statement),
     containerKey: f.container_key,
     containerTitle: f.container_title || null,
     containerUrl: f.container_url || null,

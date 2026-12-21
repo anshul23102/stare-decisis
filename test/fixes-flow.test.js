@@ -70,7 +70,8 @@ test('nothing is written when it should not be', async () => {
   w.hidden = []; w.decision.status = 'SUPERSEDED'; await refuse(/already settled/);
   w.decision.status = 'ACTIVE'; w.finding.state = 'DISMISSED'; await refuse(/already settled/);
   w.finding.state = 'OPEN'; w.finding.came_first = 1; await refuse(/recorded first/);
-  w.finding.came_first = 0; w.page.status = 'draft'; await refuse(/not published/);
+  w.finding.came_first = 0; w.finding.formal_side = 1; await refuse(/formal decision/);
+  w.finding.formal_side = 0; w.page.status = 'draft'; await refuse(/not published/);
 });
 
 test('only the person who applied a change can undo it here', async () => {

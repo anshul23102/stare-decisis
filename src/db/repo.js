@@ -305,7 +305,7 @@ export async function findingsForContainer(containerKey, { includeResolved = fal
   const res = await sql
     .prepare(`SELECT f.*, d.statement AS decision_statement, d.container_title AS decision_title, d.container_url AS decision_url,
                      d.container_key AS decision_container_key, d.owner_account_id AS decision_owner,
-                     d.decided_at AS decision_decided_at, d.status AS decision_status, ${CAME_FIRST} AS came_first
+                     d.decided_at AS decision_decided_at, d.status AS decision_status, ${CAME_FIRST} AS came_first, ${FORMAL_SIDE} AS formal_side
               FROM findings f JOIN decisions d ON d.id = f.decision_id
               WHERE f.container_key = ? AND f.state <> 'DISMISSED' ${includeResolved ? '' : "AND f.state <> 'RESOLVED'"}
               ORDER BY f.score DESC LIMIT 50`)
@@ -322,6 +322,10 @@ export async function findingsForContainer(containerKey, { includeResolved = fal
 const CAME_FIRST = `EXISTS (
   SELECT 1 FROM decisions o WHERE o.container_key = f.container_key AND o.statement = f.statement AND o.decided_at < d.decided_at)`;
 
+/** 1 when the content is a formal Confluence decision item and the other side was only detected in running text. */
+const FORMAL_SIDE = `(d.source <> 'native' AND EXISTS (
+  SELECT 1 FROM decisions o WHERE o.container_key = f.container_key AND o.statement = f.statement AND o.source = 'native'))`;
+
 const NOT_MIRRORED_DUPLICATE = `NOT EXISTS (
   SELECT 1 FROM findings m JOIN decisions md ON md.id = m.decision_id
   WHERE m.state = f.state AND (md.decided_at < d.decided_at OR (md.decided_at = d.decided_at AND m.id < f.id))
@@ -335,7 +339,7 @@ const NOT_MIRRORED_DUPLICATE = `NOT EXISTS (
 export async function listOpenFindings({ limit = 25, offset = 0, state = 'OPEN' } = {}) {
   const res = await sql
     .prepare(`SELECT f.*, d.statement AS decision_statement, d.container_title AS decision_title, d.container_url AS decision_url,
-                     d.container_key AS decision_container_key, d.owner_account_id AS decision_owner, d.decided_at AS decision_decided_at, d.status AS decision_status, ${CAME_FIRST} AS came_first
+                     d.container_key AS decision_container_key, d.owner_account_id AS decision_owner, d.decided_at AS decision_decided_at, d.status AS decision_status, ${CAME_FIRST} AS came_first, ${FORMAL_SIDE} AS formal_side
               FROM findings f JOIN decisions d ON d.id = f.decision_id
               WHERE f.state = ? AND d.status = 'ACTIVE' AND ${NOT_MIRRORED_DUPLICATE}
               ORDER BY f.score DESC, f.updated_at DESC LIMIT ${(Number(limit) | 0) + 1} OFFSET ${Number(offset) | 0}`)
@@ -409,7 +413,7 @@ export async function setFindingState(id, state, { actorAccountId, actorKind = '
 }
 
 export async function getFinding(id) {
-  const res = await sql.prepare(`SELECT f.*, ${CAME_FIRST} AS came_first FROM findings f LEFT JOIN decisions d ON d.id = f.decision_id WHERE f.id = ?`).bindParams(id).execute();
+  const res = await sql.prepare(`SELECT f.*, ${CAME_FIRST} AS came_first, ${FORMAL_SIDE} AS formal_side FROM findings f LEFT JOIN decisions d ON d.id = f.decision_id WHERE f.id = ?`).bindParams(id).execute();
   return res.rows[0] || null;
 }
 

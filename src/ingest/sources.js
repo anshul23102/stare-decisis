@@ -3,6 +3,7 @@
 // What users SEE is always re-filtered as the user in the resolvers (see src/index.js).
 
 import api, { route } from '@forge/api';
+import { utcSql } from '../time.js';
 
 async function json(res, what) {
   if (res.status === 404) return null;
@@ -34,7 +35,7 @@ async function fetchConfluenceComments(pageId, cap = 200) {
         const value = c.body?.atlas_doc_format?.value;
         if (!value) continue;
         out.push({ id: `${kind[0]}${c.id}`, authorAccountId: c.version?.authorId || null,
-          created: (c.version?.createdAt || '').slice(0, 19).replace('T', ' '), body: value });
+          created: utcSql(c.version?.createdAt), body: value });
       }
       cursor = data._links?.next ? new URLSearchParams(data._links.next.split('?')[1]).get('cursor') : null;
       if (!cursor) break;
@@ -60,7 +61,7 @@ export async function fetchConfluencePage(pageId) {
     url: page._links?.webui ? `${base}/wiki${page._links.webui}` : '',
     scopeKey: page.spaceId ? `space:${page.spaceId}` : null,
     ownerAccountId: page.ownerId || page.authorId || null,
-    decidedAt: (page.version?.createdAt || page.createdAt || '').slice(0, 19).replace('T', ' ') || null,
+    decidedAt: utcSql(page.version?.createdAt || page.createdAt) || null,
     versionNumber: page.version?.number ?? null,
     status: page.status,
     body: page.body?.atlas_doc_format?.value || '{"type":"doc","content":[]}',

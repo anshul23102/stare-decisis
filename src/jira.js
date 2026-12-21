@@ -7,6 +7,7 @@
 //     from the manifest. Forge lints API calls statically, so the calls cannot just be switched off at runtime.
 
 import api, { route } from '@forge/api';
+import { utcSql } from './time.js';
 
 export const JIRA_ENABLED = true;
 export const GATE_PROPERTY = 'stare-decisis-status';
@@ -78,14 +79,14 @@ export async function fetchJiraIssue(issueIdOrKey) {
     url: base ? `${base}/browse/${issue.key}` : '',
     scopeKey: issue.fields?.project?.key ? `project:${issue.fields.project.key}` : null,
     ownerAccountId: issue.fields?.reporter?.accountId || null,
-    decidedAt: (issue.fields?.updated || '').slice(0, 19).replace('T', ' ') || null,
+    decidedAt: utcSql(issue.fields?.updated) || null,
     versionNumber: null,
     summary: issue.fields?.summary || '',
     description: issue.fields?.description || null,
     comments: comments.map((c) => ({
       id: String(c.id),
       authorAccountId: c.author?.accountId || null,
-      created: (c.created || '').slice(0, 19).replace('T', ' '),
+      created: utcSql(c.created),
       body: c.body,
     })),
   };

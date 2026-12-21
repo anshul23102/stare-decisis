@@ -92,6 +92,7 @@ async function plan(id, context) {
   const { f, d } = got;
   if (!['OPEN', 'ACKNOWLEDGED'].includes(f.state) || d.status !== 'ACTIVE') return { error: 'This conflict is already settled.' };
   if (Number(f.came_first)) return { error: 'This decision was recorded first. The newer page or work item is the one to change.' };
+  if (Number(f.formal_side)) return { error: 'This is a formal decision, and the other side was only mentioned in text. Please settle this one by hand.' };
   const fix = fixFor(f.statement, d.statement);
   if (!fix) return { error: 'There is no single safe change to suggest here.' };
   const content = await readContent(f.container_key);

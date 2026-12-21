@@ -69,9 +69,9 @@ function HealthPanel({ refreshKey }) {
         <Stat label="Marked “not a conflict”" value={r.dismissed} />
         <Stat label="False-alarm share" value={r.dismissedShare == null ? 'n/a' : `${r.dismissedShare}%`} />
       </Inline>
-      <Text size="small">Of the conflicts people have judged, this is how many were false alarms. If it climbs, set Sensitivity to Strict in Confluence administration → Precedent.</Text>
+      <Text size="small">Of the conflicts people have judged, this is how many were false alarms. If it climbs, set Sensitivity to Strict in Confluence administration → Stare Decisis.</Text>
 
-      <Heading size="small">What this site has taught Precedent</Heading>
+      <Heading size="small">What this site has taught Stare Decisis</Heading>
       {h.learning ? (
         h.learning.valid ? (
           <SectionMessage appearance="success" title="Learning from your reviews">
@@ -82,7 +82,7 @@ function HealthPanel({ refreshKey }) {
           </SectionMessage>
         ) : (
           <SectionMessage appearance="information" title={h.learning.labels >= h.learning.needed ? 'Learning, not confident enough yet' : `${h.learning.labels} of ${h.learning.needed} reviews`}>
-            <Text>{h.learning.summary} Every “Known, keep it” and “Not a conflict” teaches Precedent what a real conflict looks like on this site.</Text>
+            <Text>{h.learning.summary} Every “Known, keep it” and “Not a conflict” teaches Stare Decisis what a real conflict looks like on this site.</Text>
           </SectionMessage>
         )
       ) : <Text size="small">No reviews yet.</Text>}
@@ -258,6 +258,22 @@ function Ledger() {
     } finally { setLoadingMore(false); }
   };
 
+  // Sample content the loader created, so it can be removed again (two clicks: the second confirms).
+  const [sample, setSample] = useState({ count: 0, confirm: false, removing: false, result: null });
+  const refreshSample = () => call('seedItems').then((r) => setSample((s) => ({ ...s, count: r?.count || 0 }))).catch(() => {});
+  useEffect(() => { refreshSample(); }, []);
+  const removeSampleContent = async () => {
+    if (!sample.confirm) { setSample((s) => ({ ...s, confirm: true })); return; }
+    setSample((s) => ({ ...s, removing: true }));
+    try {
+      const r = await call('seedRemove');
+      setSample({ count: r.failed?.length ?? 0, confirm: false, removing: false, result: r });
+      await load();
+    } catch (e) {
+      setSample((s) => ({ ...s, removing: false, confirm: false, result: { error: String(e?.message || e) } }));
+    }
+  };
+
   const rescanAll = async () => { setRescan('starting'); await call('rescanAll'); setRescan('started'); };
 
   // Sample content: one short call per step, with real progress.
@@ -277,6 +293,7 @@ function Ledger() {
       }
       const summary = { total, created: total - existed - skipped.length, existed, findings, space: ctx.spaceKey, skipped: skipped[0] || null };
       await call('seedFinish', { summary });
+      refreshSample();
       setSeed({ busy: false, done: total, total, label: '', result: summary });
       await load();
     } catch (e) {
@@ -307,7 +324,7 @@ function Ledger() {
           <Heading size="large">Decision Ledger</Heading>
           <Text>What your teams decided in Confluence and Jira, kept current automatically and checked against everything new.</Text>
         </Stack>
-        <Button onClick={() => rovo.open({ ...AGENT, prompt: 'What needs my attention in the decision ledger right now?' })}>Ask Precedent</Button>
+        <Button onClick={() => rovo.open({ ...AGENT, prompt: 'What needs my attention in the decision ledger right now?' })}>Ask Stare Decisis</Button>
       </Inline>
       <Inline space="space.200" shouldWrap>
         <Stat label="Active decisions" value={s.decisions.ACTIVE || 0} />
@@ -335,8 +352,8 @@ function Ledger() {
           ? <SectionMessage appearance="error" title="Could not create sample content"><Text>{seed.result.error}</Text></SectionMessage>
           : <SectionMessage appearance="success" title="Sample content created">
             <Text>{seed.result.created === 0
-              ? `The sample content is already in ${seed.result.space}, so nothing new was added. Open the “Needs attention” tab, or open any page called “Invoicing v2” and click Precedent under its title.`
-              : `${seed.result.created} items created in ${seed.result.space}${seed.result.existed ? ` (${seed.result.existed} were already there)` : ''}, ${seed.result.findings} new conflicts found. Open the “Needs attention” tab, or open any page called “Invoicing v2” and click Precedent under its title.`}{seed.result.skipped ? ` Jira sample tickets were skipped: ${seed.result.skipped}` : ''}</Text>
+              ? `The sample content is already in ${seed.result.space}, so nothing new was added. Open the “Needs attention” tab, or open any page called “Invoicing v2” and click Stare Decisis under its title.`
+              : `${seed.result.created} items created in ${seed.result.space}${seed.result.existed ? ` (${seed.result.existed} were already there)` : ''}, ${seed.result.findings} new conflicts found. Open the “Needs attention” tab, or open any page called “Invoicing v2” and click Stare Decisis under its title.`}{seed.result.skipped ? ` Jira sample tickets were skipped: ${seed.result.skipped}` : ''}</Text>
           </SectionMessage>
       ) : null}
 
@@ -379,9 +396,20 @@ function Ledger() {
                   rowsPerPage={15}
                   emptyView="No decisions match."
                 />
+                {sample.confirm ? <Text size="small">Sample pages go to the Confluence trash and sample work items are deleted. Nothing else is touched.</Text> : null}
+                {sample.result ? (
+                  sample.result.error
+                    ? <SectionMessage appearance="error" title="Could not remove the sample content"><Text>{sample.result.error}</Text></SectionMessage>
+                    : <Text size="small">{`Removed ${sample.result.removed} sample item${sample.result.removed === 1 ? '' : 's'}${sample.result.alreadyGone ? ` (${sample.result.alreadyGone} were already gone)` : ''}${sample.result.failed?.length ? `. ${sample.result.failed.length} could not be removed: ${sample.result.failed[0]}` : '.'}`}</Text>
+                ) : null}
                 {extra.more ? <Inline><Button onClick={loadMore} isDisabled={loadingMore}>{loadingMore ? 'Loading…' : 'Show more decisions'}</Button></Inline> : null}
                 <Inline space="space.100">
                   <Button appearance="subtle" onClick={seedDemo} isDisabled={seed.busy}>{seed.busy ? 'Creating…' : 'Add sample content'}</Button>
+                  {sample.count > 0 ? (
+                    <Button appearance="subtle" onClick={removeSampleContent} isDisabled={seed.busy || sample.removing}>
+                      {sample.removing ? 'Removing…' : sample.confirm ? `Click again to remove ${sample.count} sample items` : 'Remove sample content'}
+                    </Button>
+                  ) : null}
                   <Button appearance="subtle" onClick={rescanAll} isDisabled={rescan !== null}>{rescan === 'started' ? 'Re-scan started' : rescan ? 'Starting…' : 'Re-scan site'}</Button>
                 </Inline>
               </Stack>
@@ -391,7 +419,7 @@ function Ledger() {
         <TabPanel>
           <Box xcss={pad}>
             <Stack space="space.150">
-              <Text>Paste a plan, an RFC paragraph or a ticket description. Precedent checks it against every active decision you can see.</Text>
+              <Text>Paste a plan, an RFC paragraph or a ticket description. Stare Decisis checks it against every active decision you can see.</Text>
               <CheckBox />
             </Stack>
           </Box>
@@ -403,7 +431,7 @@ function Ledger() {
               <Text><Strong>2. Guard.</Strong> Every page or work item that is created or edited is checked against active decisions. Reversals, conflicting choices and changed numbers show up under the page title, in the Jira issue panel and in “Needs attention”.</Text>
               <Text><Strong>3. Decide.</Strong> “Known, keep it” accepts a real conflict. “Not a conflict” hides a false alarm for good. Or mark the old decision superseded. Every change is audited and signed. In Jira, the “No open decision conflicts” workflow validator can block a transition until conflicts are judged.</Text>
               <Text><Strong>Both directions.</Strong> New content is checked against existing decisions, and a newly recorded decision is checked against existing content, so order never matters. Trashed, archived or deleted content stops counting automatically.</Text>
-              <Text><Strong>4. Ask.</Strong> The Precedent agent in Rovo, and any MCP client such as Claude Code, can list what needs attention, search decisions and check a plan before work starts. Changes made by agents need a preview and an explicit confirmation.</Text>
+              <Text><Strong>4. Ask.</Strong> The Stare Decisis agent in Rovo, and any MCP client such as Claude Code, can list what needs attention, search decisions and check a plan before work starts. Changes made by agents need a preview and an explicit confirmation.</Text>
               <Text size="small">Nothing leaves Atlassian: detection is deterministic and runs on Forge; reasoning uses Rovo.</Text>
             </Stack>
           </Box>

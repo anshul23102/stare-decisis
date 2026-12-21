@@ -1,6 +1,6 @@
 // Every Jira API call in the app lives in this file.
 //
-// Precedent ships in two editions from one codebase:
+// Stare Decisis ships in two editions from one codebase:
 //   - Confluence + Jira (this file), and
 //   - Confluence only, for the Marketplace listing, where tools/build-confluence-edition.py swaps this
 //     file for tools/editions/confluence/jira.js (same exports, no Jira calls) and removes the Jira modules
@@ -168,4 +168,12 @@ export async function createSampleIssue({ projectKey, issueTypeId }, issue, desc
     body: JSON.stringify({ fields: { project: { key: projectKey }, issuetype: { id: issueTypeId }, summary: issue.summary, description: descriptionAdf } }),
   }), `create issue ${issue.summary}`);
   return data.key;
+}
+
+/** Delete a work item the sample loader created. Returns false when it was already gone. */
+export async function deleteIssue(key) {
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${key}?deleteSubtasks=true`, { method: 'DELETE' });
+  if (res.status === 404) return false;
+  if (!res.ok) throw new Error(`delete issue ${key}: ${res.status}`);
+  return true;
 }

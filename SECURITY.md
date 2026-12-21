@@ -2,13 +2,13 @@
 
 ## Reporting a vulnerability
 
-Email **anshul23102@iiitd.ac.in** with the subject "Precedent security". Please include what you found, the steps to reproduce it, and the Atlassian site type (Confluence or Jira) where you saw it. You can also open a private security advisory on this repository. Reports get a first reply within 3 working days.
+Email **anshul23102@iiitd.ac.in** with the subject "Stare Decisis security". Please include what you found, the steps to reproduce it, and the Atlassian site type (Confluence or Jira) where you saw it. You can also open a private security advisory on this repository. Reports get a first reply within 3 working days.
 
 Please do not post details publicly before there has been time to fix the problem.
 
-## How Precedent handles data
+## How Stare Decisis handles data
 
-- Precedent runs entirely on Atlassian Forge (Runs on Atlassian). It makes no calls to outside services and declares no external egress.
+- Stare Decisis runs entirely on Atlassian Forge (Runs on Atlassian). It makes no calls to outside services and declares no external egress.
 - Decisions, statements, findings and the audit trail are stored in Forge SQL and Forge storage, inside the customer's own Atlassian installation. The developer cannot read them.
 - Reads of Confluence and Jira content are made as the person using the app, so people only see decisions from pages and issues they can already open. Background indexing is permission-filtered again before anything is shown.
 - The app never asks for passwords, API tokens or personal access tokens.

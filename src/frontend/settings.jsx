@@ -1,4 +1,4 @@
-// Confluence administration > Precedent: tune how conflicts are flagged and which spaces are indexed.
+// Confluence administration > Stare Decisis: tune how conflicts are flagged and which spaces are indexed.
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Button, Heading, Inline, Label, SectionMessage, Select, Spinner, Stack, Text,
@@ -41,8 +41,8 @@ function Settings() {
   return (
     <Stack space="space.300">
       <Stack space="space.100">
-        <Heading size="large">Precedent settings</Heading>
-        <Text>Control how strictly new content is compared with recorded decisions, and which spaces Precedent reads.</Text>
+        <Heading size="large">Stare Decisis settings</Heading>
+        <Text>Control how strictly new content is compared with recorded decisions, and which spaces Stare Decisis reads.</Text>
       </Stack>
 
       <Stack space="space.100">
@@ -59,7 +59,7 @@ function Settings() {
       </Stack>
 
       <Stack space="space.100">
-        <Label labelFor="excluded">Spaces Precedent should not read</Label>
+        <Label labelFor="excluded">Spaces Stare Decisis should not read</Label>
         <Select inputId="excluded" isMulti options={scopes}
           value={scopes.filter((o) => state.excludedScopes.includes(o.value))}
           onChange={(vals) => setState((s) => ({ ...s, excludedScopes: (vals || []).map((v) => v.value) }))} />

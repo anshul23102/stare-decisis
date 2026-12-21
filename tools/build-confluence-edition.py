@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the Confluence-only edition of Precedent from this codebase.
+"""Generate the Confluence-only edition of Stare Decisis from this codebase.
 
 The Marketplace only accepts a free app whose compatibility does not make one product "required" for
 another, and Forge lints API calls statically, so the Confluence-only edition cannot simply switch Jira
@@ -7,7 +7,9 @@ off at runtime. It is generated instead:
 
   * src/jira.js is replaced by tools/editions/confluence/jira.js (same exports, no Jira calls)
   * the Jira modules, triggers, scopes, compatibility and resource are removed from the manifest
-  * everything else is copied unchanged
+  * everything else is copied unchanged, including the build step and the model assets (manual packaging)
+
+After generating: npm install && npm run build && npm test, then forge lint and forge deploy from the edition folder.
 
 Usage:  python3 tools/build-confluence-edition.py ../precedent-confluence
 The target must already be a registered Forge app (forge create): its app id is kept.
@@ -18,6 +20,7 @@ import sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
+
 if len(sys.argv) != 2:
     sys.exit(__doc__)
 out = Path(sys.argv[1]).resolve()
@@ -31,9 +34,12 @@ app_id = re.search(r'^\s*id: (ari:cloud:ecosystem::app/[\w-]+)', target_manifest
 for name in ('src', 'resources', 'test', 'eval'):
     shutil.rmtree(out / name, ignore_errors=True)
     shutil.copytree(root / name, out / name, ignore=shutil.ignore_patterns('node_modules'))
-for name in ('package.json', 'package-lock.json', 'README.md', 'EVAL.md', 'PRIVACY.md', 'TERMS.md', '.gitignore'):
+for name in ('package.json', 'package-lock.json', 'README.md', 'EVAL.md', 'PRIVACY.md', 'TERMS.md', 'SECURITY.md', '.gitignore', 'build.mjs'):
     if (root / name).exists():
         shutil.copy2(root / name, out / name)
+# the bundled embedding model and runtime (the app uses manual packaging; `npm run build` assembles ./out from these)
+shutil.rmtree(out / 'assets', ignore_errors=True)
+shutil.copytree(root / 'assets', out / 'assets')
 shutil.copy2(root / 'tools/editions/confluence/jira.js', out / 'src/jira.js')
 (out / 'src/frontend/issue.jsx').unlink(missing_ok=True)
 pkg = (out / 'package.json').read_text().replace('"name": "precedent"', '"name": "precedent-confluence"')

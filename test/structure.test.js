@@ -28,6 +28,11 @@ test('status words map to in force, not decided yet, or no longer in force', () 
   assert.equal(classifyStatus('Superseded by ADR-007'), 'INACTIVE');
   assert.equal(classifyStatus('Rejected'), 'INACTIVE');
   assert.equal(classifyStatus('lunch'), null);
+  // statuses seen on real Python PEPs (see eval/backtest-peps.mjs)
+  assert.equal(classifyStatus('Deferred'), 'PROPOSED');
+  assert.equal(classifyStatus('Provisional'), 'ACTIVE');
+  assert.equal(classifyStatus('Withdrawn'), 'INACTIVE');
+  assert.equal(classifyStatus('Final'), 'ACTIVE');
 });
 
 test('a struck-through decision item was replaced by its author and is not a decision', () => {

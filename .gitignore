@@ -2,3 +2,7 @@ node_modules/
 .idea/
 
 /.forge/
+
+out/
+assets/*.onnx
+assets/*.wasm

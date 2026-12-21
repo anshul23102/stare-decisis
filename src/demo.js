@@ -1,13 +1,14 @@
-// One-click demo content so a judge (or a new customer) sees Precedent working on a fresh site.
+// One-click demo content so a judge (or a new customer) sees Stare Decisis working on a fresh site.
 // Creates, AS THE CLICKING USER, a small set of realistic Confluence decision pages and Jira work
 // items that contradict them, then indexes them in order (decisions first, conflicts second).
 // Work is split into steps that the UI runs one at a time: each call stays far below the 25 s resolver
 // limit, and the person sees real progress instead of a long spinner.
 
 import api, { route } from '@forge/api';
+import { kvs } from '@forge/kvs';
 import { adf } from './engine/adf.js';
 import { indexContainer } from './ingest/pipeline.js';
-import { JIRA_ENABLED, prepareSampleProject, createSampleIssue, findIssueBySummary } from './jira.js';
+import { JIRA_ENABLED, prepareSampleProject, createSampleIssue, findIssueBySummary, deleteIssue } from './jira.js';
 
 const DECISION_PAGES = [
   {
@@ -121,6 +122,47 @@ async function createPage(spaceId, page) {
   return String(data.id);
 }
 
+// What the loader created is remembered, so "Remove sample content" removes exactly that and never anything else.
+const TRACK_KEY = 'seed:items';
+async function track(item) {
+  const items = (await kvs.get(TRACK_KEY).catch(() => null)) || [];
+  if (!items.some((x) => x.type === item.type && x.id === item.id)) items.push(item);
+  await kvs.set(TRACK_KEY, items);
+}
+
+/** Sample items created by the loader and not yet removed. */
+export async function sampleItems() {
+  return (await kvs.get(TRACK_KEY).catch(() => null)) || [];
+}
+
+/**
+ * Remove the sample content: pages go to the Confluence trash (recoverable), sample work items are deleted. Each item is
+ * re-indexed afterwards so its decisions and conflicts leave the ledger. Runs as the clicking user.
+ */
+export async function removeSample() {
+  const items = await sampleItems();
+  const result = { removed: 0, alreadyGone: 0, failed: [] };
+  const remaining = [];
+  for (const it of items) {
+    try {
+      let existed = true;
+      if (it.type === 'page') {
+        const res = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${it.id}`, { method: 'DELETE' });
+        if (res.status === 404) existed = false; else if (!res.ok) throw new Error(`delete page ${it.id}: ${res.status}`);
+      } else {
+        existed = await deleteIssue(it.id);
+      }
+      if (existed) result.removed += 1; else result.alreadyGone += 1;
+      await indexContainer({ product: it.type === 'page' ? 'confluence' : 'jira', id: it.id, force: true }).catch(() => null);
+    } catch (e) {
+      result.failed.push(`${it.title || it.id}: ${String(e?.message || e).slice(0, 120)}`);
+      remaining.push(it);
+    }
+  }
+  await kvs.set(TRACK_KEY, remaining);
+  return result;
+}
+
 /** The ordered steps. Decisions are created and indexed first so the later content has something to contradict. */
 export function seedSteps() {
   return [
@@ -151,12 +193,14 @@ export async function seedStep(index, ctx) {
     const existing = await findIssueBySummary(ctx.project.projectKey, step.issue.summary);
     if (existing) return { label: `${existing}: ${step.label}`, findings: 0, existed: true };
     const key = await createSampleIssue(ctx.project, step.issue, adf.doc(adf.p(step.issue.description)));
+    await track({ type: 'issue', id: key, title: step.issue.summary });
     const r = await indexContainer({ product: 'jira', id: key, force: true });
     return { label: `${key}: ${step.label}`, findings: r.findings || 0 };
   }
   // Loading the samples twice must not double the content (and with it every conflict), so existing pages are kept.
   if (await findPage(ctx.spaceId, step.page.title)) return { label: step.label, findings: 0, existed: true };
   const id = await createPage(ctx.spaceId, step.page);
+  await track({ type: 'page', id, title: step.page.title });
   const r = await indexContainer({ product: 'confluence', id, force: true });
   return { label: step.label, findings: r.findings || 0 };
 }

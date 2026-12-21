@@ -1,0 +1,75 @@
+# Evidence: what Stare Decisis gets right, measured
+
+Everything here can be re-run from this repository. Numbers are reported as measured, including the weak ones. Where a
+test set was written by the authors, that is said plainly.
+
+## 1. Real data nobody wrote for us: 748 Python Enhancement Proposals
+
+PEPs are real decision documents with an official lifecycle. [`eval/backtest-peps.mjs`](backtest-peps.mjs) lays each
+one out like a Confluence decision page (Status / Owner table on top, prose below) and asks what Stare Decisis records.
+Source: https://github.com/python/peps (public domain). Run: `PEPS_DIR=<peps>/peps node eval/backtest-peps.mjs`.
+
+| Question | Result |
+|---|---|
+| Lifecycle of each PEP read correctly (in force / not decided / no longer in force) | **748 of 748** |
+| "Decisions" a flat sentence reader records from PEPs that are *not* in force (rejected, withdrawn, superseded, draft, deferred: 320 PEPs) | 113 |
+| Same, with the structure reader | **0** |
+| In-force PEPs (428) where at least one decision is recorded | 120 (28%), 165 decisions in total |
+
+The first run read 711 of 748: it did not know the statuses *Deferred* and *Provisional*, and 14 decisions leaked in from
+deferred proposals. The vocabulary was fixed and tests were added from the real values. The 28% is an honest limit: PEPs
+are long essays, and the engine records a decision only when it can name what was chosen or ruled out. It is tuned to
+stay quiet rather than guess.
+
+## 2. Meaning, not keywords: restatements that share no key words with the decision
+
+A decision such as "We will use PostgreSQL for the billing service" and a draft such as "Customer invoices will be
+stored in a document database" have no words in common. [`eval/semantic-heldout.mjs`](semantic-heldout.mjs) holds
+10 decisions, each with a conflicting restatement, an agreeing restatement, and 10 look-alike distractors. It was run
+**once, with the settings frozen**, after the thresholds had been tuned on a different set
+([`eval/semantic-tuned.mjs`](semantic-tuned.mjs)).
+
+| Set | Keyword search | With the bundled embedding model | False alarms (agreeing / unrelated) |
+|---|---|---|---|
+| Held-out (10 conflicts) | 2 found | **8 found** | 0 / 10 and 0 / 10 |
+| Tuned (15 conflicts) | 3 found | 9 found | 0 / 13 and 0 / 10 |
+| Combined | 5 of 25 | **17 of 25** | 0 of 43 negatives |
+
+Both sets were written by the authors, so treat them as evidence, not a guarantee. On the live demo site the same draft
+("Customer invoices will be stored in a document database.") was **not flagged** by the keyword engine and **is flagged**
+by the semantic one, against ADR-012.
+
+One real false alarm was found and fixed on live data: a help-centre line about card-dispute limits (120 days) was
+flagged against "Enterprise trials are capped at 14 days", because both sounded like "time limits in days". Number
+conflicts now need shared words or very strong similarity.
+
+## 3. Generated relations: 4,098 cases, no human labels
+
+[`eval/metamorphic.js`](metamorphic.js) generates cases whose correct answer follows from a rule: negating a decision
+must reverse it, paraphrases must give the same option, hedged text must not be a decision, 2 weeks must equal 14 days,
+and so on. **All 4,098 hold** (and fail the test suite if one breaks). Building it found real bugs, since fixed: "Go" and
+"Teams" were deleted as everyday words, weeks and days were never compared, and "we have now decided" was not read as a
+decision.
+
+## 4. Written-from-scratch held-out sentences
+
+[`EVAL.md`](../EVAL.md) reports the earlier blind sets: extraction 100% precision / 98% recall, conflicts 91% precision
+/ 45% recall. Recall is low on purpose: a guardrail that cries wolf gets ignored.
+
+## 5. The learning loop's promise, checked by simulation
+
+Every "Known, keep it" and "Not a conflict" is a labelled example. [`src/engine/learn.js`](../src/engine/learn.js) picks
+the warning threshold so that false alarms stay under a chosen rate with stated confidence (exact binomial bound,
+fixed-sequence testing). `test/learn.test.js` simulates 60 sites and checks the promise holds on fresh data. It needs 30
+reviews before it speaks; until then the Health tab says how many are missing.
+
+## 6. On a live site
+
+648 pages and issues scanned with no errors and no retries; 8 open conflicts, all genuine. Scans run at about 70 pages a
+minute within Forge SQL's per-installation limits.
+
+## What these numbers do not show
+
+- No test here measures how often real teams would accept a warning; that needs real use.
+- The semantic sets are small and author-written. The PEP run checks lifecycle reading, not the full conflict engine.
+- Conflict recall on ordinary prose is modest by design.

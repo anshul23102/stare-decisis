@@ -9,3 +9,4 @@ export async function setGateProperty() {}
 export async function prepareSampleProject() { return null; }
 export async function createSampleIssue() { return null; }
 export async function findIssueBySummary() { return null; }
+export async function deleteIssue() { return false; }

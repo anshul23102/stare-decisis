@@ -71,22 +71,27 @@ export function explainInWords(f, opts) {
  * Where a decision currently stands, from the facts we hold: used by the "decision brief".
  * @param {{status:string, decidedAt?:string}[]} chain decisions on one topic, any order
  */
-export function stanceOf(chain, { now = Date.now() } = {}) {
+export function stanceOf(chain, { now = Date.now(), conflicts = [] } = {}) {
   const dated = chain.map((d) => ({ ...d, t: Date.parse(String(d.decidedAt || '').replace(' ', 'T')) || 0 })).sort((a, b) => b.t - a.t);
   const active = dated.filter((d) => d.status === 'ACTIVE');
   const current = active[0] || null;
   const replaced = dated.filter((d) => d.status === 'SUPERSEDED');
   const age = current ? ageInDays(current.decidedAt, now) : null;
+  // "Contested" means decisions that actually disagree, not merely that there is more than one of them.
+  const competing = conflicts.length > 0;
+  const many = active.length > 1;
   return {
     current,
     replacedCount: replaced.length,
-    competing: active.length > 1,
+    competing,
     stale: age !== null && age > 365,
     ageDays: age,
     summary: !current
       ? 'No decision in force on this topic.'
-      : active.length > 1
-        ? `${active.length} decisions are in force on this topic and they may disagree. The newest is from ${current.decidedAt || 'an unknown date'}.`
-        : `One decision is in force${age !== null ? `, ${age} day${age === 1 ? '' : 's'} old` : ''}${replaced.length ? `, replacing ${replaced.length} earlier one${replaced.length > 1 ? 's' : ''}` : ''}.`,
+      : competing
+        ? `${active.length} decisions are in force on this topic and ${conflicts.length === 1 ? 'two of them disagree' : `${conflicts.length} pairs of them disagree`}: ${conflicts[0].reason} The newest is from ${current.decidedAt || 'an unknown date'}.`
+        : many
+          ? `${active.length} decisions are in force on this topic and they are consistent with each other. The newest is from ${current.decidedAt || 'an unknown date'}.`
+          : `One decision is in force${age !== null ? `, ${age} day${age === 1 ? '' : 's'} old` : ''}${replaced.length ? `, replacing ${replaced.length} earlier one${replaced.length > 1 ? 's' : ''}` : ''}.`,
   };
 }

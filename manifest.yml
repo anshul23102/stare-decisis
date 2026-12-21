@@ -6,7 +6,7 @@ modules:
       render: native
       resolver:
         function: resolver
-      title: Precedent
+      title: Stare Decisis
       tooltip: Decisions and conflicts on this page
       icon: resource:icons;precedent.svg
       dynamicProperties:
@@ -18,7 +18,7 @@ modules:
       render: native
       resolver:
         function: resolver
-      title: Precedent
+      title: Stare Decisis
       icon: resource:icons;precedent.svg
   confluence:globalPage:
     - key: precedent-ledger
@@ -36,12 +36,12 @@ modules:
       render: native
       resolver:
         function: resolver
-      title: Precedent
+      title: Stare Decisis
 
   # ---------------------------------------------------------------- Rovo agent, actions, MCP
   rovo:agent:
     - key: precedent-agent
-      name: Precedent
+      name: Stare Decisis
       description: Remembers what your teams decided and warns when new work contradicts it.
       icon: resource:icons;precedent.svg
       prompt: resource:agent;prompt.txt
@@ -191,7 +191,7 @@ modules:
           description: Optional short note on where or why it was decided.
   rovo:mcp:
     - key: precedent-mcp
-      name: Precedent decisions
+      name: Stare Decisis decisions
       tools:
         - search-decisions
         - check-statement
@@ -239,10 +239,10 @@ modules:
         - avi:jira:deleted:issue
   jira:workflowValidator:
     - key: precedent-no-open-conflicts
-      name: No open decision conflicts (Precedent)
-      description: Blocks the transition while Precedent reports an unacknowledged conflict between this work item and an earlier decision.
+      name: No open decision conflicts (Stare Decisis)
+      description: Blocks the transition while Stare Decisis reports an unacknowledged conflict between this work item and an earlier decision.
       expression: "issue.properties['precedent-status'] == null || issue.properties['precedent-status'].open == 0"
-      errorMessage: "This work item contradicts an earlier decision. Open the Precedent panel and acknowledge the conflict, or mark the old decision superseded, then try again."
+      errorMessage: "This work item contradicts an earlier decision. Open the Stare Decisis panel and acknowledge the conflict, or mark the old decision superseded, then try again."
       evaluationContext: app
   scheduledTrigger:
     - key: precedent-hourly
@@ -326,6 +326,7 @@ permissions:
     - storage:app
     - read:page:confluence
     - write:page:confluence
+    - delete:page:confluence
     - write:confluence-content
     - read:space:confluence
     - read:confluence-content.summary
@@ -339,9 +340,12 @@ permissions:
     - read:graph:goal:atlassian
 
 app:
+  package:
+    bundler: manual@2026
+    path: out
   runtime:
     name: nodejs24.x
-    memoryMB: 512
+    memoryMB: 1024
     architecture: arm64
   compatibility:
     confluence:

@@ -9,7 +9,7 @@ import {
 import { rovo } from '@forge/bridge';
 import { call } from './api.js';
 
-export const AGENT = { type: 'forge', agentKey: 'precedent-agent', agentName: 'Precedent' };
+export const AGENT = { type: 'forge', agentKey: 'precedent-agent', agentName: 'Stare Decisis' };
 
 const quote = xcss({
   borderLeftWidth: 'border.width.outline',
@@ -70,7 +70,7 @@ export function FindingCard({ finding, onChanged }) {
       appearance={finding.relation === 'REVERSAL' ? 'warning' : 'discovery'}
       title={finding.state === 'ACKNOWLEDGED' ? 'Acknowledged conflict' : 'Possible conflict with an earlier decision'}
       actions={[
-        <SectionMessageAction key="rovo" onClick={askRovo}>Ask Precedent</SectionMessageAction>,
+        <SectionMessageAction key="rovo" onClick={askRovo}>Ask Stare Decisis</SectionMessageAction>,
         ...(finding.state === 'OPEN'
           ? [
             <SectionMessageAction key="ack" onClick={() => act('acknowledgeFinding', { id: finding.id })}>
@@ -131,7 +131,7 @@ export function ContainerView() {
   useEffect(() => { load(); }, []);
 
   if (state.loading) return <Spinner label="Checking decisions" />;
-  if (state.error || state.data?.error) return <SectionMessage appearance="error" title="Precedent could not load"><Text>{state.error || state.data.error}</Text></SectionMessage>;
+  if (state.error || state.data?.error) return <SectionMessage appearance="error" title="Stare Decisis could not load"><Text>{state.error || state.data.error}</Text></SectionMessage>;
 
   const { decisions, findings, indexedAt } = state.data;
   const open = findings.filter((f) => f.state === 'OPEN');
@@ -154,7 +154,7 @@ export function ContainerView() {
       <Inline space="space.100" alignBlock="center" spread="space-between">
         <Text size="small">{indexedAt ? `Checked ${formatDate(indexedAt)}` : 'Not checked yet'}</Text>
         <ButtonGroup>
-          <Button appearance="subtle" onClick={() => rovo.open({ ...AGENT, prompt: 'What has already been decided that is relevant to this page or work item?' })}>Ask Precedent</Button>
+          <Button appearance="subtle" onClick={() => rovo.open({ ...AGENT, prompt: 'What has already been decided that is relevant to this page or work item?' })}>Ask Stare Decisis</Button>
           <Button onClick={recheck} isDisabled={state.rechecking}>{state.rechecking ? 'Re-checking…' : 'Re-check now'}</Button>
         </ButtonGroup>
       </Inline>
@@ -185,7 +185,7 @@ export function CheckBox() {
               </SectionMessage>
             ))}
           </Stack>
-        ) : <SectionMessage appearance="success" title="No conflict found"><Text>No active decision you can see contradicts this. For subtle cases, ask the Precedent agent.</Text></SectionMessage>
+        ) : <SectionMessage appearance="success" title="No conflict found"><Text>No active decision you can see contradicts this. For subtle cases, ask the Stare Decisis agent.</Text></SectionMessage>
       ) : null}
     </Stack>
   );
@@ -195,7 +195,7 @@ export function Empty({ onSeed, busy }) {
   return (
     <EmptyState
       header="Nothing recorded yet"
-      description="Precedent fills the ledger by itself from Confluence decision items and from decisions written in pages, comments and work items. To see it work now, load a few sample pages and tickets (about 30 seconds)."
+      description="Stare Decisis fills the ledger by itself from Confluence decision items and from decisions written in pages, comments and work items. To see it work now, load a few sample pages and tickets (about 30 seconds)."
       primaryAction={<Button appearance="primary" onClick={onSeed} isDisabled={busy}>{busy ? 'Creating sample content…' : 'Load sample decisions'}</Button>}
     />
   );

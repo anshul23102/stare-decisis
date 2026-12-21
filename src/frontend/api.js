@@ -15,5 +15,5 @@ export async function call(name, payload) {
     if (!result || !result.migrating) return result;
     await new Promise((resolve) => setTimeout(resolve, WAIT_MS));
   }
-  return { error: 'Precedent is still updating its database. Please reload in a minute.' };
+  return { error: 'Stare Decisis is still updating its database. Please reload in a minute.' };
 }

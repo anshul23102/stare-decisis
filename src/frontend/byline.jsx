@@ -1,4 +1,4 @@
-// Confluence: popup opened from "Precedent: N conflicts" under the page title.
+// Confluence: popup opened from "Stare Decisis: N conflicts" under the page title.
 import React from 'react';
 import ForgeReconciler from '@forge/react';
 import { ContainerView } from './shared.jsx';

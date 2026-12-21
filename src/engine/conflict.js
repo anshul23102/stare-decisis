@@ -106,13 +106,26 @@ export class LedgerIndex {
   }
 }
 
+// ---------- meaning-based evidence (optional)
+// When the app has sentence embeddings it passes the similarity of each candidate pair as `sim` (0..1), computed on
+// the statements with product names masked out (see semantic/mask.js), so it measures topic, not brand. Statements
+// about the same thing but worded differently share no words, so word overlap says 0. Measured on real model output,
+// conflicting restatements score a median 0.48 and look-alike distractors at most 0.42, so 0.44 is the line.
+export const SEMANTIC_MIN_SIM = 0.44;
+export const SEMANTIC_STRONG_SIM = 0.65; // needed when a number clash rests on meaning alone
+export function semanticOverlap(sim) {
+  return sim >= SEMANTIC_MIN_SIM ? Math.min(0.6, 0.2 + (sim - SEMANTIC_MIN_SIM) * 1.2) : 0;
+}
+const semanticRelevance = (sim) => (sim >= SEMANTIC_MIN_SIM ? Math.min(1, 0.4 + (sim - SEMANTIC_MIN_SIM) * 1.2) : 0);
+
 // ---------- pairwise relation ----------
 /**
  * Classify how a new decision relates to an existing ledger decision.
  * @returns {{relation:string, strength:number, reason:string, overlap:number}}
  */
-function relateCore(nu, old) {
-  const overlap = jaccard(subjectOf(nu), subjectOf(old));
+function relateCore(nu, old, sim = 0) {
+  const lexical = jaccard(subjectOf(nu), subjectOf(old));
+  const overlap = Math.max(lexical, semanticOverlap(sim));
   const oChosen = old.chosen || [], oRej = old.rejected || [];
   const nChosen = nu.chosen || [], nRej = nu.rejected || [];
 
@@ -149,7 +162,9 @@ function relateCore(nu, old) {
   }
 
   // Same subject, same unit, different number ("trials capped at 14 days" vs "extended to 30 days").
-  if (overlap >= 0.2) {
+  // A number clash is a strong claim, so shared words (or very strong similarity) must back it: card-dispute limits of
+  // 120 days and enterprise trials of 14 days are both "time limits in days" to an embedding, and are not the same thing.
+  if (lexical >= 0.2 || sim >= SEMANTIC_STRONG_SIM) {
     for (const q of nu.quantities || []) {
       const o = (old.quantities || []).find((x) => quantitiesDiffer(q, x) === true);
       if (o) return { relation: 'CONFLICT', strength: 0.8, overlap,
@@ -176,13 +191,13 @@ const heads = (xs) => (xs || []).map((o) => String(o).split(' ')[0]);
  * Classify how a new decision relates to an existing ledger decision, taking the qualifiers into account.
  * @returns {{relation:string, strength:number, reason:string, overlap:number}}
  */
-export function relate(nu, old) {
+export function relate(nu, old, { sim = 0 } = {}) {
   const nuTerms = new Set([...(nu.subjectTerms || []), ...terms(nu.statement)]);
   const oldTerms = new Set([...(old.subjectTerms || []), ...terms(old.statement)]);
   const hit = (list, set) => (list || []).filter((t) => set.has(t));
 
   // Dependencies: ruling out something an earlier decision depends on (or depending on something it ruled out).
-  const base = relateCore(nu, old);
+  const base = relateCore(nu, old, sim);
   const rule = anySame(heads(nu.rejected), heads(old.facets?.requires));
   if (rule && nu.polarity !== undefined) {
     const strength = base.overlap >= 0.1 ? 0.85 : 0.6;
@@ -220,37 +235,56 @@ export function relate(nu, old) {
 const FLAG_RELATIONS = new Set(['REVERSAL', 'CONFLICT']);
 
 /**
+ * The score a finding must reach to be flagged. Plain sentences (not phrased as decisions) need 0.62 so ordinary prose
+ * does not raise warnings. When the sentence is also clearly about the same topic by meaning (masked similarity above
+ * the measured line), that bar drops by up to 0.2 (about 0.08 to 0.14 at the similarities seen in practice), and never
+ * below the admin's own threshold.
+ */
+export function bar(isPlainStatement, threshold, sim = 0) {
+  if (!isPlainStatement) return threshold;
+  return Math.max(threshold, 0.62 - 0.2 * semanticRelevance(sim));
+}
+
+/**
  * Find ledger decisions that the given new decisions conflict with.
  * @param {object[]} newDecisions output of extractDecisions
  * @param {LedgerIndex} index
  * @param {{threshold?:number, excludeIds?:Set, limit?:number}} opts
  * @returns {object[]} findings sorted by score desc
  */
-export function findConflicts(newDecisions, index, { threshold = 0.45, excludeIds = new Set(), limit = 10 } = {}) {
+export function findConflicts(newDecisions, index, { threshold = 0.45, excludeIds = new Set(), limit = 10, semantic = null } = {}) {
   const findings = [];
   for (const nu of newDecisions) {
     const q = LedgerIndex.docTerms(nu);
     const cands = index.search(q, 25);
     const top = cands[0]?.score || 1;
+    // Candidates found by meaning only (no shared words) join the keyword candidates.
+    const sims = semantic?.get(nu.statement) || null; // Map decisionId -> similarity
+    if (sims) {
+      const have = new Set(cands.map((c) => c.id));
+      for (const id of sims.keys()) if (!have.has(id) && index.docs.has(id)) cands.push({ id, score: 0, decision: index.docs.get(id).decision });
+    }
     for (const c of cands) {
       if (excludeIds.has(c.id)) continue;
       const old = c.decision;
       if (old.status && old.status !== 'ACTIVE') continue;
       if (!inForce(old.facets)) continue; // expired: it no longer binds anyone
-      const rel = relate(nu, old);
-      const relevance = Math.min(1, c.score / top) * 0.5 + Math.min(1, rel.overlap * 2) * 0.5;
+      const sim = sims?.get(c.id) || 0;
+      const rel = relate(nu, old, { sim });
+      const relevance = Math.max(Math.min(1, c.score / top) * 0.5 + Math.min(1, rel.overlap * 2) * 0.5, semanticRelevance(sim));
       const score = rel.strength * (0.55 + 0.45 * relevance) * Math.sqrt((nu.confidence ?? 0.7) * (old.confidence ?? 0.7));
       if (rel.relation === 'NONE') continue;
       findings.push({
         decisionId: c.id,
         relation: rel.relation,
         // Plain statements (not phrased as decisions) need stronger evidence to raise a flag.
-        flagged: FLAG_RELATIONS.has(rel.relation) && score >= (nu.source === 'statement' ? Math.max(threshold, 0.62) : threshold),
+        flagged: FLAG_RELATIONS.has(rel.relation) && score >= bar(nu.source === 'statement', threshold, sim),
         score: Math.round(score * 100) / 100,
         reason: rel.reason,
         newStatement: nu.statement,
         existingStatement: old.statement,
         existing: old,
+        similarity: sim || undefined,
       });
     }
   }
@@ -261,4 +295,26 @@ export function findConflicts(newDecisions, index, { threshold = 0.45, excludeId
     if (!prev || f.score > prev.score) best.set(f.decisionId, f);
   }
   return [...best.values()].sort((a, b) => (b.flagged - a.flagged) || (b.score - a.score)).slice(0, limit);
+}
+
+
+/**
+ * Which of these decisions actually disagree with each other? Two decisions on the same topic are not a conflict by
+ * themselves ("MongoDB for invoices" and "invoices are kept for 7 years" can both stand); a pair counts only when the
+ * judge finds a reversal or a clash between them.
+ * @param {object[]} decisions active decisions (with chosen / rejected / quantities / facets)
+ * @returns {{a:string, b:string, reason:string, strength:number}[]}
+ */
+export function contestedPairs(decisions, { limit = 12, minStrength = 0.6 } = {}) {
+  const items = decisions.slice(0, limit);
+  const out = [];
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      const r = relate(items[i], items[j]);
+      if ((r.relation === 'CONFLICT' || r.relation === 'REVERSAL') && r.strength >= minStrength) {
+        out.push({ a: items[i].id, b: items[j].id, reason: r.reason, strength: r.strength });
+      }
+    }
+  }
+  return out;
 }

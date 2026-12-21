@@ -42,8 +42,12 @@ test('stance: newest active decision wins, competing decisions and staleness are
   assert.equal(one.competing, false);
   assert.equal(one.replacedCount, 1);
   assert.match(one.summary, /replacing 1 earlier/);
-  const two = stanceOf([{ status: 'ACTIVE', decidedAt: '2026-12-01' }, { status: 'ACTIVE', decidedAt: '2026-06-01' }], { now: NOW });
-  assert.equal(two.competing, true);
+  const consistent = stanceOf([{ status: 'ACTIVE', decidedAt: '2026-12-01' }, { status: 'ACTIVE', decidedAt: '2026-06-01' }], { now: NOW });
+  assert.equal(consistent.competing, false, 'two decisions that do not disagree are not contested');
+  assert.match(consistent.summary, /consistent/);
+  const clash = stanceOf([{ status: 'ACTIVE', decidedAt: '2026-12-01' }, { status: 'ACTIVE', decidedAt: '2026-06-01' }], { now: NOW, conflicts: [{ a: 'x', b: 'y', reason: 'Picks "mongo" where the other picked "postgres".' }] });
+  assert.equal(clash.competing, true);
+  assert.match(clash.summary, /disagree/);
   assert.equal(stanceOf([{ status: 'ACTIVE', decidedAt: '2024-01-01' }], { now: NOW }).stale, true);
   assert.match(stanceOf([], { now: NOW }).summary, /No decision/);
 });

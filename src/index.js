@@ -1,4 +1,4 @@
-// Precedent: every Forge entry point lives here and delegates to small modules.
+// Stare Decisis: every Forge entry point lives here and delegates to small modules.
 //
 //   Product events  ──► trigger handlers ──► async queue (one job per page/issue, concurrency 1 per item)
 //                                               │
@@ -22,11 +22,13 @@ import { JIRA_ENABLED, listJiraIssues } from './jira.js';
 import { checkableStatements, extractDecisions } from './engine/extract.js';
 import { terms } from './engine/text.js';
 import { explainFinding, explainInWords, stanceOf } from './engine/explain.js';
+import { contestedPairs } from './engine/conflict.js';
 import { fitSiteModel, predict, describe } from './engine/learn.js';
 import { filterVisible } from './access.js';
 import { decisionContext } from './twg.js';
-import { seedPrepare, seedStep } from './demo.js';
+import { seedPrepare, seedStep, sampleItems, removeSample } from './demo.js';
 import { laneFor } from './lanes.js';
+import { semanticSearch, invalidateDecisionVectors, ensureVectors, backfillDecisionVectors } from './semantic/index.js';
 import { getSettings, saveSettings } from './settings.js';
 import api, { route } from '@forge/api';
 
@@ -60,6 +62,8 @@ export async function migrationConsumer() {
 export async function hourly() {
   await migrationQueue.push({ body: { reason: 'scheduled' } });
   await ensureSchema({ inline: true }).then(() => repo.prune()).then((r) => console.log('pruned', JSON.stringify(r))).catch((e) => console.warn('prune failed', e?.message || e));
+  // Decisions recorded while the model was unavailable (or before it existed) get their vectors now.
+  await backfillDecisionVectors({ limit: 100 }).then((r) => r.embedded && console.log('embedded decisions', JSON.stringify(r))).catch((e) => console.warn('vector backfill skipped', String(e?.message || e).slice(0, 120)));
   // Self-heal: a page that failed (a bad moment, not a bad page) is tried again, a few per hour at the normal pace.
   const failed = await repo.failedSources(50).catch(() => []);
   for (const [n, key] of failed.entries()) {
@@ -216,11 +220,11 @@ export async function bylineProperties(payload) {
     const [findings, decisions] = await Promise.all([repo.findingsForContainer(key), repo.decisionsForContainer(key)]);
     const open = findings.filter((f) => f.state === 'OPEN').length;
     const active = decisions.filter((d) => d.status === 'ACTIVE').length;
-    if (open) return { title: `Precedent: ${open} conflict${open > 1 ? 's' : ''}`, tooltip: 'This page contradicts earlier decisions' };
-    if (active) return { title: `Precedent: ${active} decision${active > 1 ? 's' : ''}`, tooltip: 'Decisions recorded on this page' };
-    return { title: 'Precedent', tooltip: 'No decisions or conflicts on this page' };
+    if (open) return { title: `Stare Decisis: ${open} conflict${open > 1 ? 's' : ''}`, tooltip: 'This page contradicts earlier decisions' };
+    if (active) return { title: `Stare Decisis: ${active} decision${active > 1 ? 's' : ''}`, tooltip: 'Decisions recorded on this page' };
+    return { title: 'Stare Decisis', tooltip: 'No decisions or conflicts on this page' };
   } catch {
-    return { title: 'Precedent' };
+    return { title: 'Stare Decisis' };
   }
 }
 
@@ -406,6 +410,7 @@ define('supersedeDecision', async ({ payload, context }) => {
   const updated = await repo.setDecisionStatus(d.id, 'SUPERSEDED', {
     actorAccountId: context.accountId, actorKind: 'user', note: payload.note || '', supersededBy: payload.byContainerKey || null,
   });
+  await invalidateDecisionVectors();
   await refreshGateStatus(affected);
   return { ok: true, decision: updated };
 });
@@ -416,6 +421,7 @@ define('reactivateDecision', async ({ payload, context }) => {
   const [ok] = await filterVisible(context.accountId, [d]);
   if (!ok) return { error: 'No access' };
   const updated = await repo.setDecisionStatus(d.id, 'ACTIVE', { actorAccountId: context.accountId, note: 'reactivated' });
+  await invalidateDecisionVectors();
   // A reactivated decision is checked against existing content again.
   const touched = await reverseCheck([updated], { excludeContainerKey: updated.containerKey });
   await refreshGateStatus(touched);
@@ -473,6 +479,12 @@ define('rescanAll', async ({ context }) => {
 // UI shows progress. Content is created as the clicking user, which a background queue could not do.
 define('seedPrepare', async ({ payload }) => seedPrepare({ spaceKey: payload?.spaceKey, projectKey: payload?.projectKey }));
 define('seedStep', async ({ payload }) => seedStep(Number(payload?.index) || 0, payload?.ctx || {}));
+define('seedItems', async () => ({ count: (await sampleItems()).length }), { db: false });
+define('seedRemove', async ({ context }) => {
+  const result = await removeSample();
+  await repo.audit({ actorAccountId: context.accountId, action: 'DEMO_REMOVED', detail: { removed: result.removed, alreadyGone: result.alreadyGone, failed: result.failed.length } });
+  return result;
+});
 define('seedFinish', async ({ payload, context }) => {
   await repo.audit({ actorAccountId: context.accountId, action: 'DEMO_SEEDED', detail: payload?.summary || {} });
   return { ok: true };
@@ -492,6 +504,15 @@ const brief = (d) => ({
 async function actionSearchDecisionsImpl(payload, context) {
   const rows = await repo.listDecisions({ status: payload?.status || 'ACTIVE', query: String(payload?.query || '').slice(0, 200), limit: 25 });
   let visible = await filterVisible(context.accountId, rows);
+  // Search by meaning as well: "where do we keep invoices?" finds the billing database decision.
+  if (payload?.query && visible.length < 5) {
+    const hits = await semanticSearch(String(payload.query).slice(0, 300)).catch(() => null);
+    if (hits?.length) {
+      const have = new Set(visible.map((d) => d.id));
+      const more = (await repo.decisionsByIds(hits.map((h) => h.id).filter((id) => !have.has(id)))).sort((a, b) => hits.findIndex((h) => h.id === a.id) - hits.findIndex((h) => h.id === b.id));
+      visible = [...visible, ...(await filterVisible(context.accountId, more))];
+    }
+  }
   if (!visible.length && payload?.query) {
     // Fall back to semantic-ish retrieval through the term index when LIKE finds nothing.
     const cands = await repo.candidateDecisions(terms(payload.query), { limit: 25 });
@@ -543,10 +564,12 @@ async function actionDecisionBriefImpl(payload, context) {
   if (!topic) return { error: 'Provide the topic, for example "database for billing".' };
   const byLike = await repo.listDecisions({ status: 'ALL', query: topic, limit: 40 });
   const byTerms = await repo.candidateDecisions(terms(topic), { limit: 40 });
-  const merged = [...new Map([...byLike, ...byTerms].map((d) => [d.id, d])).values()];
+  const bySense = await semanticSearch(topic).then((hits) => (hits?.length ? repo.decisionsByIds(hits.map((h) => h.id)) : [])).catch(() => []);
+  const merged = [...new Map([...byLike, ...byTerms, ...bySense].map((d) => [d.id, d])).values()];
   const visible = await filterVisible(context.accountId, merged);
   if (!visible.length) return { topic, found: 0, summary: 'No decision on this topic that you can see.' };
-  const stance = stanceOf(visible);
+  const conflicts = contestedPairs(visible.filter((d) => d.status === 'ACTIVE'));
+  const stance = stanceOf(visible, { conflicts });
   const open = stance.current ? (await repo.findingsForDecision(stance.current.id)).length : 0;
   const timeline = [...visible].sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt))).slice(0, 12)
     .map((d) => ({ ...brief(d), status: d.status }));
@@ -555,7 +578,7 @@ async function actionDecisionBriefImpl(payload, context) {
     inForce: stance.current ? brief(stance.current) : null,
     contested: stance.competing, possiblyOutOfDate: stance.stale, openConflictsOnCurrent: open,
     timeline,
-    advice: stance.competing ? 'More than one decision is in force. Compare them and supersede the outdated one.'
+    advice: stance.competing ? 'Decisions that disagree are in force. Compare them and supersede the outdated one.'
       : stance.stale ? 'The decision is old. Confirm with its owner that it still holds.'
         : open ? 'The decision is current but some content disagrees with it. Run list-open-conflicts.' : 'Nothing needs attention.',
   };
@@ -612,6 +635,7 @@ async function actionConfirmSupersedeImpl(payload, context) {
   const updated = await repo.setDecisionStatus(pending.decisionId, 'SUPERSEDED', {
     actorAccountId: context.accountId, actorKind: 'rovo', note: pending.reason,
   });
+  await invalidateDecisionVectors();
   await refreshGateStatus(affected);
   return { applied: true, decision: brief(updated) };
 }
@@ -627,6 +651,7 @@ async function actionRecordDecisionImpl(payload, context) {
     title: payload?.context ? `Recorded via Rovo: ${String(payload.context).slice(0, 120)}` : 'Recorded via Rovo', url: '',
   });
   // Existing pages and issues that already contradict the new decision get flagged too.
+  if (saved) { await ensureVectors([saved.statement]).catch(() => null); await invalidateDecisionVectors(); }
   const touched = saved ? await reverseCheck([saved], { excludeContainerKey: saved.containerKey }) : [];
   await refreshGateStatus(touched);
   return { recorded: true, decision: saved ? brief(saved) : null, conflictsWith: conflicts.slice(0, 5), existingContentNowFlagged: touched.length };
@@ -639,7 +664,7 @@ const guard = (impl) => async (payload, context) => {
     await ensureSchema();
     return await impl(payload, context);
   } catch (e) {
-    if (e instanceof SchemaNotReady) return { error: 'Precedent is finishing a database update. Ask again in about a minute.' };
+    if (e instanceof SchemaNotReady) return { error: 'Stare Decisis is finishing a database update. Ask again in about a minute.' };
     throw e;
   }
 };

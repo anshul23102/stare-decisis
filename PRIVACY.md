@@ -1,12 +1,12 @@
-# Precedent privacy policy
+# Stare Decisis privacy policy
 
 *Last updated: 21 December 2026*
 
-Precedent is an Atlassian Forge app built by an independent developer for Atlassian's Codegeist 2026 hackathon. This policy explains what data the app handles and where it goes.
+Stare Decisis is an Atlassian Forge app built by an independent developer for Atlassian's Codegeist 2026 hackathon. This policy explains what data the app handles and where it goes.
 
 ## Summary
 
-- Precedent runs entirely on Atlassian Forge. **No data leaves Atlassian's cloud.** The app makes no calls to external servers and uses no third-party services or AI models outside Atlassian.
+- Stare Decisis runs entirely on Atlassian Forge. **No data leaves Atlassian's cloud.** The app makes no calls to external servers and uses no third-party services or AI models outside Atlassian.
 - The developer has no access to your content. Data is stored only in the app's Forge storage inside your Atlassian site's environment.
 
 ## What the app stores

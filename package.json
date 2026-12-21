@@ -2,8 +2,9 @@
   "name": "precedent",
   "version": "1.0.0",
   "private": true,
-  "description": "Precedent: decision memory and guardrails for Confluence and Jira (Codegeist 2026)",
+  "description": "Stare Decisis: decision memory and guardrails for Confluence and Jira (Codegeist 2026)",
   "scripts": {
+    "build": "node build.mjs",
     "test": "node --test test/*.test.js",
     "lint": "forge lint"
   },
@@ -16,5 +17,8 @@
     "@forge/resolver": "^2.0.2",
     "@forge/sql": "^4.0.13",
     "react": "^18.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
   }
 }

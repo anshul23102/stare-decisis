@@ -16,8 +16,8 @@ export function classifyStatus(raw) {
   const s = String(raw || '').toLowerCase().replace(/[^a-z\s-]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!s) return null;
   if (/\b(?:superseded|deprecated|obsolete|rejected|declined|withdrawn|cancel+ed|retired|archived|replaced|abandoned|reversed|rescinded|void|no longer)\b/.test(s)) return 'INACTIVE';
-  if (/\b(?:proposed|proposal|draft|rfc|under review|in review|review|discussion|in discussion|open|pending|tbd|undecided|not decided|to be decided|awaiting|needs? (?:decision|input)|exploring|investigating|not started|on hold|blocked)\b/.test(s)) return 'PROPOSED';
-  if (/\b(?:decided|accepted|approved|final|finali[sz]ed|adopted|implemented|done|active|ratified|in effect|in force|agreed|confirmed|resolved|complete|completed|go|signed off|live|shipped)\b/.test(s)) return 'ACTIVE';
+  if (/\b(?:proposed|proposal|draft|rfc|under review|in review|review|discussion|in discussion|open|pending|tbd|undecided|not decided|to be decided|awaiting|needs? (?:decision|input)|exploring|investigating|not started|on hold|blocked|deferred|postponed|parked|backlog)\b/.test(s)) return 'PROPOSED';
+  if (/\b(?:decided|accepted|approved|final|finali[sz]ed|adopted|implemented|done|active|ratified|in effect|in force|agreed|confirmed|resolved|complete|completed|go|signed off|live|shipped|provisional|provisionally accepted|standard|standards track)\b/.test(s)) return 'ACTIVE';
   return null;
 }
 

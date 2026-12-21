@@ -7,15 +7,16 @@
 import { fetchConfluencePage } from './sources.js';
 import { fetchJiraIssue } from '../jira.js';
 import { extractDecisions, checkableStatements } from '../engine/extract.js';
-import { findConflicts, LedgerIndex } from '../engine/conflict.js';
+import { findConflicts, LedgerIndex, bar } from '../engine/conflict.js';
 // Bump when indexing logic changes so every source is re-indexed once (hash changes).
-export const INDEX_VERSION = '11';
+export const INDEX_VERSION = '12';
 
 import {
   sha, reconcileContainerDecisions, candidateDecisions, replaceContainerFindings, getSource, putSource,
-  replaceContainerStatements, candidateStatements, upsertFindings, retractContainer, isCheckable, hasOpenFindings,
+  replaceContainerStatements, candidateStatements, upsertFindings, retractContainer, isCheckable, decisionsByIds, hasOpenFindings,
 } from '../db/repo.js';
 import { refreshGateStatus } from './gate.js';
+import { ensureVectors, semanticCandidates, similarStatements, invalidateDecisionVectors } from '../semantic/index.js';
 import { getSettings, THRESHOLDS, scopedScore, isExcluded } from '../settings.js';
 
 /** Turn fetched content into (decisions, statements) with per-comment attribution for Jira. */
@@ -61,7 +62,7 @@ export function applyPolicy(findings, newScope, settings) {
     const score = scopedScore(f.score, newScope, f.existing?.scopeKey, settings);
     const isFlagType = f.relation === 'REVERSAL' || f.relation === 'CONFLICT';
     const plainStatement = f.existing && f.newSource === 'statement';
-    return { ...f, score: Math.round(score * 100) / 100, flagged: isFlagType && score >= (plainStatement ? Math.max(threshold, 0.62) : threshold) };
+    return { ...f, score: Math.round(score * 100) / 100, flagged: isFlagType && score >= bar(!!plainStatement, threshold, f.similarity || 0) };
   });
 }
 
@@ -70,10 +71,18 @@ export async function checkStatements(statements, { excludeContainerKey = '', sc
   if (!statements.length) return [];
   const queryTerms = statements.flatMap((s) => LedgerIndex.docTerms(s));
   const candidates = await candidateDecisions(queryTerms, { excludeContainerKey });
+  // Decisions that mean the same thing in different words share no keywords, so keyword retrieval misses them.
+  // When the semantic model is available they join the candidates; if not, this is plain keyword retrieval.
+  const semantic = await semanticCandidates(statements.map((s) => s.statement)).catch((e) => { console.warn('semantic search skipped', String(e?.message || e).slice(0, 120)); return null; });
+  if (semantic) {
+    const have = new Set(candidates.map((c) => c.id));
+    const extra = [...new Set([...semantic.values()].flatMap((m) => [...m.keys()]))].filter((id) => !have.has(id));
+    if (extra.length) candidates.push(...(await decisionsByIds(extra)).filter((d) => d.containerKey !== excludeContainerKey));
+  }
   const index = new LedgerIndex();
   for (const c of candidates) index.add(c.id, c);
   // Threshold 0 here: every relation is returned, then the admin policy decides what is flagged.
-  const raw = findConflicts(statements, index, { limit: 25, threshold: 0 });
+  const raw = findConflicts(statements, index, { limit: 25, threshold: 0, semantic });
   const bySource = new Map(statements.map((s) => [s.statement, s.source]));
   return applyPolicy(raw.map((f) => ({ ...f, newSource: bySource.get(f.newStatement) })), scopeKey, await getSettings());
 }
@@ -90,9 +99,19 @@ export async function reverseCheck(newDecisions, { excludeContainerKey = '' } = 
     const index = new LedgerIndex();
     index.add(d.id, { ...d, status: 'ACTIVE' });
     const candidates = await candidateStatements(LedgerIndex.docTerms(d), { excludeContainerKey, limit: 150 });
+    // Statements elsewhere that say the same kind of thing in other words (needs the semantic model).
+    const sims = new Map();
+    const similar = await similarStatements(d.statement, { excludeContainerKey }).catch(() => []);
+    const seenSt = new Set(candidates.map((c) => `${c.containerKey}|${c.statement}`));
+    for (const { statement: st, sim } of similar) {
+      if (!seenSt.has(`${st.containerKey}|${st.statement}`)) { candidates.push(st); seenSt.add(`${st.containerKey}|${st.statement}`); }
+      sims.set(`${st.containerKey}|${st.statement}`, sim);
+    }
     const findings = [];
     for (const st of candidates) {
-      const raw = findConflicts([st], index, { limit: 1, threshold: 0 }).map((f) => ({ ...f, newSource: st.source }));
+      const sim = sims.get(`${st.containerKey}|${st.statement}`);
+      const semantic = sim ? new Map([[st.statement, new Map([[d.id, sim]])]]) : null;
+      const raw = findConflicts([st], index, { limit: 1, threshold: 0, semantic }).map((f) => ({ ...f, newSource: st.source }));
       for (const f of applyPolicy(raw, st.scopeKey, settings)) {
         if (!f.flagged) continue;
         findings.push({ ...f, product: st.product, containerKey: st.containerKey, containerTitle: st.containerTitle, containerUrl: st.containerUrl });
@@ -114,17 +133,20 @@ export async function indexContainer({ product, id, force = false }) {
   // Gone or no longer current (trashed, archived, draft): its decisions are no longer live.
   if (!src) {
     await retractContainer(key, 'deleted');
+    await invalidateDecisionVectors();
     await refreshGateStatus([key]);
     return { retracted: 'not-found', containerKey: key };
   }
   if (src.status && src.status !== 'current') {
     await retractContainer(src.containerKey, src.status);
+    await invalidateDecisionVectors();
     return { retracted: `status-${src.status}`, containerKey: src.containerKey };
   }
 
   const settings = await getSettings();
   if (isExcluded(src.scopeKey, settings)) {
     await retractContainer(src.containerKey, 'excluded');
+    await invalidateDecisionVectors();
     return { skipped: 'excluded-scope', containerKey: src.containerKey };
   }
   const { decisions, statements, hashInput } = analyse(src);
@@ -135,6 +157,11 @@ export async function indexContainer({ product, id, force = false }) {
   }
 
   const reconciled = await reconcileContainerDecisions(src, decisions);
+  if (reconciled.inserted || reconciled.retracted || reconciled.hashed) {
+    // Give new (or newly hashed) decisions their vectors if the model is available, and tell every warm function to reload.
+    if (reconciled.inserted || reconciled.hashed) await ensureVectors(decisions.map((d) => d.statement)).catch(() => null);
+    await invalidateDecisionVectors();
+  }
   // Query budget: most pages have nothing that can contradict a decision, so do not search for candidates then,
   // and do not touch the findings table when there were no findings before and none now.
   const checkable = statements.filter(isCheckable);

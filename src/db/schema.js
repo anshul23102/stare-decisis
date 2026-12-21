@@ -1,4 +1,4 @@
-// Forge SQL schema for Precedent.
+// Forge SQL schema for Stare Decisis.
 //
 // Tables
 //   decisions       - the Decision Ledger: one row per decision found in a page, issue or comment
@@ -124,6 +124,15 @@ const ADD_AUDIT_TS = `ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS ts_ms BIGIN
 const ADD_AUDIT_PREV = `ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS prev_hash VARCHAR(64)`;
 const ADD_AUDIT_HASH = `ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS row_hash VARCHAR(64)`;
 const ADD_DECISION_FACETS = `ALTER TABLE decisions ADD COLUMN IF NOT EXISTS facets TEXT`;
+const CREATE_VECTORS = `CREATE TABLE IF NOT EXISTS vectors (
+  text_hash VARCHAR(64) PRIMARY KEY,
+  ver VARCHAR(8) NOT NULL,
+  vec VARCHAR(600) NOT NULL,
+  created_at DATETIME NOT NULL
+)`;
+const ADD_DECISION_HASH = `ALTER TABLE decisions ADD COLUMN IF NOT EXISTS statement_hash VARCHAR(64)`;
+const IDX_DECISION_HASH = `CREATE INDEX IF NOT EXISTS idx_decisions_hash ON decisions (statement_hash)`;
+const IDX_STATEMENTS_HASH = `CREATE INDEX IF NOT EXISTS idx_statements_hash ON statements (statement_hash)`;
 const IDX_FINDINGS_STATE = `CREATE INDEX IF NOT EXISTS idx_findings_state ON findings (state, score)`;
 
 export const migrations = migrationRunner
@@ -148,7 +157,11 @@ export const migrations = migrationRunner
   .enqueue('v019_audit_prev_hash', ADD_AUDIT_PREV)
   .enqueue('v020_audit_row_hash', ADD_AUDIT_HASH)
   .enqueue('v021_idx_findings_state', IDX_FINDINGS_STATE)
-  .enqueue('v022_decision_facets', ADD_DECISION_FACETS);
+  .enqueue('v022_decision_facets', ADD_DECISION_FACETS)
+  .enqueue('v023_vectors', CREATE_VECTORS)
+  .enqueue('v024_decision_hash', ADD_DECISION_HASH)
+  .enqueue('v025_idx_decision_hash', IDX_DECISION_HASH)
+  .enqueue('v026_idx_statements_hash', IDX_STATEMENTS_HASH);
 
 /**
  * Apply pending migrations. Retries for up to 60 s to ride out the per-install DDL rate limit;
@@ -160,7 +173,7 @@ export async function runMigrations() {
   while (Date.now() < deadline) {
     try {
       const applied = await migrations.run();
-      console.log('Precedent migrations applied:', applied);
+      console.log('Stare Decisis migrations applied:', applied);
       return applied;
     } catch (error) {
       lastError = error;
@@ -171,12 +184,12 @@ export async function runMigrations() {
   throw lastError;
 }
 
-const SCHEMA_FLAG = 'schema:applied:v022';
+const SCHEMA_FLAG = 'schema:applied:v026';
 const migrationQueue = new Queue({ key: 'precedent-migrations' });
 
 /** Thrown to user-facing code while the database is still being brought up to date in the background. */
 export class SchemaNotReady extends Error {
-  constructor() { super('Precedent is finishing a database update.'); this.name = 'SchemaNotReady'; }
+  constructor() { super('Stare Decisis is finishing a database update.'); this.name = 'SchemaNotReady'; }
 }
 
 /**

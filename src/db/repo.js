@@ -27,6 +27,7 @@ export function rowToDecision(r) {
     subjectTerms: j(r.subject_terms),
     quantities: j(r.quantities),
     facets: j(r.facets, {}),
+    statementHash: r.statement_hash,
     confidence: Number(r.confidence),
     source: r.source,
     status: r.status,
@@ -129,7 +130,7 @@ export async function reconcileContainerDecisions(meta, extracted) {
   const existing = await decisionsForContainer(meta.containerKey);
   const byHash = new Map(existing.map((d) => [sha(d.statement), d]));
   const seen = new Set();
-  const result = { inserted: 0, retracted: 0, kept: 0, decisions: [], insertedIds: [] };
+  const result = { inserted: 0, retracted: 0, kept: 0, hashed: 0, decisions: [], insertedIds: [] };
   const ts = nowSql();
 
   for (const d of extracted) {
@@ -144,6 +145,12 @@ export async function reconcileContainerDecisions(meta, extracted) {
           .bindParams((meta.title || '').slice(0, 500), (meta.url || '').slice(0, 1000), ts, prev.id).execute();
         prev.containerTitle = meta.title; prev.containerUrl = meta.url;
       }
+      // Decisions stored before statement hashes existed get theirs now (semantic search joins on it).
+      if (!prev.statementHash) {
+        await sql.prepare(`UPDATE decisions SET statement_hash = ? WHERE id = ?`).bindParams(h, prev.id).execute();
+        prev.statementHash = h;
+        result.hashed++;
+      }
       // A statement that reappears after being retracted becomes active again.
       if (prev.status === 'RETRACTED') {
         await sql.prepare(`UPDATE decisions SET status = 'ACTIVE', updated_at = ? WHERE id = ?`).bindParams(ts, prev.id).execute();
@@ -157,15 +164,15 @@ export async function reconcileContainerDecisions(meta, extracted) {
     await sql
       .prepare(`INSERT INTO decisions (id, statement, polarity, chosen, rejected, subject_terms, quantities, confidence, source,
                 status, product, container_id, container_key, container_title, container_url, scope_key, local_id, heading,
-                owner_account_id, decided_at, facets, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+                owner_account_id, decided_at, facets, statement_hash, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .bindParams(
         id, d.statement.slice(0, 4000), d.polarity, JSON.stringify(d.chosen || []).slice(0, 500),
         JSON.stringify(d.rejected || []).slice(0, 500), JSON.stringify((d.subjectTerms || []).slice(0, 24)).slice(0, 1000),
         JSON.stringify(d.quantities || []).slice(0, 500), d.confidence ?? 0.7, d.source,
         meta.product, meta.containerId, meta.containerKey, (meta.title || '').slice(0, 500), (meta.url || '').slice(0, 1000),
         meta.scopeKey || null, d.localId || null, (d.evidence?.heading || '').slice(0, 500),
-        d.ownerAccountId || meta.ownerAccountId || null, d.decidedAt || meta.decidedAt || ts, JSON.stringify(d.facets || {}).slice(0, 2000), ts, ts,
+        d.ownerAccountId || meta.ownerAccountId || null, d.decidedAt || meta.decidedAt || ts, JSON.stringify(d.facets || {}).slice(0, 2000), h, ts, ts,
       )
       .execute();
     await writeTerms(id, d);
@@ -608,4 +615,89 @@ export async function health() {
       dismissedShare: reviewed ? Math.round(((fs.DISMISSED || 0) / reviewed) * 100) : null },
     audit: await verifyAuditTrail(),
   };
+}
+
+
+// ------------------------------------------------------------------ vectors (semantic search)
+/** Hashes (of the given list) that have no vector of this version yet. */
+export async function missingVectorHashes(hashes, ver) {
+  if (!hashes.length) return [];
+  const have = new Set();
+  for (let i = 0; i < hashes.length; i += 200) {
+    const chunk = hashes.slice(i, i + 200);
+    const res = await sql.prepare(`SELECT text_hash FROM vectors WHERE ver = ? AND text_hash IN (${chunk.map(() => '?').join(', ')})`)
+      .bindParams(ver, ...chunk).execute();
+    for (const x of res.rows) have.add(x.text_hash);
+  }
+  return hashes.filter((h) => !have.has(h));
+}
+
+export async function putVectors(rows, ver) {
+  const ts = nowSql();
+  for (let i = 0; i < rows.length; i += 50) {
+    const chunk = rows.slice(i, i + 50);
+    await sql
+      .prepare(`INSERT INTO vectors (text_hash, ver, vec, created_at) VALUES ${chunk.map(() => '(?, ?, ?, ?)').join(', ')}
+                ON DUPLICATE KEY UPDATE ver = VALUES(ver), vec = VALUES(vec)`)
+      .bindParams(...chunk.flatMap((r) => [r.hash, ver, r.vec, ts]))
+      .execute();
+  }
+}
+
+/** Stored vectors for these hashes (base64), as a Map. */
+export async function vectorsByHashes(hashes, ver) {
+  const out = new Map();
+  for (let i = 0; i < hashes.length; i += 200) {
+    const chunk = hashes.slice(i, i + 200);
+    const res = await sql.prepare(`SELECT text_hash, vec FROM vectors WHERE ver = ? AND text_hash IN (${chunk.map(() => '?').join(', ')})`)
+      .bindParams(ver, ...chunk).execute();
+    for (const x of res.rows) out.set(x.text_hash, x.vec);
+  }
+  return out;
+}
+
+/** Every active decision that has a vector: the corpus semantic search compares against. */
+export async function activeDecisionVectors(ver, limit = 6000) {
+  const res = await sql
+    .prepare(`SELECT d.id, v.vec FROM decisions d JOIN vectors v ON v.text_hash = d.statement_hash AND v.ver = ?
+              WHERE d.status = 'ACTIVE' LIMIT ${Number(limit) | 0}`)
+    .bindParams(ver).execute();
+  return res.rows.map((x) => ({ id: x.id, vec: x.vec }));
+}
+
+export async function decisionsByIds(ids) {
+  if (!ids.length) return [];
+  const res = await sql.prepare(`SELECT * FROM decisions WHERE status = 'ACTIVE' AND id IN (${ids.map(() => '?').join(', ')})`)
+    .bindParams(...ids).execute();
+  return res.rows.map(rowToDecision);
+}
+
+/** Active decisions that have no vector yet (inserted before the model was available, or before this feature). */
+export async function decisionsMissingVectors(ver, limit = 100) {
+  const res = await sql
+    .prepare(`SELECT d.id, d.statement, d.statement_hash FROM decisions d
+              LEFT JOIN vectors v ON v.text_hash = d.statement_hash AND v.ver = ?
+              WHERE d.status = 'ACTIVE' AND v.text_hash IS NULL LIMIT ${Number(limit) | 0}`)
+    .bindParams(ver).execute();
+  return res.rows;
+}
+
+/** A page of stored statements with their vectors, for the reverse check. Keyset pagination on id. */
+export async function statementVectorPage(ver, afterId = '', excludeContainerKey = '', limit = 500) {
+  const res = await sql
+    .prepare(`SELECT s.id, s.container_key, s.product, s.container_title, s.container_url, s.scope_key, s.payload, v.vec
+              FROM statements s JOIN vectors v ON v.text_hash = s.statement_hash AND v.ver = ?
+              WHERE s.id > ? AND s.container_key <> ? ORDER BY s.id LIMIT ${Number(limit) | 0}`)
+    .bindParams(ver, afterId, excludeContainerKey).execute();
+  return res.rows.map((r) => ({ id: r.id, vec: r.vec,
+    statement: { ...j(r.payload, {}), containerKey: r.container_key, product: r.product, containerTitle: r.container_title, containerUrl: r.container_url, scopeKey: r.scope_key } }));
+}
+
+/** Decisions stored before statement hashes existed get theirs (Forge SQL does not allow SHA2 in queries, so it is done here). */
+export async function backfillDecisionHashes(limit = 200) {
+  const res = await sql.prepare(`SELECT id, statement FROM decisions WHERE statement_hash IS NULL LIMIT ${Number(limit) | 0}`).execute();
+  for (const r of res.rows) {
+    await sql.prepare(`UPDATE decisions SET statement_hash = ? WHERE id = ?`).bindParams(sha(r.statement), r.id).execute();
+  }
+  return res.rows.length;
 }

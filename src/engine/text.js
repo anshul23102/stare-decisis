@@ -103,7 +103,7 @@ const PHRASES = [
   [/azure\s+(?:ad|active\s+directory)|entra(?:\s+id)?/g, 'azure-ad'], [/react\s+native/g, 'react-native'],
   [/(?:two|2)[\s-]weeks?|every\s+(?:two|other)\s+weeks?|bi-?weekly/g, 'fortnightly'],
   [/remote[\s-]first|fully\s+remote|work\s+from\s+anywhere/g, 'remote'], [/return\s+to\s+(?:the\s+)?office|in[\s-]office|on[\s-]site/g, 'office'],
-  [/free\s+tiers?/g, 'free-tier'], [/single\s+sign[\s-]on/g, 'sso'], [/cloud\s+run/g, 'cloud-run'], [/app\s+engine/g, 'app-engine'],
+  [/free\s+tiers?/g, 'free-tier'], [/single\s+sign[\s-]?on/g, 'sso'], [/cloud\s+run/g, 'cloud-run'], [/app\s+engine/g, 'app-engine'],
   [/service\s+now/g, 'servicenow'], [/jira\s+service\s+management|jsm/g, 'jira-service-management'],
 ];
 
@@ -133,9 +133,11 @@ export function words(text) {
 }
 
 /** Content terms: canonicalized, stop-worded, stemmed. */
+// "Sign in with X" and "X for login" are about single sign-on. Done here and not in words(), which the meaning model reads.
+const SIGN_IN = /\b(?:sign|log)(?:s|ging|ing)?[\s-]?in\b(?=\s*(?:$|[.,;:)]|with\b|to\b|for\b|via\b|through\b|using\b|page\b|is\b|will\b))/gi;
 export function terms(text) {
   const out = [];
-  for (const w of words(text)) {
+  for (const w of words(String(text || '').replace(SIGN_IN, 'sso'))) {
     const c = canonical(w);
     // Stopwords are judged on the raw token: "golang" and "ms-teams" canonicalise to go / teams but are products.
     if (STOPWORDS.has(w) || (STOPWORDS.has(c) && !PRODUCT_MARKERS.has(w)) || c.length < 2 || /^\d+$/.test(c)) continue;
@@ -175,10 +177,12 @@ export function jaccard(a, b) {
 }
 
 const NUMBER_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, sixty: 60, ninety: 90, hundred: 100 };
-const UNIT_RE = /^(days?\s+a\s+week|business\s+days?|days?|weeks?|months?|years?|hours?|minutes?|seconds?|percent|%|[a-z]{3,})/;
+const UNIT_RE = /^(days?\s+a\s+week|business\s+days?|days?|weeks?|months?|years?|hours?|minutes?|seconds?|percent|%|[kmgt]b|[a-z]{3,})/;
 const NOT_UNITS = new Set(['and', 'or', 'of', 'the', 'to', 'for', 'per', 'a', 'an', 'in', 'on', 'at', 'by', 'with', 'from', 'more', 'less', 'times', 'am', 'pm', 'st', 'nd', 'rd', 'th']);
 // Time units on one scale (days), so "2 weeks" and "14 days" are the same amount.
 const TIME_DAYS = { second: 1 / 86400, minute: 1 / 1440, hour: 1 / 24, day: 1, week: 7, month: 30, year: 365 };
+
+const DATA_GB = { kb: 1e-6, mb: 1e-3, gb: 1, tb: 1000 };
 
 /** Do two numeric commitments disagree? null when they cannot be compared (different kinds of unit). */
 export function quantitiesDiffer(a, b) {
@@ -191,7 +195,9 @@ export function quantitiesDiffer(a, b) {
 export function quantities(text) {
   const out = [];
   // A number that numbers a thing ("line 3", "phase 2", "version 4") is a label, not a quantity.
-  const t = String(text || '').toLowerCase().replace(/\b(?:line|phase|tier|level|step|section|chapter|page|version|sprint|figure|table|item|ward|floor|zone|plant|site|store|unit|squad|stage|priority|severity|sev|rev|release)\s*#?\d+(?:\.\d+)*/g, ' ');
+  const t = String(text || '').toLowerCase().replace(/\b(?:line|phase|tier|level|step|section|chapter|page|version|sprint|figure|table|item|ward|floor|zone|plant|site|store|unit|squad|stage|priority|severity|sev|rev|release)\s*#?\d+(?:\.\d+)*/g, ' ')
+    // "a 30-day trial" and "a two-month trial" state amounts just as "30 days" does
+    .replace(/\b(\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|sixty|ninety)-(second|minute|hour|day|week|month|year)s?\b/g, '$1 $2s');
   // (?<![a-z0-9]) keeps identifiers such as P2, V2, Sev1 and L3 from being read as the number 2, 2, 1 and 3
   const re = /(\$|€|£)?\s*(?<![a-z0-9])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|sixty|ninety|hundred)\s*(%|(?:(?:business|working|calendar|consecutive)\s+)?[a-z]+(?:\s+(?:a|per)\s+week|\s+days?)?)?/g;
   let m;
@@ -207,6 +213,7 @@ export function quantities(text) {
       if (/^(?:dollar|euro|pound|usd|eur|gbp|inr|rupee|cent)/.test(unit)) unit = 'money';
     }
     const q = { value, unit };
+    if (DATA_GB[unit] !== undefined) { q.value = value * DATA_GB[unit]; q.unit = 'gb'; }
     if (TIME_DAYS[unit] !== undefined) q.days = value * TIME_DAYS[unit];
     out.push(q);
   }

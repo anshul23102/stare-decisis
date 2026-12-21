@@ -1,0 +1,45 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { relate } from '../src/engine/conflict.js';
+import { extractFromSentence } from '../src/engine/extract.js';
+import { quantities } from '../src/engine/text.js';
+
+const D = (t) => extractFromSentence(t, { native: true });
+const clash = (nu, old, sim = 0.6) => ['CONFLICT', 'REVERSAL'].includes(relate(D(nu), D(old), { sim }).relation);
+const yes = (nu, old) => assert.equal(clash(nu, old), true, `should conflict: ${nu} / ${old}`);
+const no = (nu, old) => assert.equal(clash(nu, old), false, `should not conflict: ${nu} / ${old}`);
+
+test('amounts written with a hyphen and data sizes are read', () => {
+  assert.equal(quantities('a 30-day trial')[0].days, 30);
+  assert.equal(quantities('a two-month trial')[0].days, 60);
+  assert.equal(quantities('1 TB of storage')[0].value, 1000);
+});
+test('a limit is broken by more, not by less', () => {
+  yes('Acme will get a 30-day Enterprise trial', 'Enterprise trials are capped at 14 days');
+  no('Acme will get a 7-day Enterprise trial', 'Enterprise trials are capped at 14 days');
+  no('Audit logs are kept for 10 years', 'Audit logs are kept for at least 7 years');
+  no('Discounts of 10% are approved by the sales manager', 'Discounts above 20% need CFO approval');
+  no('A 35% discount for Acme has CFO approval', 'Discounts above 20% need CFO approval');
+});
+test('numbers about different things do not clash', () => {
+  no('Starter trials run for 30 days', 'Enterprise trials are capped at 14 days');
+  no('Phones are replaced every 2 years', 'Laptops are replaced every 4 years');
+  no('Monthly plans are refundable within 7 days', 'Annual plans are refundable only within 30 days of purchase');
+  no('Customer accounts are created within 2 days', 'Customer accounts are deleted after 12 months of inactivity');
+});
+test('doing what was forbidden', () => {
+  yes('We will share customer emails with our marketing vendor', 'We do not share customer data with third-party marketing vendors');
+  no('Customer data is shared with the support team', 'We do not share customer data with third-party marketing vendors');
+  yes('Give the design contractors access to the HR system', 'Contractors must not have access to the HR system');
+  no('Contractors have access to the design system', 'Contractors must not have access to the HR system');
+});
+test('going around the only route, days, rhythm and permissions', () => {
+  yes('The contract will be signed in Adobe Sign', 'Contracts are signed only through DocuSign');
+  no('The supplier contract is reviewed by Legal', 'Contracts are signed only through DocuSign');
+  yes('Customer support will also run on Saturdays', 'Customer support is available on weekdays only');
+  yes('Marketing emails go out every day in December', 'Marketing emails are sent at most twice a week');
+  no('One marketing email is sent every week', 'Marketing emails are sent at most twice a week');
+  yes('Working from abroad is not allowed', 'Employees may work from abroad for up to 20 days a year');
+  yes('We recorded the customer interview without consent', 'Customer interviews are never recorded without written consent');
+  no('Employees may access the production database through the bastion host', 'Contractors are not allowed to access the production database');
+});

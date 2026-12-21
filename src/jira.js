@@ -133,6 +133,24 @@ export async function setGateProperty(issueKey, open) {
   if (!res.ok && res.status !== 404) console.warn('gate property update failed', issueKey, res.status);
 }
 
+// ---- "Suggest a fix" (read and written as the clicking user, so Jira enforces their edit permission)
+export async function readIssueForEdit(issueKey) {
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}?fields=summary,description`);
+  if (!res.ok) return { ok: false, status: res.status };
+  const { fields } = await res.json();
+  return { ok: true, summary: fields?.summary || '', description: fields?.description || null };
+}
+
+/** Update fields of a work item; returns the HTTP status. */
+export async function writeIssueFields(issueKey, fields) {
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ fields }),
+  });
+  return res.status;
+}
+
 // ---- sample content (created as the clicking user)
 async function ok(res, what) {
   if (!res.ok) throw new Error(`${what}: ${res.status} ${(await res.text()).slice(0, 300)}`);

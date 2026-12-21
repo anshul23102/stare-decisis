@@ -85,6 +85,59 @@ export function WhyButton({ id, label = 'Why?' }) {
   );
 }
 
+/** "Suggest a fix": shows the exact change, applies it as the clicking person, and offers undo. */
+export function FixButton({ id, onDone, appearance = 'primary' }) {
+  const [open, setOpen] = useState(false);
+  const [data, setData] = useState(null);
+  const [step, setStep] = useState('preview'); // preview | applied | undone
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const run = async (name, payload, then) => {
+    setBusy(true); setError(null);
+    try { const r = await call(name, payload); if (r?.error) setError(r.error); else then(r); } catch (e) { setError(String(e?.message || e)); } finally { setBusy(false); }
+  };
+  const show = () => { setOpen(true); setStep('preview'); setData(null); run('previewFix', { id }, setData); };
+  // The list is refreshed only on close, so Undo stays within reach after applying.
+  const close = async () => { setOpen(false); if (step !== 'preview') await onDone?.(step); };
+  return (
+    <>
+      <Button appearance={appearance} onClick={show}>Suggest a fix</Button>
+      <ModalTransition>
+        {open ? (
+          <Modal onClose={close}>
+            <ModalHeader><ModalTitle>{step === 'applied' ? 'Fixed' : step === 'undone' ? 'Change undone' : 'Suggested fix'}</ModalTitle></ModalHeader>
+            <ModalBody>
+              <Stack space="space.200">
+                {!data && !error ? <Spinner label="Working out the change" /> : null}
+                {data && step === 'preview' ? (
+                  <>
+                    <Stack space="space.050"><Text><Strong>Now</Strong></Text><Quote>{data.before}</Quote></Stack>
+                    <Stack space="space.050"><Text><Strong>After</Strong></Text><Quote>{data.after}</Quote></Stack>
+                    <Text>Changes {data.changes.map((c) => `“${c.from}” to “${c.to}”`).join(' and ')}, to match the earlier decision:</Text>
+                    <Quote>{data.decision}</Quote>
+                    {data.checkReason ? <SectionMessage appearance="warning" title="Check the reason too"><Text>The sentence explains the old choice. Its reason may need rewriting by hand.</Text></SectionMessage> : null}
+                    <Text size="small">Only this sentence changes. It is saved under your name in the {data.where} history.</Text>
+                  </>
+                ) : null}
+                {data && step === 'applied' ? <SectionMessage appearance="success" title={`The ${data.where} now matches the decision`}><Quote>{data.after}</Quote></SectionMessage> : null}
+                {data && step === 'undone' ? <SectionMessage appearance="information" title="The original sentence is back"><Quote>{data.before}</Quote></SectionMessage> : null}
+                {error ? <SectionMessage appearance="error" title={step === 'applied' ? 'Could not undo' : 'No change was made'}><Text>{error}</Text></SectionMessage> : null}
+              </Stack>
+            </ModalBody>
+            <ModalFooter>
+              <ButtonGroup>
+                {data && step === 'applied' ? <Button onClick={() => run('undoFix', { id }, () => setStep('undone'))} isDisabled={busy}>{busy ? 'Undoing…' : 'Undo'}</Button> : null}
+                <Button appearance="subtle" onClick={close} isDisabled={busy}>{step === 'preview' ? 'Cancel' : 'Done'}</Button>
+                {data && step === 'preview' ? <Button appearance="primary" onClick={() => run('applyFix', { id, after: data.after }, () => setStep('applied'))} isDisabled={busy}>{busy ? 'Applying…' : 'Apply this change'}</Button> : null}
+              </ButtonGroup>
+            </ModalFooter>
+          </Modal>
+        ) : null}
+      </ModalTransition>
+    </>
+  );
+}
+
 /** One conflict card: what this content says, what was decided, where, by whom, and what to do. */
 export function FindingCard({ finding, onChanged }) {
   const [busy, setBusy] = useState(null);
@@ -142,7 +195,7 @@ export function FindingCard({ finding, onChanged }) {
         <Text size="small">Confidence {Math.round(finding.score * 100)}%.</Text>
         {finding.learned ? <Text size="small">Based on {finding.learned.basedOn} reviews on this site, warnings like this turn out to be real about {finding.learned.p}% of the time.</Text> : null}
         {error ? <Text size="small">Could not save: {error}</Text> : null}
-        <Inline><WhyButton id={finding.id} /></Inline>
+        <ButtonGroup>{finding.fixable ? <FixButton id={finding.id} onDone={onChanged} /> : null}<WhyButton id={finding.id} /></ButtonGroup>
       </Stack>
     </SectionMessage>
   );
@@ -227,6 +280,7 @@ export function CheckBox() {
                 <Stack space="space.100">
                   <RelationLozenge relation={f.relation} />
                   <Quote>{f.decision.statement}</Quote>
+                  {f.suggestedRewrite ? <Text><Strong>Write instead:</Strong> {f.suggestedRewrite}</Text> : null}
                   <Text size="small">{f.reason} {f.decision.url ? <Link href={f.decision.url} openNewTab>{f.decision.title}</Link> : f.decision.title}</Text>
                 </Stack>
               </SectionMessage>

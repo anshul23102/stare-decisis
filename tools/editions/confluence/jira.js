@@ -10,3 +10,5 @@ export async function prepareSampleProject() { return null; }
 export async function createSampleIssue() { return null; }
 export async function findIssueBySummary() { return null; }
 export async function deleteIssue() { return false; }
+export async function readIssueForEdit() { return { ok: false, status: 404 }; }
+export async function writeIssueFields() { return 404; }

@@ -10,7 +10,7 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { rovo } from '@forge/bridge';
 import { call } from './api.js';
-import { AGENT, CheckBox, Empty, Quote, WhyButton, formatDate } from './shared.jsx';
+import { AGENT, CheckBox, Empty, Quote, FixButton, WhyButton, formatDate } from './shared.jsx';
 
 const pad = xcss({ paddingBlock: 'space.200' });
 const card = xcss({ backgroundColor: 'color.background.neutral.subtle', borderRadius: 'border.radius', padding: 'space.200' });
@@ -158,6 +158,7 @@ function ConflictInbox({ onChanged }) {
       </Stack> },
       { key: 'why', content: <Stack space="space.050"><Lozenge appearance={c.relation === 'REVERSAL' ? 'removed' : 'moved'}>{c.relation === 'REVERSAL' ? 'Reverses' : 'Conflicts'}</Lozenge><Text size="small">{c.explain ? c.explain.confidence.label : `${Math.round(c.score * 100)}%`}</Text><Text size="small">{c.reason}</Text>{c.learned ? <Text size="small">Real here about {c.learned.p}% of the time ({c.learned.basedOn} reviews).</Text> : null}{c.explain ? <Text size="small"><Strong>Next:</Strong> {c.explain.nextSteps[0]}</Text> : null}</Stack> },
       { key: 'actions', content: <ButtonGroup>
+        {c.fixable ? <FixButton id={c.id} appearance="default" onDone={() => { loadPage(0, false); onChanged(); }} /> : null}
         <Button onClick={() => judge(c.id, 'acknowledgeFinding')} isDisabled={busy === c.id}>Known, keep it</Button>
         <Button appearance="subtle" onClick={() => judge(c.id, 'dismissFinding')} isDisabled={busy === c.id}>Not a conflict</Button>
         <WhyButton id={c.id} />

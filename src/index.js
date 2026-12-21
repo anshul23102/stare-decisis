@@ -31,6 +31,7 @@ import { maskOptions } from './semantic/mask.js';
 import { fitSiteModel, predict, describe } from './engine/learn.js';
 import { filterVisible } from './access.js';
 import { decisionContext } from './twg.js';
+import { fixFor, previewFix, applyFix, undoFix } from './fixes.js';
 import { seedPrepare, seedStep, sampleItems, removeSample } from './demo.js';
 import { laneFor } from './lanes.js';
 import { semanticSearch, invalidateDecisionVectors, ensureVectors, backfillDecisionVectors } from './semantic/index.js';
@@ -260,6 +261,7 @@ function shapeFinding(f) {
       status: f.decision_status,
       containerKey: null,
     },
+    fixable: ['OPEN', 'ACKNOWLEDGED'].includes(f.state) && f.decision_status === 'ACTIVE' && !!fixFor(f.statement, f.decision_statement),
     containerKey: f.container_key,
     containerTitle: f.container_title || null,
     containerUrl: f.container_url || null,
@@ -304,6 +306,7 @@ async function checkFreeText(accountId, text) {
   const results = await checkStatements(statements);
   const shaped = results.map((f) => ({
     relation: f.relation, score: f.score, reason: f.reason, flagged: f.flagged, statement: f.newStatement,
+    suggestedRewrite: f.flagged ? fixFor(f.newStatement, f.existingStatement)?.after || null : null,
     decision: { id: f.decisionId, statement: f.existingStatement, title: f.existing.containerTitle, url: f.existing.containerUrl,
       containerKey: f.existing.containerKey, ownerAccountId: f.existing.ownerAccountId, decidedAt: f.existing.decidedAt },
   }));
@@ -396,6 +399,11 @@ async function judgeFinding(id, state, context, note) {
 }
 define('acknowledgeFinding', async ({ payload, context }) => judgeFinding(payload.id, 'ACKNOWLEDGED', context, payload.note));
 define('dismissFinding', async ({ payload, context }) => judgeFinding(payload.id, 'DISMISSED', context, payload.note));
+
+/** "Suggest a fix": the person sees the exact change first, applies it as themselves, and can undo it. */
+define('previewFix', async ({ payload, context }) => previewFix(payload?.id, context));
+define('applyFix', async ({ payload, context }) => applyFix(payload?.id, String(payload?.after || ''), context));
+define('undoFix', async ({ payload, context }) => undoFix(payload?.id, context));
 
 /** Site-wide inbox of open conflicts, best first; both the page or issue and the decision must be visible to the user. */
 define('exportLedger', async ({ payload, context }) => {
@@ -588,7 +596,7 @@ async function actionListOpenConflictsImpl(payload, context) {
     conflicts: visible.map((c) => ({
       id: c.id, relation: c.relation, confidence: c.score, reason: c.reason,
       assessment: c.explain.confidence.label, why: c.explain.points, nextSteps: c.explain.nextSteps,
-      whatItSays: c.statement, where: c.containerKey,
+      whatItSays: c.statement, where: c.containerKey, suggestedRewrite: fixFor(c.statement, c.decision.statement)?.after || null,
       earlierDecision: { id: c.decision.id, statement: c.decision.statement, source: c.decision.title, url: c.decision.url },
     })),
     note: 'These are open conflicts between current content and active decisions, strongest first.',

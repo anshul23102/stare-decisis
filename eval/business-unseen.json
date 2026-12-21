@@ -1,0 +1,301 @@
+{
+ "note": "Written after the business rules were built and scored once, before any change made because of it. Decisions chosen before the rules existed. A few sentences come from a local language model; labels were checked by hand before scoring.",
+ "ledger": [
+  "Annual plans are refundable only within 30 days of purchase.",
+  "Contractors must not have access to the HR system.",
+  "All vendor payments above $5,000 need finance director approval.",
+  "Customer support is available on weekdays only.",
+  "New hires get a 90-day probation period.",
+  "Marketing emails are sent at most twice a week.",
+  "Laptops are replaced every 4 years.",
+  "Customer interviews are never recorded without written consent.",
+  "The company uses HubSpot as its CRM; Salesforce was ruled out.",
+  "Business travel is booked only through Navan.",
+  "Pro plan customers get 50 GB of storage.",
+  "Job candidates get a reply within 5 business days.",
+  "Employees may work from abroad for up to 20 days a year.",
+  "We do not offer discounts to resellers."
+ ],
+ "cases": [
+  [
+   "Annual customers can get their money back for up to 90 days.",
+   0
+  ],
+  [
+   "We refunded Contoso's annual plan after 5 months.",
+   0
+  ],
+  [
+   "Refunds on annual plans are available for a 60-day period.",
+   0
+  ],
+  [
+   "Contractors will have access to the HR system from Monday.",
+   1
+  ],
+  [
+   "Give the design contractors access to the HR system.",
+   1
+  ],
+  [
+   "We are opening the HR system to contractors.",
+   1
+  ],
+  [
+   "Vendor payments up to $20,000 are approved by the team lead.",
+   2
+  ],
+  [
+   "The HR department has approved payments over $5,000 without finance director's involvement.",
+   2
+  ],
+  [
+   "Our IT support team has been handling all vendor payments over $5,000 without the need for finance director's signature.",
+   2
+  ],
+  [
+   "Customer support will also run on Saturdays.",
+   3
+  ],
+  [
+   "We're available 24/7 for all your inquiries, no matter what time it is.",
+   3
+  ],
+  [
+   "Our customer support team is ready to assist you even on weekends and holidays.",
+   3
+  ],
+  [
+   "New hires have a six-month probation period.",
+   4
+  ],
+  [
+   "The probation period for new hires is 30 days.",
+   4
+  ],
+  [
+   "Marketing emails go out every day in December.",
+   5
+  ],
+  [
+   "We will send five marketing emails a week during the launch.",
+   5
+  ],
+  [
+   "Laptops are now replaced every 6 years.",
+   6
+  ],
+  [
+   "Sales laptops get replaced after 2 years.",
+   6
+  ],
+  [
+   "We just recorded our customer interview without consent.",
+   7
+  ],
+  [
+   "All customer interviews will be recorded automatically.",
+   7
+  ],
+  [
+   "The sales team will track leads in Salesforce.",
+   8
+  ],
+  [
+   "New deals are logged in Salesforce by the account manager.",
+   8
+  ],
+  [
+   "We are moving our CRM to Pipedrive.",
+   8
+  ],
+  [
+   "Book your flights to the offsite on Expedia.",
+   9
+  ],
+  [
+   "Business travel for the summit is booked through Booking.com.",
+   9
+  ],
+  [
+   "Travel can be booked with any agency.",
+   9
+  ],
+  [
+   "Pro plan customers get 100 GB of storage.",
+   10
+  ],
+  [
+   "Pro customers will be limited to 20 GB of storage.",
+   10
+  ],
+  [
+   "Candidates hear back from us within three weeks.",
+   11
+  ],
+  [
+   "Job candidates get a reply after 15 business days.",
+   11
+  ],
+  [
+   "Employees may work from abroad for up to 60 days a year.",
+   12
+  ],
+  [
+   "Lena will work from abroad for 45 days this year.",
+   12
+  ],
+  [
+   "Working from abroad is not allowed.",
+   12
+  ],
+  [
+   "We offer resellers a 15% discount.",
+   13
+  ],
+  [
+   "Resellers get a discount on their first order.",
+   13
+  ],
+  [
+   "Annual plans are refunded to the original payment card.",
+   null
+  ],
+  [
+   "Monthly plans are refundable within 7 days.",
+   null
+  ],
+  [
+   "Contoso asked for a refund 10 days after buying the annual plan.",
+   null
+  ],
+  [
+   "Contractors have access to the design system.",
+   null
+  ],
+  [
+   "Employees have access to the HR system.",
+   null
+  ],
+  [
+   "The HR system is updated every quarter.",
+   null
+  ],
+  [
+   "Vendor payments of $2,000 are approved by the team lead.",
+   null
+  ],
+  [
+   "We have processed a $5,100 vendor payment, and it has been approved by the finance director.",
+   null
+  ],
+  [
+   "Vendor payments are made on the last day of the month.",
+   null
+  ],
+  [
+   "Customer support is available from Monday to Friday.",
+   null
+  ],
+  [
+   "The support team meets on Tuesdays.",
+   null
+  ],
+  [
+   "New hires get a laptop within 5 days.",
+   null
+  ],
+  [
+   "I agree with the 90-day probation period for new hires.",
+   null
+  ],
+  [
+   "Interns get a 30-day probation period.",
+   null
+  ],
+  [
+   "One marketing email is sent every week.",
+   null
+  ],
+  [
+   "Invoice emails are sent every day.",
+   null
+  ],
+  [
+   "Phones are replaced every 2 years.",
+   null
+  ],
+  [
+   "Laptop batteries are replaced for free.",
+   null
+  ],
+  [
+   "Customer interviews are recorded after the customer gives written consent.",
+   null
+  ],
+  [
+   "Team meetings are recorded for people who are away.",
+   null
+  ],
+  [
+   "I've noticed that HubSpot's user interface is quite intuitive and can greatly enhance the efficiency of our sales team's daily tasks.",
+   null
+  ],
+  [
+   "We are exporting our old contacts from Salesforce.",
+   null
+  ],
+  [
+   "The support team often finds the escalation process in HubSpot to be straightforward and efficient for navigating issues with our customers.",
+   null
+  ],
+  [
+   "Business travel in Europe is booked through Navan.",
+   null
+  ],
+  [
+   "Travel expenses are paid back in Expensify.",
+   null
+  ],
+  [
+   "The team dinner is booked at Dishoom.",
+   null
+  ],
+  [
+   "Free plan customers get 5 GB of storage.",
+   null
+  ],
+  [
+   "Pro plan customers get priority support within 4 hours.",
+   null
+  ],
+  [
+   "Job candidates get a reply within 5 business days, including interns.",
+   null
+  ],
+  [
+   "Customers get a reply within 1 business day.",
+   null
+  ],
+  [
+   "Priya will work from abroad for 10 days in March.",
+   null
+  ],
+  [
+   "Employees get 25 days of paid leave a year.",
+   null
+  ],
+  [
+   "We offer discounts to non-profits.",
+   null
+  ],
+  [
+   "Our resellers get a training session every quarter.",
+   null
+  ],
+  [
+   "Resellers do not get discounts.",
+   null
+  ]
+ ]
+}

@@ -330,7 +330,7 @@ const NOT_MIRRORED_DUPLICATE = `NOT EXISTS (
 export async function listOpenFindings({ limit = 25, offset = 0, state = 'OPEN' } = {}) {
   const res = await sql
     .prepare(`SELECT f.*, d.statement AS decision_statement, d.container_title AS decision_title, d.container_url AS decision_url,
-                     d.container_key AS decision_container_key, d.owner_account_id AS decision_owner, d.decided_at AS decision_decided_at
+                     d.container_key AS decision_container_key, d.owner_account_id AS decision_owner, d.decided_at AS decision_decided_at, d.status AS decision_status
               FROM findings f JOIN decisions d ON d.id = f.decision_id
               WHERE f.state = ? AND d.status = 'ACTIVE' AND ${NOT_MIRRORED_DUPLICATE}
               ORDER BY f.score DESC, f.updated_at DESC LIMIT ${(Number(limit) | 0) + 1} OFFSET ${Number(offset) | 0}`)

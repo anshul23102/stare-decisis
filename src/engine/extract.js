@@ -104,7 +104,7 @@ const ALTERNATIVE = /^(.*?)\s+(?:over|instead\s+of|rather\s+than|in\s+favou?r\s+
 const REPLACE = /\b(?:replace|replacing)\s+(.+?)\s+with\s+(.+)/i;
 const FROM_TO = /\b(?:from|off)\s+(.+?)\s+(?:to|onto)\s+(.+)/i;
 
-const HEDGES = /\b(?:(?-i:may)|if|when|whenever|hypothetically|if\s+we|unless|probably|nothing'?s\s+final|not\s+final|would|option\s+[a-z0-9]\b|maybe|perhaps|might|could|consider|considering|proposal|propose|proposed|suggest|should we|what if|tbd|to be decided|open question|\?)/i;
+const HEDGES = /\b(?:(?<!\b(?:employees?|staff|everyone|anyone|contractors?|interns?|managers?|members?|customers?|partners?|teams)\s)(?-i:may)|if|when|whenever|hypothetically|if\s+we|unless|probably|nothing'?s\s+final|not\s+final|would|option\s+[a-z0-9]\b|maybe|perhaps|might|could|consider|considering|proposal|propose|proposed|suggest|should we|what if|tbd|to be decided|open question|\?)/i;
 
 function clean(s) {
   return s.replace(/[.;!]+$/, '').replace(/\s+/g, ' ').trim();

@@ -11,6 +11,7 @@ import { terms, stem, jaccard, FAMILIES, KNOWN_OPTIONS, quantitiesDiffer } from 
 import { stanceOf, valueClash, complementaryRanges, geographiesIn, weekdaysIn } from './stance.js';
 import { compatibleOptions } from './concepts.js';
 import { inForce } from './facets.js';
+import { breaksProhibition, goesAroundRoute, usesRuledOut, releasesOnBlockedDay, amountsClash, boundOf, sameSubject, changesRole, dropsCondition, revokesPermission, dropsObligation, deniesRule, otherApprover, outsideDays, tooOften } from './commitments.js';
 
 // Mutually exclusive option families: choosing two different members of the
 // same family for the same subject is a conflict even without explicit "not".
@@ -42,7 +43,7 @@ function anySame(xs, ys) {
 const PROCESS_WORDS = new Set(['approv', 'approve', 'sign', 'off', 'offer', 'capp', 'built', 'written', 'decid', 'agre',
   'committee', 'council', 'leadership', 'cfo', 'ceo', 'cto', 'start', 'end', 'up', 'within', 'permanent', 'additional',
   'through', 'q1', 'q2', 'q3', 'q4', 'h1', 'h2', 'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august',
-  'september', 'october', 'november', 'december', 'year', 'quarter', 'month', 'week', 'day', 'days', 'revers', 'final',
+  'september', 'october', 'november', 'december', 'year', 'quarter', 'month', 'week', 'day', 'days', 'hour', 'minute', 'second', 'revers', 'final',
   'call', 'confirm', 'mandat', 'select', 'chose', 'pick', 'org', 'everyone', 'employee', 'policy', 'goes', 'go', 'back',
   'after', 'now', 'raised', 'rais', 'lower', 'chang', 'moved', 'mov', 'switch', 'review', 'infra', 'sync', 'standup', 'meet',
   'start', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'next', 'company', 'wide', 'company-wide']);
@@ -51,7 +52,7 @@ export function subjectOf(d) {
   // Only named options (Postgres, Okta) are removed from the subject; generic option text stays.
   const optWords = new Set([...(d.chosen || []), ...(d.rejected || [])].flatMap((o) => o.split(' ')).filter((w) => KNOWN_OPTIONS.has(w)));
   // Truncation stemming (first 5 chars) so retained/retention, frozen/freeze match.
-  return [...new Set((d.subjectTerms || terms(d.statement)).filter((t) => !optWords.has(t) && !PROCESS_WORDS.has(t) && !/^\d/.test(t)).map((t) => t.slice(0, 5)))];
+  return [...new Set((d.subjectTerms || terms(d.statement)).filter((t) => !optWords.has(t) && !PROCESS_WORDS.has(t) && !/^\d/.test(t) && !/^[a-z]+-(?:day|week|month|year|hour|minute)s?$/.test(t)).map((t) => t.slice(0, 5)))];
 }
 
 // ---------- BM25 index over the ledger ----------
@@ -139,8 +140,21 @@ function relateCore(nu, old, sim = 0) {
   const weakOption = (hit) => hit && !isNamed(hit[0]) && overlap < 0.2;
   // New picks what the old decision explicitly ruled out.
   let hit = anySame(nChosen, oRej);
-  if (hit) return { relation: 'REVERSAL', strength: weakOption(hit) ? 0.3 : rs, overlap,
+  if (hit) return { relation: 'REVERSAL', strength: weakOption(hit) ? 0.3 : rs, overlap, ...(isNamed(hit[0]) && overlap >= 0.12 ? { floor: 0.6 } : {}),
     reason: `Chooses "${hit[0]}", which an earlier decision ruled out.` };
+
+  // Everyday wording that breaks a rule (see commitments.js).
+  if (nu.statement && old.statement) {
+    const ruledOut = usesRuledOut(old.statement, nu.statement);
+    if (ruledOut && (overlap >= 0.05 || sim >= SEMANTIC_MIN_SIM || !/\bfor\b/i.test(old.statement))) return { relation: 'REVERSAL', strength: 0.95, floor: 0.6, overlap, reason: ruledOut.reason };
+    const broken = breaksProhibition(old.statement, nu.statement) || goesAroundRoute(old.statement, nu.statement, sim)
+      || changesRole(old.statement, nu.statement) || dropsCondition(old.statement, nu.statement) || revokesPermission(old.statement, nu.statement)
+      || dropsObligation(old.statement, nu.statement) || deniesRule(old.statement, nu.statement) || otherApprover(old.statement, nu.statement)
+      || (sameSubject(old.statement, nu.statement) && (lexical >= 0.2 || sim >= 0.5) && (outsideDays(old.statement, nu.statement) || tooOften(old.statement, nu.statement)));
+    if (broken) return { relation: 'CONFLICT', strength: 0.95, floor: 0.7, bypassOnlyFor: true, overlap, reason: broken.reason };
+    const blocked = new Set([...weekdaysIn(old.statement)].filter((d) => weekdaysIn(nu.statement).has(d)));
+    if (releasesOnBlockedDay(old.statement, nu.statement, blocked)) return { relation: 'CONFLICT', strength: 0.95, floor: 0.7, overlap, reason: 'Releases on a day when an earlier decision allows no releases.' };
+  }
 
   // New rules out what the old decision chose.
   hit = anySame(nRej, oChosen);
@@ -175,12 +189,23 @@ function relateCore(nu, old, sim = 0) {
   const topicOf = (d) => subjectOf(d).filter((t) => !GENERIC_STEMS.has(t));
   const nuTopic = topicOf(nu), oldTopic = topicOf(old);
   const sharesTopic = !nuTopic.length || !oldTopic.length || nuTopic.some((t) => oldTopic.includes(t));
-  if (sharesTopic && (lexical >= 0.2 || sim >= SEMANTIC_STRONG_SIM)) {
+  const sharedWords = nuTopic.filter((t) => oldTopic.includes(t)).length;
+  // One shared word and only a faint likeness in meaning ("Enterprise trials", "the trial of the new printer") is a coincidence.
+  const coincidence = sharedWords === 1 && lexical < 0.34 && sim > 0 && sim < 0.55;
+  const aboutSame = !nu.statement || !old.statement || sameSubject(old.statement, nu.statement);
+  if (sharesTopic && !coincidence && aboutSame && (lexical >= 0.2 || sim >= SEMANTIC_STRONG_SIM || (sharedWords >= 2 && sim >= 0.5) || (sharedWords >= 1 && sim >= 0.58))) {
+    let depends = null;
     for (const q of nu.quantities || []) {
       const o = (old.quantities || []).find((x) => quantitiesDiffer(q, x) === true);
-      if (o) return { relation: 'CONFLICT', strength: 0.8, overlap,
+      // "Capped at 14 days" is respected by 7 and broken by 30; "above 20% needs approval" says nothing about 10%.
+      const verdict = o ? amountsClash(old.statement || '', o, nu.statement || '', q, { first: o === old.quantities[0] }) : null;
+      if (verdict === 'FITS') return { relation: 'RELATED', strength: 0.2, overlap, reason: `${q.value} ${q.unit} respects the earlier decision (${o.value} ${o.unit}).` };
+      if (verdict === 'DEPENDS') { depends = { relation: 'RELATED', strength: 0.3, overlap, reason: `${q.value} ${q.unit} is past the ${o.value} ${o.unit} line in an earlier decision, so its condition applies.` }; continue; }
+      // "May work abroad up to 20 days" is a firm limit even though the permission itself is soft.
+      if (o) return { relation: 'CONFLICT', strength: 0.8, overlap, firm: !!boundOf(old.statement || ''),
         reason: `Sets ${q.value} ${q.unit} where an earlier decision set ${o.value} ${o.unit}.` };
     }
+    if (depends) return depends;
   }
 
   // Stance layer: a permission flip or a clash of weekdays, regions or licences, on a clearly shared subject.
@@ -200,7 +225,7 @@ function relateCore(nu, old, sim = 0) {
     const otherJurisdiction = geoA.size && geoB.size && [...geoA].every((g) => !geoB.has(g));
     if (clearlyShared && !otherJurisdiction) {
       // Values only clash between two positive claims: "deploy on Tuesdays" does not contradict "do not deploy on Fridays".
-      const clash = nu.polarity === old.polarity ? valueClash(nu.statement, old.statement) : null;
+      const clash = nu.polarity === old.polarity && aboutSame ? valueClash(nu.statement, old.statement) : null;
       if (clash) {
         const label = { days: 'days', regions: 'regions', licences: 'licences' }[clash.kind];
         return { relation: 'CONFLICT', strength: 0.95, floor: 0.7, bypassOnlyFor: true, overlap, reason: `Names ${label} ${clash.b.join(', ')} where an earlier decision named ${clash.a.join(', ')}.` };
@@ -242,11 +267,12 @@ export const TIER_TERMS = new Set(['free', 'basic', 'starter', 'premium', 'pro',
 // Scope words come in separate kinds, and each kind is compared on its own: "payments SDK" and "payments API" share a subsystem but are
 // different kinds of artifact; "billing service" and "analytics warehouse" are different subsystems.
 export const PEOPLE_TERMS = new Set(['employee', 'contractor', 'partner', 'vendor', 'customer', 'intern', 'admin', 'student',
-  'marketing', 'finance', 'sales', 'legal', 'engineering', 'analytics', 'internal', 'external', 'staging', 'production']);
+  'marketing', 'finance', 'sales', 'legal', 'engineering', 'analytics', 'internal', 'external']);
+export const ENVIRONMENT_TERMS = new Set(['staging', 'production']);
 export const ARTIFACT_TERMS = new Set(['mobile', 'web', 'desktop', 'api', 'sdk', 'library', 'documentation', 'docs', 'plugin', 'cli', 'website']);
 export const SUBSYSTEM_TERMS = new Set(['billing', 'payments', 'reporting', 'warehouse', 'search', 'notifications', 'authentication', 'logging',
   'monitoring', 'checkout', 'inventory', 'catalog', 'messaging']);
-export const AUDIENCE_TERMS = new Set([...PEOPLE_TERMS, ...ARTIFACT_TERMS, ...SUBSYSTEM_TERMS]);
+export const AUDIENCE_TERMS = new Set([...PEOPLE_TERMS, ...ENVIRONMENT_TERMS, ...ARTIFACT_TERMS, ...SUBSYSTEM_TERMS]);
 
 export function relate(nu, old, { sim = 0 } = {}) {
   const nuTerms = new Set([...(nu.subjectTerms || []), ...terms(nu.statement)]);
@@ -275,16 +301,18 @@ export function relate(nu, old, { sim = 0 } = {}) {
   const bypassAudience = !!base.bypassAudience, bypassOnlyFor = !!base.bypassOnlyFor || bypassAudience;
   // Different customer tiers or audiences ("Premium customers" versus "Free customers", employees versus partners) make
   // two rules about the same topic, not a clash. Only applies when both sides name one, so it stays cautious.
-  for (const [kind, group] of bypassAudience ? [] : [['tier', TIER_TERMS], ['audience', PEOPLE_TERMS], ['artifact', ARTIFACT_TERMS], ['subsystem', SUBSYSTEM_TERMS]]) {
+  for (const [kind, group] of bypassAudience ? [] : [['tier', TIER_TERMS], ['audience', PEOPLE_TERMS], ['environment', ENVIRONMENT_TERMS], ['artifact', ARTIFACT_TERMS], ['subsystem', SUBSYSTEM_TERMS]]) {
     // A group named only as an exception ("except for contractors") is who the rule leaves out, not who it is for.
     const left = new Set([...(old.facets?.exceptions || []), ...(nu.facets?.exceptions || [])]);
     // The text pipeline stems words ("marketing" becomes "market"), so compare stems, not the words in the list.
     // "free tier" is merged into one token ("free-tier") by the text pipeline, so look inside hyphenated tokens too.
     const has = (set, t) => set.has(stem(t)) || [...set].some((x) => x.includes('-') && x.split('-').includes(t));
-    const a = [...group].filter((t) => has(oldTerms, t) && !left.has(stem(t)) && !left.has(t));
-    const b = [...group].filter((t) => has(nuTerms, t) && !left.has(stem(t)) && !left.has(t));
+    let a = [...group].filter((t) => has(oldTerms, t) && !left.has(stem(t)) && !left.has(t));
+    let b = [...group].filter((t) => has(nuTerms, t) && !left.has(stem(t)) && !left.has(t));
+    // "Enterprise trials" and "Starter trials" share the word "trial" but are about different plans.
+    if (kind === 'tier' && a.some((t) => t !== 'trial') && b.some((t) => t !== 'trial')) { a = a.filter((t) => t !== 'trial'); b = b.filter((t) => t !== 'trial'); }
     if (a.length && b.length && !a.some((t) => has(nuTerms, t))) {
-      return { relation: 'RELATED', strength: 0.2, overlap: base.overlap, reason: `These cover different ${{ tier: 'plans', audience: 'audiences', artifact: 'kinds of thing', subsystem: 'subsystems' }[kind]} (${a.join(', ')} versus ${b.join(', ')}).` };
+      return { relation: 'RELATED', strength: 0.2, overlap: base.overlap, reason: `These cover different ${{ tier: 'plans', audience: 'audiences', environment: 'environments', artifact: 'kinds of thing', subsystem: 'subsystems' }[kind]} (${a.join(', ')} versus ${b.join(', ')}).` };
     }
   }
 
@@ -310,7 +338,7 @@ export function relate(nu, old, { sim = 0 } = {}) {
 
   if (base.floor) return { ...base, strength: Math.round(base.strength * 100) / 100 };
   // A preference is weaker to contradict than a requirement.
-  factor *= MODALITY_WEIGHT[old.facets?.modality || 'WILL'] ?? 1;
+  factor *= base.firm ? 1 : MODALITY_WEIGHT[old.facets?.modality || 'WILL'] ?? 1;
   factor *= Math.sqrt(MODALITY_WEIGHT[nu.facets?.modality || 'WILL'] ?? 1);
   return { ...base, strength: Math.round(base.strength * factor * 100) / 100 };
 }

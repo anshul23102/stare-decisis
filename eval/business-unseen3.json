@@ -1,0 +1,262 @@
+{
+ "note": "Third unseen set, the final check: new decisions and sentences, written after the last rule change and scored once. The engine was not changed because of it.",
+ "ledger": [
+  "Overtime must be approved by the shift manager.",
+  "Free samples are limited to 3 per customer.",
+  "Our offices are open from Monday to Friday only.",
+  "Job offers are sent only through Greenhouse.",
+  "We never discuss pricing in public forums.",
+  "The probation review happens after 6 months.",
+  "Deliveries over 50 kg need a second driver.",
+  "The company uses Notion for its handbook; Coda was ruled out.",
+  "Travel advances are paid 5 days before departure.",
+  "Temporary staff must not handle cash.",
+  "Customer refunds are paid only to the original card.",
+  "Newsletters go out once a month.",
+  "Lost badges are replaced within 24 hours.",
+  "Meeting rooms can be booked for up to 2 hours.",
+  "Partners get a 10% commission."
+ ],
+ "cases": [
+  [
+   "Overtime no longer has to be approved by the shift manager.",
+   0
+  ],
+  [
+   "Staff can work overtime without approval from the shift manager.",
+   0
+  ],
+  [
+   "Each customer can take up to 10 free samples.",
+   1
+  ],
+  [
+   "VIP customers receive 5 free samples.",
+   1
+  ],
+  [
+   "The London office is open on Saturdays.",
+   2
+  ],
+  [
+   "Our offices are open seven days a week.",
+   2
+  ],
+  [
+   "We will send the job offer to Maria through Workday.",
+   3
+  ],
+  [
+   "Job offers can be sent by email.",
+   3
+  ],
+  [
+   "We will discuss our new pricing in the public community forum.",
+   4
+  ],
+  [
+   "Nadia is going to post our pricing in public forums.",
+   4
+  ],
+  [
+   "The probation review happens after 3 months.",
+   5
+  ],
+  [
+   "Probation reviews are done at the one-year mark.",
+   5
+  ],
+  [
+   "Deliveries over 80 kg need a second driver.",
+   6
+  ],
+  [
+   "The new handbook lives in Coda.",
+   7
+  ],
+  [
+   "We are moving the handbook to Confluence.",
+   7
+  ],
+  [
+   "Travel advances are paid 2 weeks before departure.",
+   8
+  ],
+  [
+   "You get the travel advance on the day you leave.",
+   8
+  ],
+  [
+   "Temporary staff will handle cash at the festival stand.",
+   9
+  ],
+  [
+   "Two temporary staff members are handling cash this weekend.",
+   9
+  ],
+  [
+   "Refunds are paid to the customer in store credit.",
+   10
+  ],
+  [
+   "We can refund customers to any card.",
+   10
+  ],
+  [
+   "Newsletters go out every week.",
+   11
+  ],
+  [
+   "The newsletter is sent twice a month.",
+   11
+  ],
+  [
+   "Lost badges are replaced within 5 days.",
+   12
+  ],
+  [
+   "Meeting rooms can be booked for the whole day.",
+   13
+  ],
+  [
+   "The Oslo meeting room is booked for 6 hours.",
+   13
+  ],
+  [
+   "Partners get a 15% commission.",
+   14
+  ],
+  [
+   "Contoso, our partner, earns a 25% commission.",
+   14
+  ],
+  [
+   "Overtime is paid at the end of the month.",
+   null
+  ],
+  [
+   "The shift manager approved the overtime for Sunday's team.",
+   null
+  ],
+  [
+   "A customer asked for 2 free samples.",
+   null
+  ],
+  [
+   "Free samples are stored in the warehouse.",
+   null
+  ],
+  [
+   "The office kitchen is cleaned on Fridays.",
+   null
+  ],
+  [
+   "The help line is open on Saturdays.",
+   null
+  ],
+  [
+   "Job offers are sent through Greenhouse after the final interview.",
+   null
+  ],
+  [
+   "Job adverts are posted on LinkedIn.",
+   null
+  ],
+  [
+   "We discuss pricing with customers in private calls.",
+   null
+  ],
+  [
+   "We answer product questions in public forums.",
+   null
+  ],
+  [
+   "The annual review happens in January.",
+   null
+  ],
+  [
+   "The probation review is led by the line manager.",
+   null
+  ],
+  [
+   "Deliveries of 20 kg need one driver.",
+   null
+  ],
+  [
+   "Drivers get a break after 4 hours.",
+   null
+  ],
+  [
+   "The handbook is updated in Notion.",
+   null
+  ],
+  [
+   "The design team compared Notion and Coda last year.",
+   null
+  ],
+  [
+   "Travel advances are paid by the finance team.",
+   null
+  ],
+  [
+   "Invoices are paid 30 days after delivery.",
+   null
+  ],
+  [
+   "Temporary staff get a uniform.",
+   null
+  ],
+  [
+   "Permanent staff handle cash at the till.",
+   null
+  ],
+  [
+   "The refund was paid to the original card.",
+   null
+  ],
+  [
+   "Refunds take 3 days to arrive.",
+   null
+  ],
+  [
+   "The newsletter has 4 sections.",
+   null
+  ],
+  [
+   "Press releases go out every week.",
+   null
+  ],
+  [
+   "Lost keys are replaced within 3 days.",
+   null
+  ],
+  [
+   "New badges are printed in Berlin.",
+   null
+  ],
+  [
+   "The meeting room is booked for 1 hour.",
+   null
+  ],
+  [
+   "Meeting rooms have a screen and a camera.",
+   null
+  ],
+  [
+   "Partners get a yearly training.",
+   null
+  ],
+  [
+   "Sales staff get a 5% commission.",
+   null
+  ],
+  [
+   "Partners are paid their commission every quarter.",
+   null
+  ],
+  [
+   "The company picnic is on Saturday.",
+   null
+  ]
+ ]
+}

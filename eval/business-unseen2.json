@@ -1,0 +1,286 @@
+{
+ "note": "Second unseen set: new decisions and new sentences, written after the rules were changed because of the first unseen set, scored once before any further change.",
+ "ledger": [
+  "Expense reports are due within 10 days of the trip.",
+  "Product returns are accepted only with a receipt.",
+  "Office visitors must sign in at reception.",
+  "We do not hire freelancers for client projects.",
+  "The help desk uses Zendesk; Freshdesk was rejected.",
+  "Salaries are reviewed once a year.",
+  "Press statements are approved only by the communications director.",
+  "Training budgets are capped at $1,500 per employee.",
+  "Webinars are held on Thursdays.",
+  "Customer accounts are deleted after 12 months of inactivity.",
+  "Invoices over $10,000 require two signatures.",
+  "Company cars must not be used for private trips.",
+  "The onboarding course lasts 2 weeks.",
+  "We ship orders only with DHL.",
+  "Support chat transcripts are kept for 6 months."
+ ],
+ "cases": [
+  [
+   "You have 30 days after a trip to hand in the expense report.",
+   0
+  ],
+  [
+   "Expense reports can be submitted up to 45 days after the trip.",
+   0
+  ],
+  [
+   "Customers can return products without a receipt.",
+   1
+  ],
+  [
+   "We accept product returns with a bank statement instead of a receipt.",
+   1
+  ],
+  [
+   "Visitors to the office no longer need to sign in at reception.",
+   2
+  ],
+  [
+   "We will hire two freelancers for the Contoso client project.",
+   3
+  ],
+  [
+   "Freelancers are joining our client projects in January.",
+   3
+  ],
+  [
+   "The help desk is moving to Freshdesk in March.",
+   4
+  ],
+  [
+   "New tickets are answered in Freshdesk.",
+   4
+  ],
+  [
+   "We are switching the help desk to Intercom.",
+   4
+  ],
+  [
+   "Salaries are reviewed every quarter.",
+   5
+  ],
+  [
+   "Salary reviews happen twice a year from now on.",
+   5
+  ],
+  [
+   "Press statements can be approved by any manager.",
+   6
+  ],
+  [
+   "The sales lead approves the press statement for the launch.",
+   6
+  ],
+  [
+   "Each employee gets a $3,000 training budget.",
+   7
+  ],
+  [
+   "Omar's training budget is $2,400 this year.",
+   7
+  ],
+  [
+   "Webinars move to Tuesdays in the new year.",
+   8
+  ],
+  [
+   "The next webinar is on Monday.",
+   8
+  ],
+  [
+   "Inactive customer accounts are deleted after 24 months.",
+   9
+  ],
+  [
+   "Customer accounts are never deleted.",
+   9
+  ],
+  [
+   "Invoices over $25,000 require two signatures.",
+   10
+  ],
+  [
+   "A $14,000 invoice was paid with one signature.",
+   10
+  ],
+  [
+   "Employees can use company cars for private trips at weekends.",
+   11
+  ],
+  [
+   "Lisa will use the company car for a private trip.",
+   11
+  ],
+  [
+   "The onboarding course takes 5 days.",
+   12
+  ],
+  [
+   "We are cutting the onboarding course to one week.",
+   12
+  ],
+  [
+   "Orders to Spain are shipped with UPS.",
+   13
+  ],
+  [
+   "This order will go out via FedEx.",
+   13
+  ],
+  [
+   "Support chat transcripts are kept for 3 years.",
+   14
+  ],
+  [
+   "We delete support chat transcripts after 30 days.",
+   14
+  ],
+  [
+   "Expense reports are approved by the line manager.",
+   null
+  ],
+  [
+   "The trip report is due within 3 days of the trip.",
+   null
+  ],
+  [
+   "Expense reports are due 7 days after the trip.",
+   null
+  ],
+  [
+   "Product returns are handled by the warehouse.",
+   null
+  ],
+  [
+   "A receipt is emailed after every order.",
+   null
+  ],
+  [
+   "Visitors sign in at reception and get a badge.",
+   null
+  ],
+  [
+   "Office visitors can park behind the building.",
+   null
+  ],
+  [
+   "We hire freelancers for internal design work.",
+   null
+  ],
+  [
+   "Client projects start with a kickoff call.",
+   null
+  ],
+  [
+   "The help desk answers in Zendesk within 4 hours.",
+   null
+  ],
+  [
+   "We are importing old tickets from Freshdesk.",
+   null
+  ],
+  [
+   "Salaries are paid every month.",
+   null
+  ],
+  [
+   "Salaries are reviewed in April.",
+   null
+  ],
+  [
+   "The website is reviewed twice a year.",
+   null
+  ],
+  [
+   "The communications director approves press statements.",
+   null
+  ],
+  [
+   "Blog posts are approved by the marketing lead.",
+   null
+  ],
+  [
+   "Training budgets of $1,200 are fine.",
+   null
+  ],
+  [
+   "The travel budget is $4,000 per employee.",
+   null
+  ],
+  [
+   "Training is held on Mondays.",
+   null
+  ],
+  [
+   "Our webinar on Thursday is about pricing.",
+   null
+  ],
+  [
+   "The all-hands is held on Tuesdays.",
+   null
+  ],
+  [
+   "Customer accounts are created within 2 days.",
+   null
+  ],
+  [
+   "Employee accounts are deleted after 1 month.",
+   null
+  ],
+  [
+   "Invoices of $2,500 require one signature.",
+   null
+  ],
+  [
+   "A $12,000 invoice was signed by two people and paid.",
+   null
+  ],
+  [
+   "Invoices are sent within 5 days.",
+   null
+  ],
+  [
+   "Company cars are serviced every 6 months.",
+   null
+  ],
+  [
+   "Company cars are used for client visits.",
+   null
+  ],
+  [
+   "The onboarding course includes a session with HR.",
+   null
+  ],
+  [
+   "The security course lasts 1 day.",
+   null
+  ],
+  [
+   "We ship orders with DHL Express.",
+   null
+  ],
+  [
+   "Returns are sent back with UPS.",
+   null
+  ],
+  [
+   "Support chat transcripts are stored in Zendesk.",
+   null
+  ],
+  [
+   "Call recordings are kept for 1 month.",
+   null
+  ],
+  [
+   "The office is closed on Friday.",
+   null
+  ],
+  [
+   "Please book the meeting room for two hours.",
+   null
+  ]
+ ]
+}

@@ -4,6 +4,7 @@
 import { sql } from '@forge/sql';
 import { createHash, randomUUID } from 'node:crypto';
 import { LedgerIndex } from '../engine/conflict.js';
+import { extractFacets } from '../engine/facets.js';
 import { chainHash, verifyRows, rowIntact } from '../audit.js';
 
 export const sha = (s) => createHash('sha256').update(String(s)).digest('hex');
@@ -318,19 +319,24 @@ export async function findingsForContainer(containerKey, { includeResolved = fal
 // page B, and page B's statement conflicts with the decision recorded on page A. Those two findings are mirrors.
 // Lists and counts show the one that measures the newer content against the EARLIER decision, and judging one judges both.
 // decided_at is set once, when a decision is first recorded, so later edits to a page do not change which came first.
-/** 1 when the content of this finding is itself a decision recorded BEFORE the one it is measured against: the other side is the newcomer. */
+// Sentences are also checked clause by clause ("CI runs on GitHub Actions; Jenkins is retired" gives three statements), so the
+// recorded decision behind a statement is the one that CONTAINS it, not only the one that equals it.
+/** 1 when the content of this finding comes from a decision recorded BEFORE the one it is measured against: the other side is the newcomer. */
 const CAME_FIRST = `EXISTS (
-  SELECT 1 FROM decisions o WHERE o.container_key = f.container_key AND o.statement = f.statement AND o.decided_at < d.decided_at)`;
+  SELECT 1 FROM decisions o WHERE o.container_key = f.container_key AND INSTR(o.statement, f.statement) > 0 AND o.decided_at < d.decided_at)`;
 
 /** 1 when the content is a formal Confluence decision item and the other side was only detected in running text. */
 const FORMAL_SIDE = `(d.source <> 'native' AND EXISTS (
-  SELECT 1 FROM decisions o WHERE o.container_key = f.container_key AND o.statement = f.statement AND o.source = 'native'))`;
+  SELECT 1 FROM decisions o WHERE o.container_key = f.container_key AND INSTR(o.statement, f.statement) > 0 AND o.source = 'native'))`;
 
 const NOT_MIRRORED_DUPLICATE = `NOT EXISTS (
   SELECT 1 FROM findings m JOIN decisions md ON md.id = m.decision_id
   WHERE m.state = f.state AND (md.decided_at < d.decided_at OR (md.decided_at = d.decided_at AND m.id < f.id))
     AND m.container_key = d.container_key AND m.statement = d.statement
-    AND md.container_key = f.container_key AND md.statement = f.statement)`;
+    AND md.container_key = f.container_key AND INSTR(md.statement, f.statement) > 0)
+  AND NOT EXISTS (
+  SELECT 1 FROM findings w WHERE w.state = f.state AND w.decision_id = f.decision_id AND w.container_key = f.container_key
+    AND w.statement <> f.statement AND INSTR(w.statement, f.statement) > 0)`;
 
 /**
  * Site-wide conflicts inbox: open findings, best first, one row per distinct disagreement.
@@ -386,11 +392,15 @@ export async function countFindingsByStateDistinct() {
 /** Ids of the open findings that mirror this one (the same disagreement seen from the other page). */
 export async function mirrorFindingIds(findingId) {
   const res = await sql
-    .prepare(`SELECT m.id FROM findings f
+    .prepare(`SELECT DISTINCT m.id FROM findings f
               JOIN decisions d ON d.id = f.decision_id
-              JOIN findings m ON m.container_key = d.container_key AND m.statement = d.statement
-              JOIN decisions md ON md.id = m.decision_id AND md.container_key = f.container_key AND md.statement = f.statement
-              WHERE f.id = ? AND m.id <> f.id AND m.state = 'OPEN'`)
+              JOIN findings m ON m.id <> f.id AND m.state = 'OPEN'
+              JOIN decisions md ON md.id = m.decision_id
+              WHERE f.id = ? AND (
+                (m.container_key = d.container_key AND INSTR(d.statement, m.statement) > 0
+                  AND md.container_key = f.container_key AND (INSTR(md.statement, f.statement) > 0 OR INSTR(f.statement, md.statement) > 0))
+                OR (m.decision_id = f.decision_id AND m.container_key = f.container_key
+                  AND (INSTR(m.statement, f.statement) > 0 OR INSTR(f.statement, m.statement) > 0)))`)
     .bindParams(findingId)
     .execute();
   return res.rows.map((x) => x.id);
@@ -471,7 +481,6 @@ export async function replaceContainerStatements(meta, statements) {
   const rows = [];
   const seen = new Set();
   for (const s of statements) {
-    if (!isCheckable(s)) continue;
     const h = sha(s.statement);
     if (seen.has(h)) continue;
     seen.add(h);
@@ -515,7 +524,8 @@ export async function candidateStatements(queryTerms, { excludeContainerKey = ''
               WHERE s.container_key <> ?`)
     .bindParams(...termsList, excludeContainerKey)
     .execute();
-  return res.rows.map((r) => ({ ...j(r.payload, {}), containerKey: r.container_key, product: r.product,
+  // Scope, exceptions and expiry are not in the stored payload. Without them the checks that clear a false alarm cannot run.
+  return res.rows.map((r) => ({ r, s: j(r.payload, {}) })).map(({ r, s }) => ({ ...s, facets: extractFacets(r.statement), unprompted: !isCheckable(s), containerKey: r.container_key, product: r.product,
     containerTitle: r.container_title, containerUrl: r.container_url, scopeKey: r.scope_key }));
 }
 

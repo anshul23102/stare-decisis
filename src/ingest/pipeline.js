@@ -9,7 +9,7 @@ import { fetchJiraIssue } from '../jira.js';
 import { extractDecisions, checkableStatements } from '../engine/extract.js';
 import { findConflicts, LedgerIndex, bar } from '../engine/conflict.js';
 // Bump when indexing logic changes so every source is re-indexed once (hash changes).
-export const INDEX_VERSION = '14';
+export const INDEX_VERSION = '15';
 
 import {
   sha, reconcileContainerDecisions, candidateDecisions, replaceContainerFindings, getSource, putSource,
@@ -23,6 +23,16 @@ import { getSettings, THRESHOLDS, scopedScore, isExcluded } from '../settings.js
 // Hard caps per page or issue: a handful of enormous documents must not dominate storage or indexing time.
 export const MAX_DECISIONS_PER_CONTAINER = 200;
 export const MAX_STATEMENTS_PER_CONTAINER = 400;
+
+/** Sentences without a named option or an amount ("We will share customer emails with our vendor") that are checked per page. */
+const MAX_PROSE_PER_CONTAINER = 60;
+
+/** What is checked and stored for a page: everything naming an option or an amount, then other statements up to a cap that bounds cost. */
+export function selectForCheck(statements) {
+  const prose = statements.filter((s) => !isCheckable(s) && (s.subjectTerms || []).length >= 2).slice(0, MAX_PROSE_PER_CONTAINER)
+    .map((s) => ({ ...s, unprompted: true })); // nobody asked about these sentences, so the engine wants a closer match
+  return [...statements.filter(isCheckable), ...prose];
+}
 
 const byStrength = (a, b) => (b.confidence ?? 0) - (a.confidence ?? 0);
 
@@ -163,9 +173,8 @@ export async function indexContainer({ product, id, force = false }) {
     if (reconciled.inserted || reconciled.hashed) await ensureVectors(decisions.map((d) => d.statement)).catch(() => null);
     await invalidateDecisionVectors();
   }
-  // Query budget: most pages have nothing that can contradict a decision, so do not search for candidates then,
-  // and do not touch the findings table when there were no findings before and none now.
-  const checkable = statements.filter(isCheckable);
+  // Do not touch the findings table when there were no findings before and none now.
+  const checkable = selectForCheck(statements);
   const findings = checkable.length
     ? (await checkStatements(checkable, { excludeContainerKey: src.containerKey, scopeKey: src.scopeKey })).filter((f) => f.flagged)
     : [];
@@ -174,7 +183,7 @@ export async function indexContainer({ product, id, force = false }) {
   if (findings.length || (prev && Number(prev.finding_count) > 0) || (await hasOpenFindings(src.containerKey))) {
     await replaceContainerFindings(src, findings);
   }
-  await replaceContainerStatements(src, statements);
+  await replaceContainerStatements(src, checkable);
 
   // New decisions: flag existing content elsewhere that already contradicts them.
   const fresh = reconciled.decisions.filter((d) => d.id && reconciled.insertedIds?.includes(d.id));

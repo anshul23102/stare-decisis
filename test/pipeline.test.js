@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyse } from '../src/ingest/pipeline.js';
+import { analyse, selectForCheck } from '../src/ingest/pipeline.js';
 import { adf } from '../src/engine/adf.js';
 
 test('Jira: decisions in comments are attributed to the comment author and date', () => {
@@ -24,4 +24,12 @@ test('Confluence: decision section headings make plain statements decisions', ()
   const { decisions } = analyse({ product: 'confluence', body });
   assert.equal(decisions.length, 1);
   assert.equal(decisions[0].statement, 'Backups are retained for 35 days');
+});
+
+test('page scanning also checks statements that name no option and no amount, within a cap', () => {
+  const page = (...lines) => ({ product: 'confluence', body: JSON.stringify(adf.doc(...lines.map((l) => adf.p(l)))) });
+  const got = selectForCheck(analyse(page('We will share customer emails with our marketing vendor.', 'We will use Kafka for events.')).statements).map((s) => s.statement);
+  assert.ok(got.some((s) => /share customer emails/.test(s)) && got.some((s) => /Kafka/.test(s)));
+  const many = selectForCheck(analyse(page(...Array.from({ length: 200 }, (_, i) => `Team x${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + (i / 26 | 0))}q shares customer emails with vendors.`))).statements);
+  assert.ok(many.length > 0 && many.length <= 60);
 });

@@ -45,3 +45,34 @@ test('Jira and Confluence times are compared in UTC', () => {
   assert.equal(utcSql('2026-12-20T19:45:53.449Z'), '2026-12-20 19:45:53');
   assert.equal(utcSql(''), ''); assert.equal(utcSql('nonsense'), '');
 });
+
+const D = (id, st, key, at, src) => db.prepare('INSERT INTO decisions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(id, st, 'ACTIVE', key, '', '', '', at, src);
+const F = (id, dec, key, st) => db.prepare('INSERT INTO findings VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, dec, key, st, 'OPEN', 0.8, '');
+const POLICY = 'CI runs on GitHub Actions; Jenkins is retired', TICKET = 'The team agreed to keep Jenkins';
+
+test('halves of a decision sentence do not add rows or fixes, and judging the conflict settles them too', async () => {
+  db.exec('DELETE FROM findings; DELETE FROM decisions');
+  D('p', POLICY, 'page:1', '2026-01-01 00:00:00', 'native'); D('t', TICKET, 'issue:1', '2026-02-01 00:00:00', 'pattern');
+  F('1', 't', 'page:1', 'Jenkins is retired'); F('2', 't', 'page:1', 'CI runs on GitHub Actions'); F('3', 't', 'page:1', POLICY); F('4', 'p', 'issue:1', TICKET);
+  assert.deepEqual((await repo.listOpenFindings({})).rows.map((r) => r.id), ['4']);
+  assert.equal(await repo.countDistinctOpenFindings(), 1);
+  for (const id of ['1', '2', '3']) { const f = await repo.getFinding(id); assert.deepEqual([f.came_first, f.formal_side], [1, 1]); }
+  assert.deepEqual((await repo.mirrorFindingIds('4')).sort(), ['1', '2', '3']);
+  // the other way round: the ticket is older, so the policy's whole sentence is the single row
+  db.exec("UPDATE decisions SET decided_at = '2025-01-01 00:00:00' WHERE id = 't'");
+  assert.deepEqual((await repo.listOpenFindings({})).rows.map((r) => r.id), ['3']);
+});
+
+test('unrelated conflicts between the same two pages stay separate', async () => {
+  D('p2', 'Trials are capped at 14 days', 'page:1', '2026-01-01 00:00:00', 'native'); F('5', 'p2', 'issue:1', 'Trials run 30 days');
+  assert.deepEqual((await repo.listOpenFindings({})).rows.map((r) => r.id).sort(), ['3', '5']);
+  assert.ok(!(await repo.mirrorFindingIds('3')).includes('5'));
+});
+
+test('stored statements keep their scope when a new decision is checked against them', async () => {
+  db.exec("CREATE TABLE statements (id, container_key, product, container_title, container_url, scope_key, statement, payload); CREATE TABLE statement_terms (term, statement_id, weight)");
+  const vpn = 'Azure AD authentication is supported only for OpenVPN connections';
+  db.prepare('INSERT INTO statements VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run('s', 'page:9', 'confluence', '', '', null, vpn, JSON.stringify({ statement: vpn }));
+  db.exec("INSERT INTO statement_terms VALUES ('azure-ad', 's', 3)");
+  assert.ok((await repo.candidateStatements(['azure-ad']))[0].facets.onlyFor.length);
+});

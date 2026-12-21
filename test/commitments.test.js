@@ -43,3 +43,14 @@ test('going around the only route, days, rhythm and permissions', () => {
   yes('We recorded the customer interview without consent', 'Customer interviews are never recorded without written consent');
   no('Employees may access the production database through the bastion host', 'Contractors are not allowed to access the production database');
 });
+
+test('ordinary prose that merely shares a word with a rule is not a conflict', () => {
+  const prose = (t) => ({ ...D(t), source: 'statement', unprompted: true });
+  const rel = (nu, old) => relate(prose(nu), D(old), { sim: 0.6 }).relation;
+  assert.equal(rel('Users with higher performance needs can use a third-party library', 'The standard library must not depend on third-party packages'), 'RELATED');
+  assert.equal(rel('It accepts a single argument and can be used as the return type of a function', 'Product returns are accepted only with a receipt'), 'RELATED');
+});
+test('the verb "go" is not the language Go', () => {
+  assert.deepEqual(D('Newsletters go out once a month').chosen, []);
+  assert.deepEqual(D('We will write the gateway in Go').chosen, ['go']);
+});

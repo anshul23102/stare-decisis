@@ -11,7 +11,7 @@ import { terms, stem, jaccard, FAMILIES, KNOWN_OPTIONS, quantitiesDiffer } from 
 import { stanceOf, valueClash, complementaryRanges, geographiesIn, weekdaysIn } from './stance.js';
 import { compatibleOptions } from './concepts.js';
 import { inForce } from './facets.js';
-import { breaksProhibition, goesAroundRoute, usesRuledOut, releasesOnBlockedDay, amountsClash, boundOf, sameSubject, changesRole, dropsCondition, revokesPermission, dropsObligation, deniesRule, otherApprover, outsideDays, tooOften } from './commitments.js';
+import { coverage, breaksProhibition, goesAroundRoute, usesRuledOut, releasesOnBlockedDay, amountsClash, boundOf, sameSubject, changesRole, dropsCondition, revokesPermission, dropsObligation, deniesRule, otherApprover, outsideDays, tooOften } from './commitments.js';
 
 // Mutually exclusive option families: choosing two different members of the
 // same family for the same subject is a conflict even without explicit "not".
@@ -234,7 +234,9 @@ function relateCore(nu, old, sim = 0) {
       // A permission on some days does not contradict a restriction on other days ("allowed on Tuesdays" versus "no deploys on Fridays").
       const dOld = weekdaysIn(old.statement), dNew = weekdaysIn(nu.statement);
       const otherDays = dOld.size && dNew.size && [...dOld].every((d) => !dNew.has(d));
-      if (before && now && before !== now && !otherDays && !complementaryRanges(old.statement, nu.statement)) {
+      // Ordinary prose is full of "can" and "only", so outside a decision it must share a good part of the earlier decision's words.
+      const sameThing = nu.source !== 'statement' || coverage(old.statement, nu.statement) >= (nu.unprompted ? 0.51 : 0.3);
+      if (before && now && before !== now && sameThing && !otherDays && !complementaryRanges(old.statement, nu.statement)) {
         // An exclusive rule ("only for internal staff", "stored only in eu-central-1") is broken by anyone else being let in, so the
         // scope guards in relate() must not clear it.
         const exclusive = before === 'RESTRICT' && /\bonly\s+(?:for|to|by|available|enabled|allowed|open)\b/i.test(old.statement);

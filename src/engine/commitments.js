@@ -25,6 +25,12 @@ export function root(w) {
 const roots = (text) => new Set(words(text).filter((w) => !SMALL.has(w) && !/^\d/.test(w)).map(root));
 const shared = (a, b) => [...a].filter((x) => b.has(x));
 
+/** Share of the earlier decision's content words that the new sentence also uses (0 to 1). */
+export function coverage(oldText, newText) {
+  const o = roots(oldText);
+  return o.size ? shared(o, roots(newText)).length / o.size : 0;
+}
+
 const NEGATED = /\b(?:not|never|no|cannot|stop|stopped|avoid|refus\w+|n't)\b|n't\b/i;
 
 // ---- 1. doing what was forbidden

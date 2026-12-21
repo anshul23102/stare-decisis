@@ -9,6 +9,10 @@ const { findConflicts, LedgerIndex } = await import('../src/engine/conflict.js')
 const { embedTexts } = await import('../src/semantic/embedder.js');
 const { nearest } = await import('../src/semantic/vectors.js');
 const { maskOptions } = await import('../src/semantic/mask.js');
+const { analyse, selectForCheck } = await import('../src/ingest/pipeline.js');
+// --page: exactly what automatic page scanning sees. Without it: what "Check a draft" and the Rovo agent see.
+const PAGE = process.argv.includes('--page');
+const asPage = (t) => selectForCheck(analyse({ product: 'confluence', body: JSON.stringify({ type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: t }] }] }) }).statements);
 
 const TUNING = {
   ledger: [
@@ -46,7 +50,7 @@ const TUNING = {
     ['Refunds are processed by the finance team.', null], ['The trial of the new printer lasts 30 days.', null],
   ],
 };
-const set = process.argv[2] ? JSON.parse(fs.readFileSync(process.argv[2], 'utf8')) : TUNING;
+const set = process.argv[2] && !process.argv[2].startsWith('--') ? JSON.parse(fs.readFileSync(process.argv[2], 'utf8')) : TUNING;
 const idx = new LedgerIndex();
 const parsed = set.ledger.map((t, i) => { const d = extractFromSentence(t, { native: true }); if (d) idx.add(String(i), { ...d, status: 'ACTIVE' }); return d; });
 const lv = await embedTexts(set.ledger.map(maskOptions));
@@ -54,7 +58,7 @@ const items = lv.map((vec, i) => ({ id: String(i), vec })).filter((x) => x.vec &
 if (!items.length) throw new Error('meaning model not loaded');
 let tp = 0, pos = 0, fp = 0, neg = 0; const notes = [];
 for (const [t, want] of set.cases) {
-  const sts = checkableStatements(t, { plain: true });
+  const sts = PAGE ? asPage(t) : checkableStatements(t, { plain: true });
   const qv = await embedTexts(sts.map((s) => maskOptions(s.statement)));
   const semantic = new Map(sts.map((s, k) => [s.statement, new Map(qv[k] ? nearest(qv[k], items, { k: 5, minSim: 0.44 }).map((n) => [n.id, n.sim]) : [])]));
   const all = findConflicts(sts, idx, { semantic });

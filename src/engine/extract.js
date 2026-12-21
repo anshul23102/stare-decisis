@@ -169,6 +169,12 @@ const CONTRACTIONS = [[/\bwe've\b/gi, 'we have'], [/\bwe're\b/gi, 'we are'], [/\
 // Filler adverbs between the auxiliary and the verb ("we have now decided", "we have formally approved") carry no
 // meaning for the decision, but they stop the cue grammar from matching.
 const FILLER_AFTER_AUX = /\b(have|has|had|will|are|is)\s+(?:(?:now|just|also|all|finally|formally|officially|unanimously|already|jointly|collectively|ultimately|definitively)\s+)+/gi;
+// "Newsletters go out monthly": the verb, not the language. Go the language is written with a capital, or as golang.
+function dropVerbGo(sentence, ...lists) {
+  if (/\bG[oO]\b|\b[Gg]olang\b|\b(?:in|to|use|using|over|chose|adopt)\s+go\b(?!\s+(?:out|live|to|through|back|ahead|with|into|up|down))/.test(sentence)) return;
+  for (const l of lists) for (let i = l.length - 1; i >= 0; i--) if (l[i] === 'go') l.splice(i, 1);
+}
+
 function normalize(s) {
   let t = s;
   for (const [re, rep] of CONTRACTIONS) t = t.replace(re, rep);
@@ -195,6 +201,7 @@ export function extractFromSentence(sentence, { native = false, heading = '', al
     const hedged = HEDGES.test(s);
     if (hedged && !native && !allowHedged) return null;
     const { chosen, rejected, polarity } = parseOptions(object, cue.pol);
+    dropVerbGo(s, chosen, rejected);
     const subjectTerms = [...new Set(terms(`${heading} ${s}`))].slice(0, 16);
     if (!chosen.length && !rejected.length) continue;
     return {
@@ -231,6 +238,7 @@ export function extractFromSentence(sentence, { native = false, heading = '', al
         if (i === 0 && !named.length) polarity = -1;
       } else chosen.push(...named);
     });
+    dropVerbGo(s, chosen, rejected);
     return {
       statement: s,
       polarity,

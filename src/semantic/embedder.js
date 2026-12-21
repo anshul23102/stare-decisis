@@ -53,7 +53,10 @@ async function run(model, text) {
   });
   const h = out[session.outputNames[0]].data;
   const v = new Float32Array(384);
-  for (let i = 0; i < n; i++) for (let j = 0; j < 384; j++) v[j] += h[i * 384 + j] / n;
+  // Mean pooling for all-MiniLM-L6-v2. (Models trained with a [CLS] objective, such as bge, read the first token instead;
+  // STARE_DECISIS_POOLING=cls exists only so offline experiments can compare models.)
+  if (process.env.STARE_DECISIS_POOLING === 'cls') for (let j = 0; j < 384; j++) v[j] = h[j];
+  else for (let i = 0; i < n; i++) for (let j = 0; j < 384; j++) v[j] += h[i * 384 + j] / n;
   const norm = Math.hypot(...v) || 1;
   return quantise(v.map((x) => x / norm));
 }

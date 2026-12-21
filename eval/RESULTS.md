@@ -100,3 +100,22 @@ the author sets stay at 100%, and all 4,098 metamorphic relations hold.
   "Logs are retained for 90 days" (found while measuring; the first attempt, treating retention verbs as stop-words, lost a real held-out
   conflict and was replaced by this narrower gate).
 - Blind probe 3 is now 30 of 36; held-out set 2 stays at precision 91.7 / recall 50.0; author sets 100%; 4,098 relations hold; 120 tests.
+
+## Would a better embedding model help? (bge-small-en-v1.5 against the bundled all-MiniLM-L6-v2)
+
+`node eval/model-compare.mjs <assetsDir> <mean|cls>`, one model per run. Threshold-free: the app's similarity thresholds were tuned for
+MiniLM and would unfairly handicap another model, so this measures separation instead. AUC is the chance that a related pair is more
+similar than an unrelated one; recall@1 is how often the right decision is the nearest. The 20-case "blind" set and its 20 unrelated
+sentences were written before anything was scored; "tuned" and "heldout" are the earlier sets.
+
+| Set (cases) | MiniLM AUC | bge-small AUC | MiniLM recall@1 | bge-small recall@1 |
+|---|---|---|---|---|
+| heldout (10) | 0.906 | 0.894 | 6/10 | 6/10 |
+| tuned (15) | 0.849 | 0.832 | 10/15 | 10/15 |
+| blind (20) | 0.985 | 0.984 | 17/20 | 17/20 |
+
+Result: no gain. The two models separate related from unrelated sentences equally well, and bge-small's similarities are compressed
+into a narrow band (unrelated pairs average 0.5 to 0.65 against 0.08 to 0.3), so every threshold would need re-tuning for no benefit.
+The model stays. The limit on these tasks is not the embedding, it is deciding whether two related statements actually disagree, which
+is the job of the rule layers and the per-site learned threshold. Fine-tuning was not attempted: there are no labelled conflict pairs
+beyond the evaluation sets themselves, and synthetic ones would teach the templates, not the domain.

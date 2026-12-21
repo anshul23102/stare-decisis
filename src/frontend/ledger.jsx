@@ -125,7 +125,7 @@ function ConflictInbox({ onChanged }) {
         <Text>{c.decision.statement.length > 120 ? `${c.decision.statement.slice(0, 120)}…` : c.decision.statement}</Text>
         {c.decision.url ? <Link href={c.decision.url} openNewTab>{c.decision.title}</Link> : <Text size="small">{c.decision.title}</Text>}
       </Stack> },
-      { key: 'why', content: <Stack space="space.050"><Lozenge appearance={c.relation === 'REVERSAL' ? 'removed' : 'moved'}>{c.relation === 'REVERSAL' ? 'Reverses' : 'Conflicts'}</Lozenge><Text size="small">{c.reason} {Math.round(c.score * 100)}%</Text></Stack> },
+      { key: 'why', content: <Stack space="space.050"><Lozenge appearance={c.relation === 'REVERSAL' ? 'removed' : 'moved'}>{c.relation === 'REVERSAL' ? 'Reverses' : 'Conflicts'}</Lozenge><Text size="small">{c.explain ? c.explain.confidence.label : `${Math.round(c.score * 100)}%`}</Text><Text size="small">{c.reason}</Text>{c.explain ? <Text size="small"><Strong>Next:</Strong> {c.explain.nextSteps[0]}</Text> : null}</Stack> },
       { key: 'actions', content: <ButtonGroup>
         <Button onClick={() => judge(c.id, 'acknowledgeFinding')} isDisabled={busy === c.id}>Known, keep it</Button>
         <Button appearance="subtle" onClick={() => judge(c.id, 'dismissFinding')} isDisabled={busy === c.id}>Not a conflict</Button>

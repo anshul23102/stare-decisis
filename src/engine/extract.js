@@ -14,7 +14,7 @@
 //   evidence: { text, heading }
 // }
 
-import { blocksFromAdf } from './adf.js';
+import { readDocument } from './structure.js';
 import { sentences, terms, optionKey, quantities, KNOWN_OPTIONS } from './text.js';
 
 // Cue phrases. Order matters: more specific first. Each yields polarity and a
@@ -223,25 +223,35 @@ export function extractFromSentence(sentence, { native = false, heading = '' } =
  * @param {object|string} body ADF object/JSON string, or plain text when opts.plain
  * @returns {object[]} decision candidates (deduplicated by statement)
  */
-export function extractDecisions(body, { plain = false, native = false } = {}) {
+export function extractDecisions(body, { plain = false, native = false, title = '' } = {}) {
+  const doc = plain ? null : readDocument(body, { title });
+  const page = doc?.page;
+  // A page that says it is rejected, deprecated or superseded no longer states anything in force, and a
+  // proposal has not been decided yet. Neither belongs in the ledger.
+  if (page && (page.state === 'INACTIVE' || page.state === 'PROPOSED')) return [];
   const blocks = plain
     ? sentences(body).map((text) => ({ kind: native ? 'decision' : 'text', text, heading: '' }))
-    : blocksFromAdf(body);
+    : doc.blocks;
   const seen = new Set();
   const out = [];
-  const DECISION_HEADING = /\b(?:decisions?(?!-)|decision\s+(?:outcome|log|record)|what\s+we\s+decided)\b/i;
   for (const b of blocks) {
     if (b.isHeading) continue;
-    const inSection = b.kind !== 'decision' && !plain && DECISION_HEADING.test(b.heading || '');
-    if (b.kind === 'decision' || inSection) {
+    const section = b.kind !== 'decision' && !plain ? sectionKind(b.heading) : null;
+    if (b.kind === 'decision' || section) {
       if (b.state && b.state !== 'DECIDED') continue;
       // Text under a "Decisions" heading is only trusted when it reads like a statement:
       // not a question, not an instruction to the reader, and not a fragment.
-      if (inSection && (/\?\s*$/.test(b.text) || INSTRUCTIONAL.test(b.text) || HEDGES.test(b.text) || b.text.split(/\s+/).length < 5)) continue;
+      const minWords = section === 'strong' ? 3 : 5;
+      if (section && (/\?\s*$/.test(b.text) || INSTRUCTIONAL.test(b.text) || HEDGES.test(b.text) || b.text.split(/\s+/).length < minWords)) continue;
       const d = extractFromSentence(b.text, { native: true, heading: b.heading });
       if (d && !seen.has(d.statement)) {
         seen.add(d.statement);
-        out.push({ ...d, localId: b.localId, mentions: b.mentions });
+        const owner = b.structured ? b.mentions?.[0] || page?.primaryOwner || page?.owners?.[0] : null;
+        out.push({
+          ...d, localId: b.localId, mentions: b.mentions,
+          ...(owner?.accountId ? { ownerAccountId: owner.accountId } : {}),
+          ...((b.decidedAt || page?.decidedAt) ? { decidedAt: b.decidedAt || page.decidedAt } : {}),
+        });
       }
       continue;
     }
@@ -256,15 +266,30 @@ export function extractDecisions(body, { plain = false, native = false } = {}) {
   return out;
 }
 
+// Headings under which plain sentences are treated as decisions. "strong" ones are the labelled slot of a
+// decision template (Outcome, Decision, Resolution), where short statements such as "Use PostgreSQL" are normal.
+const STRONG_HEADING = /^\W*(?:(?:final\s+)?decisions?(?:\s+(?:outcome|log|record|made|taken))?|outcome|what\s+we\s+decided|we\s+decided|verdict)\W*$/i;
+// Not "conclusion" (articles end with one) and not "resolution" (postmortems describe how an incident was fixed).
+const DECISION_HEADING = /\b(?:decisions?(?!-)|decision\s+(?:outcome|log|record)|what\s+we\s+decided|agreed(?:\s+(?:items|upon|outcomes?))?)\b/i;
+function sectionKind(heading) {
+  if (!heading) return null;
+  if (STRONG_HEADING.test(heading)) return 'strong';
+  return DECISION_HEADING.test(heading) ? 'normal' : null;
+}
+
 /**
  * Statements to check against the ledger. A guardrail must catch any sentence
  * that contradicts an active decision, not only sentences phrased as decisions,
  * so every sentence is parsed; cue-phrased decisions keep their higher confidence.
  */
-export function checkableStatements(body, { plain = false } = {}) {
-  const decided = extractDecisions(body, { plain });
+export function checkableStatements(body, { plain = false, title = '' } = {}) {
+  const doc = plain ? null : readDocument(body, { title });
+  if (doc?.page.state === 'INACTIVE') return []; // obsolete content must not raise warnings
+  const decided = extractDecisions(body, { plain, title });
   const seen = new Set(decided.map((d) => d.statement));
-  const blocks = plain ? sentences(body).map((text) => ({ text, heading: '' })) : blocksFromAdf(body).filter((b) => !b.isHeading);
+  const blocks = plain
+    ? sentences(body).map((text) => ({ text, heading: '' }))
+    : doc.blocks.filter((b) => !b.isHeading && b.state !== 'INACTIVE');
   const extra = [];
   for (const b of blocks) {
     for (const sent of sentences(b.text)) {

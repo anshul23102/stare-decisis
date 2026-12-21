@@ -8,6 +8,7 @@
 //      above a threshold, always returning the quoted evidence for both sides.
 
 import { terms, jaccard, FAMILIES, KNOWN_OPTIONS } from './text.js';
+import { compatibleOptions } from './concepts.js';
 
 // Mutually exclusive option families: choosing two different members of the
 // same family for the same subject is a conflict even without explicit "not".
@@ -25,6 +26,7 @@ function sameOption(a, b) {
   if (a === b) return true;
   const A = a.split(' '), B = b.split(' ');
   if (A[0] === B[0]) return true; // same head term ("postgres", "postgres cluster")
+  if (compatibleOptions(A[0], B[0])) return true; // one is a kind of the other ("mongo" is a "nosql")
   const [S, L] = A.length <= B.length ? [A, B] : [B, A];
   return S.every((x) => L.includes(x)); // shorter option fully contained ("free-tier" in "free-tier enterprise")
 }

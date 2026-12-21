@@ -20,6 +20,8 @@ import { refreshGateStatus } from './ingest/gate.js';
 import { listConfluencePages } from './ingest/sources.js';
 import { JIRA_ENABLED, listJiraIssues } from './jira.js';
 import { checkableStatements, extractDecisions } from './engine/extract.js';
+import { terms } from './engine/text.js';
+import { explainFinding, explainInWords, stanceOf } from './engine/explain.js';
 import { filterVisible } from './access.js';
 import { decisionContext } from './twg.js';
 import { seedPrepare, seedStep } from './demo.js';
@@ -211,6 +213,7 @@ function shapeFinding(f) {
     reason: f.reason,
     state: f.state,
     statement: f.statement,
+    explain: explainFinding({ relation: f.relation, score: Number(f.score), reason: f.reason, decision: { decidedAt: f.decision_decided_at } }),
     decision: {
       id: f.decision_id,
       statement: f.decision_statement,
@@ -428,7 +431,6 @@ async function actionSearchDecisionsImpl(payload, context) {
   let visible = await filterVisible(context.accountId, rows);
   if (!visible.length && payload?.query) {
     // Fall back to semantic-ish retrieval through the term index when LIKE finds nothing.
-    const { terms } = await import('./engine/text.js');
     const cands = await repo.candidateDecisions(terms(payload.query), { limit: 25 });
     visible = await filterVisible(context.accountId, cands);
   }
@@ -442,7 +444,7 @@ async function actionCheckStatementImpl(payload, context) {
   return {
     verdict: r.findings.some((f) => f.flagged) ? 'CONFLICTS_WITH_EXISTING_DECISIONS' : 'NO_CONFLICT_FOUND',
     note: 'Rule-based check (precision-first). For conflicts that need world knowledge, compare the statement with searchDecisions results yourself.',
-    findings: r.findings.slice(0, 10),
+    findings: r.findings.slice(0, 10).map((f) => ({ ...f, explanation: explainInWords({ ...f, decision: { decidedAt: f.existing?.decidedAt } }) })),
   };
 }
 
@@ -455,6 +457,7 @@ async function actionListOpenConflictsImpl(payload, context) {
     count: visible.length,
     conflicts: visible.map((c) => ({
       id: c.id, relation: c.relation, confidence: c.score, reason: c.reason,
+      assessment: c.explain.confidence.label, why: c.explain.points, nextSteps: c.explain.nextSteps,
       whatItSays: c.statement, where: c.containerKey,
       earlierDecision: { id: c.decision.id, statement: c.decision.statement, source: c.decision.title, url: c.decision.url },
     })),
@@ -469,6 +472,50 @@ async function actionGetDecisionImpl(payload, context) {
   if (!visible) return { error: 'You do not have access to the source of this decision' };
   const [history, findings] = await Promise.all([repo.auditFor(d.id, 10), repo.findingsForDecision(d.id)]);
   return { decision: brief(d), openConflicts: findings.length, history: history.map((h) => ({ action: h.action, at: h.created_at, by: h.actor_account_id })) };
+}
+
+/** "Where do we stand on X?": the decision in force, its history, and whether it is stale or contested. */
+async function actionDecisionBriefImpl(payload, context) {
+  const topic = String(payload?.topic || '').trim().slice(0, 200);
+  if (!topic) return { error: 'Provide the topic, for example "database for billing".' };
+  const byLike = await repo.listDecisions({ status: 'ALL', query: topic, limit: 40 });
+  const byTerms = await repo.candidateDecisions(terms(topic), { limit: 40 });
+  const merged = [...new Map([...byLike, ...byTerms].map((d) => [d.id, d])).values()];
+  const visible = await filterVisible(context.accountId, merged);
+  if (!visible.length) return { topic, found: 0, summary: 'No decision on this topic that you can see.' };
+  const stance = stanceOf(visible);
+  const open = stance.current ? (await repo.findingsForDecision(stance.current.id)).length : 0;
+  const timeline = [...visible].sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt))).slice(0, 12)
+    .map((d) => ({ ...brief(d), status: d.status }));
+  return {
+    topic, found: visible.length, summary: stance.summary,
+    inForce: stance.current ? brief(stance.current) : null,
+    contested: stance.competing, possiblyOutOfDate: stance.stale, openConflictsOnCurrent: open,
+    timeline,
+    advice: stance.competing ? 'More than one decision is in force. Compare them and supersede the outdated one.'
+      : stance.stale ? 'The decision is old. Confirm with its owner that it still holds.'
+        : open ? 'The decision is current but some content disagrees with it. Run list-open-conflicts.' : 'Nothing needs attention.',
+  };
+}
+
+/** "What would break if we hold to this decision?": places that still rely on what it ruled out. */
+async function actionImpactImpl(payload, context) {
+  const d = await repo.getDecision(String(payload?.decisionId || ''));
+  if (!d) return { error: 'Decision not found' };
+  const [visible] = await filterVisible(context.accountId, [d]);
+  if (!visible) return { error: 'You do not have access to the source of this decision' };
+  const ruledOut = (d.rejected || []).map((o) => String(o).split(' ')[0]).filter(Boolean);
+  const flagged = (await repo.findingsForDecision(d.id)).length;
+  if (!ruledOut.length) return { decision: brief(d), flaggedAlready: flagged, atRisk: [], note: 'This decision does not rule anything out, so nothing is at risk of using a banned option.' };
+  const cands = await repo.candidateStatements(ruledOut, { excludeContainerKey: d.containerKey, limit: 80 });
+  const hits = cands.filter((st) => { const toks = new Set(terms(st.statement)); return ruledOut.some((o) => toks.has(o)); });
+  const seen = await filterVisible(context.accountId, hits);
+  const places = [...new Map(seen.map((s) => [s.containerKey, s])).values()].slice(0, 15)
+    .map((s) => ({ where: s.containerTitle, url: s.containerUrl, statement: s.statement }));
+  return {
+    decision: brief(d), ruledOut, flaggedAlready: flagged, atRisk: places,
+    note: places.length ? `${places.length} place(s) still mention ${ruledOut.join(', ')}. Review them or confirm they are about something else.` : 'No stored content still relies on what this decision ruled out.',
+  };
 }
 
 /** Step 1 of a write: describe the change and issue a one-time confirmation code. Changes nothing. */
@@ -537,6 +584,8 @@ export const actionSearchDecisions = guard(actionSearchDecisionsImpl);
 export const actionCheckStatement = guard(actionCheckStatementImpl);
 export const actionListOpenConflicts = guard(actionListOpenConflictsImpl);
 export const actionGetDecision = guard(actionGetDecisionImpl);
+export const actionDecisionBrief = guard(actionDecisionBriefImpl);
+export const actionImpact = guard(actionImpactImpl);
 export const actionProposeSupersede = guard(actionProposeSupersedeImpl);
 export const actionConfirmSupersede = guard(actionConfirmSupersedeImpl);
 export const actionRecordDecision = guard(actionRecordDecisionImpl);

@@ -9,7 +9,7 @@ import { fetchJiraIssue } from '../jira.js';
 import { extractDecisions, checkableStatements } from '../engine/extract.js';
 import { findConflicts, LedgerIndex } from '../engine/conflict.js';
 // Bump when indexing logic changes so every source is re-indexed once (hash changes).
-export const INDEX_VERSION = '7';
+export const INDEX_VERSION = '9';
 
 import {
   sha, reconcileContainerDecisions, candidateDecisions, replaceContainerFindings, getSource, putSource,
@@ -33,11 +33,12 @@ export function analyse(src) {
   const decisions = [];
   const statements = [];
   const parts = [];
+  const title = src.title || '';
   const add = (doc, attribution) => {
     if (!doc) return;
     parts.push(typeof doc === 'string' ? doc : JSON.stringify(doc));
-    for (const d of extractDecisions(doc)) decisions.push({ ...d, ...attribution });
-    for (const s of checkableStatements(doc)) statements.push({ ...s, ...attribution });
+    for (const d of extractDecisions(doc, { title })) decisions.push({ ...d, ...attribution });
+    for (const s of checkableStatements(doc, { title })) statements.push({ ...s, ...attribution });
   };
   if (src.product === 'confluence') {
     add(src.body, {});

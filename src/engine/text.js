@@ -30,8 +30,9 @@ const SYNONYMS = new Map(Object.entries({
 }));
 
 export const FAMILIES = [
-  ['postgres', 'mysql', 'mongo', 'dynamo', 'sqlserver', 'oracle', 'cassandra', 'sqlite', 'mariadb', 'cockroachdb', 'firestore'],
-  ['aws', 'gcp', 'azure', 'on-prem', 'heroku', 'vercel', 'netlify'],
+  ['postgres', 'mysql', 'mongo', 'dynamo', 'sqlserver', 'oracle', 'cassandra', 'sqlite', 'mariadb', 'cockroachdb', 'firestore',
+    'relational-db', 'document-db', 'nosql', 'graph-db'],
+  ['aws', 'gcp', 'azure', 'on-prem', 'heroku', 'vercel', 'netlify', 'public-cloud', 'private-cloud'],
   ['react', 'vue', 'angular', 'svelte', 'solid'],
   ['rest', 'graphql', 'grpc'],
   ['monorepo', 'polyrepo'],
@@ -46,7 +47,7 @@ export const FAMILIES = [
   ['datadog', 'new-relic', 'grafana', 'splunk', 'honeycomb', 'dynatrace', 'prometheus'],
   ['google-workspace', 'microsoft-365'],
   ['jira', 'linear', 'asana', 'trello'],
-  ['kafka', 'rabbitmq', 'sqs', 'pubsub', 'kinesis'],
+  ['kafka', 'rabbitmq', 'sqs', 'pubsub', 'kinesis', 'message-queue'],
   ['redis', 'memcached'],
   ['stripe', 'adyen', 'paypal', 'braintree'],
   ['okta', 'auth0', 'cognito', 'keycloak', 'google-workspace', 'azure-ad', 'onelogin'],
@@ -83,6 +84,13 @@ export function canonical(token) {
 }
 
 const PHRASES = [
+  // general kinds of option (see concepts.js)
+  [/\b(?:relational|sql)\s+(?:database|db|datastore|data\s+store|store)s?\b|\brdbms\b/g, 'relational-db'],
+  [/\b(?:document|doc)[\s-](?:oriented\s+)?(?:database|db|datastore|data\s+store|store)s?\b/g, 'document-db'],
+  [/\bno-?sql(?:\s+(?:database|db|datastore|data\s+store|store))?s?\b/g, 'nosql'],
+  [/\bgraph\s+(?:database|db)s?\b/g, 'graph-db'],
+  [/\b(?:message|event)\s+(?:queue|broker|bus)s?\b|\bqueueing\s+(?:system|service)\b/g, 'message-queue'],
+  [/\bpublic\s+cloud\b/g, 'public-cloud'], [/\bprivate\s+cloud\b/g, 'private-cloud'],
   [/github\s+actions/g, 'github-actions'], [/bitbucket\s+pipelines/g, 'bitbucket-pipelines'],
   [/gitlab\s+ci/g, 'gitlab-ci'], [/google\s+cloud(\s+platform)?/g, 'gcp'],
   [/amazon\s+web\s+services/g, 'aws'], [/on[\s-]prem(ise|ises)?/g, 'on-prem'],

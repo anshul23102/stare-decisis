@@ -49,12 +49,17 @@ modules:
         - What have we decided about our database choices?
         - Does this plan contradict any earlier decision?
         - Which decisions does this page conflict with?
+        - Where do we stand on our SSO choice?
+        - What is at risk if we keep this decision?
+        - Prepare me for the architecture review
         - Record a decision for my team
       actions:
         - search-decisions
         - check-statement
         - list-open-conflicts
         - get-decision
+        - decision-brief
+        - impact-of-decision
         - propose-supersede
         - confirm-supersede
         - record-decision
@@ -103,6 +108,28 @@ modules:
           type: integer
           required: false
           description: Maximum number of conflicts to return (default 10, maximum 25).
+    - key: decision-brief
+      name: Decision brief
+      function: action-brief
+      actionVerb: GET
+      description: Where do we stand on a topic? Returns the decision in force, earlier decisions, and whether it is contested, possibly out of date or has open conflicts.
+      inputs:
+        topic:
+          title: Topic
+          type: string
+          required: true
+          description: The topic, for example "database for billing" or "deploy policy".
+    - key: impact-of-decision
+      name: Impact of a decision
+      function: action-impact
+      actionVerb: GET
+      description: Show what is at risk if the team holds to a decision, meaning pages and work items that still mention an option it ruled out.
+      inputs:
+        decisionId:
+          title: Decision id
+          type: string
+          required: true
+          description: The id of the decision, from search-decisions.
     - key: get-decision
       name: Get decision
       function: action-get
@@ -170,6 +197,8 @@ modules:
         - check-statement
         - list-open-conflicts
         - get-decision
+        - decision-brief
+        - impact-of-decision
         - record-decision
         - propose-supersede
         - confirm-supersede
@@ -267,6 +296,10 @@ modules:
       handler: index.actionListOpenConflicts
     - key: action-get
       handler: index.actionGetDecision
+    - key: action-brief
+      handler: index.actionDecisionBrief
+    - key: action-impact
+      handler: index.actionImpact
     - key: action-propose
       handler: index.actionProposeSupersede
     - key: action-confirm

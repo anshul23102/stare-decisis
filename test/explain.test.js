@@ -1,0 +1,49 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { explainFinding, explainInWords, confidenceBand, ageInDays, stanceOf } from '../src/engine/explain.js';
+
+const NOW = Date.parse('2026-12-21T00:00:00Z');
+
+test('confidence bands follow the score', () => {
+  assert.equal(confidenceBand(0.9).level, 'high');
+  assert.equal(confidenceBand(0.6).level, 'medium');
+  assert.equal(confidenceBand(0.4).level, 'low');
+});
+
+test('age is computed from the date, tolerant of Confluence and Jira formats', () => {
+  assert.equal(ageInDays('2026-12-11 10:00:00', NOW), 9);
+  assert.equal(ageInDays(null, NOW), null);
+  assert.equal(ageInDays('not a date', NOW), null);
+});
+
+test('a recent strong reversal tells the person to align or talk to the owner', () => {
+  const e = explainFinding({ relation: 'REVERSAL', score: 0.85, reason: 'Chooses "mongo", which an earlier decision ruled out.', decision: { decidedAt: '2026-12-01' } }, { now: NOW });
+  assert.equal(e.confidence.level, 'high');
+  assert.match(e.points.join(' '), /recent/);
+  assert.match(e.nextSteps[0], /Align/);
+});
+
+test('an old decision prompts checking whether it still holds', () => {
+  const e = explainFinding({ relation: 'CONFLICT', score: 0.7, reason: 'Picks "a" where an earlier decision picked "b" for a similar scope.', decision: { decidedAt: '2024-01-01' } }, { now: NOW });
+  assert.match(e.points.join(' '), /out of date/);
+  assert.match(e.nextSteps[0], /still holds/);
+});
+
+test('a weak match is framed as a possible false alarm with the dismiss path', () => {
+  const e = explainFinding({ relation: 'CONFLICT', score: 0.5, reason: 'Picks "a" where an earlier decision picked "b" for a similar scope.', decision: {} }, { now: NOW });
+  assert.equal(e.confidence.level, 'low');
+  assert.match(e.points.join(' '), /different products/);
+  assert.match(e.nextSteps[0], /Not a conflict/);
+  assert.match(explainInWords({ relation: 'CONFLICT', score: 0.5, reason: 'x' }, { now: NOW }), /false alarm/);
+});
+
+test('stance: newest active decision wins, competing decisions and staleness are called out', () => {
+  const one = stanceOf([{ status: 'ACTIVE', decidedAt: '2026-12-01' }, { status: 'SUPERSEDED', decidedAt: '2025-01-01' }], { now: NOW });
+  assert.equal(one.competing, false);
+  assert.equal(one.replacedCount, 1);
+  assert.match(one.summary, /replacing 1 earlier/);
+  const two = stanceOf([{ status: 'ACTIVE', decidedAt: '2026-12-01' }, { status: 'ACTIVE', decidedAt: '2026-06-01' }], { now: NOW });
+  assert.equal(two.competing, true);
+  assert.equal(stanceOf([{ status: 'ACTIVE', decidedAt: '2024-01-01' }], { now: NOW }).stale, true);
+  assert.match(stanceOf([], { now: NOW }).summary, /No decision/);
+});

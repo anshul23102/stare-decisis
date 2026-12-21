@@ -87,13 +87,18 @@ export function FindingCard({ finding, onChanged }) {
       ]}
     >
       <Stack space="space.100">
-        <RelationLozenge relation={finding.relation} />
+        <Inline space="space.100" alignBlock="center">
+          <RelationLozenge relation={finding.relation} />
+          {finding.explain ? <Lozenge appearance={finding.explain.confidence.level === 'high' ? 'removed' : finding.explain.confidence.level === 'medium' ? 'inprogress' : 'default'}>{finding.explain.confidence.label}</Lozenge> : null}
+        </Inline>
+        {finding.explain ? <Text size="small">{finding.explain.points.join(' ')}</Text> : null}
         <Text><Strong>Here:</Strong></Text>
         <Quote>{finding.statement}</Quote>
         <Text><Strong>Decided earlier</Strong>{d.decidedAt ? ` on ${formatDate(d.decidedAt)}` : ''}{d.title ? ' in ' : ''}{d.url ? <Link href={d.url} openNewTab>{d.title}</Link> : d.title}</Text>
         <Quote>{d.statement}</Quote>
         {d.ownerAccountId ? <Inline space="space.050" alignBlock="center"><Text>Owner:</Text><User accountId={d.ownerAccountId} /></Inline> : null}
-        <Text size="small">{finding.reason} Confidence {Math.round(finding.score * 100)}%.</Text>
+        {finding.explain ? <Text size="small"><Strong>Next step:</Strong> {finding.explain.nextSteps[0]}</Text> : <Text size="small">{finding.reason}</Text>}
+        <Text size="small">Confidence {Math.round(finding.score * 100)}%.</Text>
         {error ? <Text size="small">Could not save: {error}</Text> : null}
       </Stack>
     </SectionMessage>

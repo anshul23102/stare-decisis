@@ -6,18 +6,23 @@
 import { extractFromSentence } from './extract.js';
 import { relate, subjectOf, GENERIC_STEMS, TIER_TERMS, AUDIENCE_TERMS } from './conflict.js';
 import { inForce } from './facets.js';
-import { terms, stem, jaccard } from './text.js';
+import { terms, stem, jaccard, KNOWN_OPTIONS } from './text.js';
 import { confidenceBand } from './explain.js';
 
 const list = (xs) => (xs || []).filter(Boolean).join(', ');
 const MODALITY = { MUST: 'a requirement ("must")', WILL: 'a plain statement ("will")', SHOULD: 'a preference ("should")', MAY: 'optional ("may")' };
 
+// Only named options (MongoDB, Okta, "document-db") are shown as picks: the engine's other "options" are internal matching phrases
+// ("enterprise trial extend") that read as nonsense to a person.
+const isNamed = (o) => String(o).split(' ').some((w) => KNOWN_OPTIONS.has(w));
+const plural = (n, unit) => (n === 1 || unit === '%' ? unit : unit === 'money' ? unit : `${unit}s`);
 function describe(d) {
   const bits = [];
-  if (d.chosen?.length) bits.push(`picks ${list(d.chosen)}`);
-  if (d.rejected?.length) bits.push(`rules out ${list(d.rejected)}`);
-  for (const q of d.quantities || []) bits.push(`sets ${q.value} ${q.unit}`);
-  if (!bits.length) bits.push('no named option or number (judged on its topic and wording)');
+  const picks = (d.chosen || []).filter(isNamed), rules = (d.rejected || []).filter(isNamed);
+  if (picks.length) bits.push(`picks ${list(picks)}`);
+  if (rules.length) bits.push(`rules out ${list(rules)}`);
+  for (const q of d.quantities || []) bits.push(q.unit === 'money' ? `sets an amount of ${q.value}` : q.unit === '%' ? `sets ${q.value}%` : `sets ${q.value} ${plural(q.value, q.unit)}`);
+  if (!bits.length) bits.push('names no technology or number (judged on its topic and wording)');
   const m = d.facets?.modality;
   return `${bits.join('; ')}. Wording: ${MODALITY[m || 'WILL']}.`;
 }

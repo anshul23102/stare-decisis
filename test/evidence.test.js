@@ -33,3 +33,10 @@ test('shared topic words are shown as readable words, not internal stems', () =>
   assert.match(e.steps[2].detail, /billing/);
   assert.doesNotMatch(e.steps[2].detail, /\bbilli\b/);
 });
+
+test('internal matching phrases are not shown as options, and numbers read naturally', () => {
+  const e = buildEvidence({ statement: 'Sales leadership approved this: Enterprise trials will be extended to 30 days starting next month', relation: 'CONFLICT', score: 0.7 }, dec('Enterprise trials are capped at 14 days'));
+  assert.match(e.steps[0].detail, /sets 30 days/);
+  assert.match(e.steps[1].detail, /sets 14 days/);
+  assert.doesNotMatch(e.steps[0].detail + e.steps[1].detail, /picks enterprise/);
+});

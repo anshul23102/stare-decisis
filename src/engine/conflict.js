@@ -8,7 +8,7 @@
 //      above a threshold, always returning the quoted evidence for both sides.
 
 import { terms, stem, jaccard, FAMILIES, KNOWN_OPTIONS, quantitiesDiffer } from './text.js';
-import { stanceOf, valueClash, complementaryRanges, geographiesIn } from './stance.js';
+import { stanceOf, valueClash, complementaryRanges, geographiesIn, weekdaysIn } from './stance.js';
 import { compatibleOptions } from './concepts.js';
 import { inForce } from './facets.js';
 
@@ -189,6 +189,8 @@ function relateCore(nu, old, sim = 0) {
     // The option itself ("office") is removed from the subject, so a shared option counts as shared ground; so does a shared
     // restriction noun ("freeze" in "frozen ..." and "lifting the freeze").
     if (anySame(nChosen, oChosen)) sharedTopic.push('(same option)', '(same option)');
+    // Weekday names are scheduling words in the subject, but in a rule about Fridays the shared day is the point.
+    { const dn = weekdaysIn(nu.statement), dold = weekdaysIn(old.statement); if ([...dn].some((d) => dold.has(d))) sharedTopic.push('(same day)'); }
     if (/\b(?:freez|froz|moratorium|ban\b|lockdown)/.test(nu.statement.toLowerCase()) && /\b(?:freez|froz|moratorium|ban\b|lockdown)/.test(old.statement.toLowerCase())) sharedTopic.push('(same restriction)');
     const clearlyShared = sharedTopic.length >= 2 || (sharedTopic.length >= 1 && lexical >= 0.3) || sim >= SEMANTIC_STRONG_SIM;
     // Different jurisdictions ("UK customers" and "EU customers") are different scopes, like plans and audiences.
@@ -202,7 +204,10 @@ function relateCore(nu, old, sim = 0) {
         return { relation: 'CONFLICT', strength: 0.95, floor: 0.7, bypassOnlyFor: true, overlap, reason: `Names ${label} ${clash.b.join(', ')} where an earlier decision named ${clash.a.join(', ')}.` };
       }
       const before = stanceOf(old.statement), now = stanceOf(nu.statement);
-      if (before && now && before !== now && !complementaryRanges(old.statement, nu.statement)) {
+      // A permission on some days does not contradict a restriction on other days ("allowed on Tuesdays" versus "no deploys on Fridays").
+      const dOld = weekdaysIn(old.statement), dNew = weekdaysIn(nu.statement);
+      const otherDays = dOld.size && dNew.size && [...dOld].every((d) => !dNew.has(d));
+      if (before && now && before !== now && !otherDays && !complementaryRanges(old.statement, nu.statement)) {
         // An exclusive rule ("only for internal staff", "stored only in eu-central-1") is broken by anyone else being let in, so the
         // scope guards in relate() must not clear it.
         const exclusive = before === 'RESTRICT' && /\bonly\s+(?:for|to|by|available|enabled|allowed|open)\b/i.test(old.statement);

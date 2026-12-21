@@ -211,3 +211,9 @@ paraphrases with no shared words ("DPO sign-off" versus "approved by the data pr
 
 No regressions: all 4,098 metamorphic relations hold, the PEP stress test still produces 0 flags in 15,147 sentences, the fuzz
 and ReDoS probes pass, the demo content extracts identically, and there are 143 tests (`test/stance.test.js`).
+
+Found only by trying the layer on the live demo site, then fixed with tests: the rule form "No production deploys on Fridays" was not
+read as a restriction; a shared weekday counted as scheduling noise instead of shared subject; "are now allowed" and "no mandatory
+X" were misread; and "allowed on Tuesdays" must not contradict "no deploys on Fridays". After these, on the demo ledger: "We are
+lifting the Friday deploy ban" is flagged against the Friday rule, "Production deploys are allowed on Tuesdays and Thursdays" is not,
+and the golden-journey conflicts are unchanged. 144 tests.

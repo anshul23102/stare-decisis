@@ -10,6 +10,7 @@
 
 // Phrases are removed from the text once they have been classified, so "not allowed" is not also read as "allowed".
 const PERMIT_PHRASES = [
+  /\bno\s+(?:\w+\s+){0,2}(?:mandatory|required|compulsory|obligatory)\b/g,
   // lifting a restriction is one act, not two clashing words ("the freeze is lifted", "we are cancelling the code freeze")
   /\b(?:freeze|ban|restriction|moratorium|lock|block)\w*\b[^.;]{0,30}\b(?:lifted|cancel(?:l?ed)|removed|dropped|rescinded|scrapped)\b/g,
   /\b(?:lift(?:ed|ing|s)?|cancel(?:l?ed|l?ing|s)?|remov(?:e|ed|ing)|drop(?:ped|ping)?|rescind(?:ed|ing)?|scrap(?:ped|ping)?)\b[^.;]{0,30}\b(?:freeze|ban|restriction|moratorium|lock|block)\w*\b/g,
@@ -21,11 +22,14 @@ const PERMIT_PHRASES = [
   /\b(?:stays?|stay(?:ed|ing)?|keeps?|kept|remains?)\s+(?:on|up|open|running|enabled|available)\b/g,
   /\b(?:always|permanently)\s+(?:on|open|available|enabled)\b/g,
   /\b(?:enabled|available|open|granted)\s+(?:for|to)\s+(?:all|everyone|every|any|(?:the\s+)?(?:whole|entire))\b/g,
-  /\b(?:is|are|will\s+be|can\s+be|may\s+be)\s+(?:allowed|permitted|granted|authori[sz]ed)\b/g,
+  /\b(?:is|are|will\s+be|can\s+be|may\s+be)\s+(?:now\s+|also\s+|still\s+|always\s+)?(?:allowed|permitted|granted|authori[sz]ed)\b/g,
   /\b(?:can|may)\s+(?!not\b|only\b)(?:now\s+)?(?:be\s+)?(?:release|issue|ship|deploy|go\s+out|read|write|access|view|approve|sign|use|store|replicate|publish|export|share|proceed)/g,
   /\bgranted\b/g,
 ];
 const RESTRICT_PHRASES = [
+  // the common rule form "No production deploys on Fridays." / "No force-pushes to main." (not "no longer ...", "no more than ...",
+  // and not "no mandatory office days", which removes a requirement instead of making one)
+  /(?:^|[.;]\s*)no\s+(?!longer\b|more\s+than\b|later\b|need\b)(?!(?:\w+\s+){0,2}(?:required|mandatory|needed|compulsory)\b)\w+/g,
   /\b(?:not|never)\s+(?:be\s+)?(?:allowed|permitted|authori[sz]ed|to\s+(?:access|use|ship|deploy|share|export))\b/g,
   /\b(?:must|may|can|should)\s+not\b|\bcannot\b|\bcan't\b|\bforbidden\b|\bprohibited\b|\bbanned\b|\bblocked\b/g,
   /\b(?:frozen|freeze|freezes|freezing)\b/g,

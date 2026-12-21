@@ -20,6 +20,9 @@ test('stance: restrictions and permissions are told apart, and "not allowed" is 
   assert.equal(stanceOf('Beta is enabled only for staff.'), 'RESTRICT');
   assert.equal(stanceOf('The server is open to the whole company.'), 'PERMIT');
   assert.equal(stanceOf('Production deploys resume on Jan 4.'), null);
+  assert.equal(stanceOf('No production deploys on Fridays.'), 'RESTRICT', 'the "No X" rule form');
+  assert.equal(stanceOf('Fully remote from now on - no mandatory office days.'), 'PERMIT', 'no mandatory X removes a requirement');
+  assert.equal(stanceOf('Sign-off is no longer required.'), 'PERMIT');
 });
 
 test('value sets clash only when disjoint: an addition is not a contradiction', () => {
@@ -49,6 +52,12 @@ test('conflicts: a permission flip, a lifted freeze and a weekday clash are foun
   assert.ok(run(['Contractors are not allowed to access the production database.'], 'Contractors are allowed to read the production database.').length > 0);
   assert.ok(run(['The team meets in the office on Mondays and Wednesdays.'], "We'll be in the office on Tuesdays and Fridays from February.").length > 0);
   assert.ok(run(['Beta features are enabled only for internal staff.'], 'Beta features are enabled for all customers.').length > 0, 'an exclusive rule is broken by letting others in');
+});
+
+test('conflicts: lifting a "No X" rule is found', () => {
+  assert.ok(run(['No production deploys on Fridays.'], 'We are lifting the Friday deploy ban for the platform team.').length > 0);
+  assert.ok(run(['No production deploys on Fridays.'], 'Production deploys are now allowed on Fridays.').length > 0);
+  assert.equal(run(['No production deploys on Fridays.'], 'Production deploys are allowed on Tuesdays and Thursdays.').length, 0);
 });
 
 test('conflicts: agreements, other scopes and complementary rules stay quiet', () => {

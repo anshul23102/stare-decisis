@@ -30,6 +30,12 @@ const A = (s) => new RegExp(s.replace(/ACTOR/g, ACTOR), 'i');
 const MARKUP_ROLE = /:[a-z]{2,12}:`/i;
 // "was set / changed / updated" is a decision only when it says to what ("the limit was set to 500"), not "was set with release 2.0".
 const WEAK_PASSIVE = /\b(?:has\s+been|have\s+been|was|were|got|is\s+now)\s+(?:set|changed|updated)\b(?!\s+(?:to|and\s+approved))/i;
+// Documentation about the document itself ("we will use the term X", "for brevity, we use Y in the examples"), history stated as fact
+// ("were deprecated since then"), parentheticals, and code are not decisions.
+const DOC_META = /\b(?:the\s+term|for\s+brevity|throughout|in\s+(?:this|the)\s+(?:document|section|pep|specification|examples?)|in\s+(?:code\s+)?examples?|to\s+mean)\b/i;
+const HISTORY_FACT = /\b(?:deprecated|retired|rejected|removed)\b[^.;]*\b(?:since\s+\S|for\s+(?:several|many|a\s+few)\s)/i;
+const CODEY = /[A-Za-z_]\w*(?:\.\w+)+\s*=\s*\S|\bprint\s+['"]|\bsys\.std/;
+const FUNCTION_END = /\b(?:the|a|an|any|of|to|in|and|or|for|with|no|more|these|those|minor|pull|wording)\s*$/i;
 const wordCount = (x) => String(x || '').trim().split(/\s+/).filter(Boolean).length;
 const CLAUSEY = /[,;:()]|\s[-–—]\s|\b(?:that|which|because|since|although|while|whereas|however|but|after|before|when|if|where)\b/i;
 const DEMONSTRATIVE = /^\s*(?:this|these|that|those|it|its|the\s+following|the\s+idea|the\s+reason|the\s+problem)\b/i;
@@ -47,7 +53,7 @@ const CUES = [
   // "X is now Y" / "X now require(s) Y" / "X changes to Y" / "X goes A instead of B" / "X moves from A to B"
   { re: /^(.+?)\s+(?:is|are)\s+now\s+(.+)$/i, pol: +1, w: 0.75, obj: (m) => m[2] },
   { re: /^(.+?)\s+now\s+(?:require|requires|need|needs|must|go(?:es)?|run|runs)\s+(.+)$/i, pol: +1, w: 0.75, obj: (m) => m[2] },
-  { re: /^(.+?)\s+(?:changes|switches|goes|moves|shifts)\s+(?:back\s+)?(?:from\s+(.+?)\s+)?to\s+(.+)$/i, pol: +1, w: 0.75, guard: (m, sent) => shortSubject(m[1]) && !DEMONSTRATIVE.test(m[1]) && sent.length <= 180, obj: (m) => (m[2] ? `${m[3]} over ${m[2]}` : m[3]) },
+  { re: /^(.+?)\s+(?:changes|switches|goes|moves|shifts)\s+(?:back\s+)?(?:from\s+(.+?)\s+)?to\s+(.+)$/i, pol: +1, w: 0.75, guard: (m, sent) => shortSubject(m[1]) && !DEMONSTRATIVE.test(m[1]) && !FUNCTION_END.test(m[1]) && sent.length <= 180, obj: (m) => (m[2] ? `${m[3]} over ${m[2]}` : m[3]) },
   { re: /^(.+?)\s+(?:goes|moves|switches)\s+(\S+(?:\s+\S+)?)\s+instead\s+of\s+(.+)$/i, pol: +1, w: 0.75, obj: (m) => `${m[2]} over ${m[3]}` },
   { re: /^(.+?)\s+(?:will\s+be|is|are)\s+capped\s+at\s+(.+)$/i, pol: +1, w: 0.75, obj: (m) => `${m[1]} ${m[2]}` },
   { re: /\b(?:resolved|ruled|determined)\s+that\s+(.+)/i, pol: +1, w: 0.85 },
@@ -64,7 +70,7 @@ const CUES = [
   { re: A(String.raw`\bACTOR\s+(?:are|is|will\s+be)\s+(?:dropping|sunsetting|deprecating|retiring|removing|ending)\s+(?:support\s+for\s+)?(.+)`), pol: -1, w: 0.85 },
   { re: A(String.raw`\bACTOR\s+(?:have\s+|has\s+)?decided\s+to\s+(?:sunset|deprecate|retire|drop|remove|end|stop|cancel|discontinue)\s+(.+)`), pol: -1, w: 0.9 },
   { re: /\b(?:stop|stopped|no\s+longer)\s+(?:using|doing|supporting|running|accepting|offering)\s+(.+)/i, pol: -1, w: 0.7 },
-  { re: /(?:^|;\s*)([^;]+?)\s+(?:has\s+been|have\s+been|was|were|is|are)\s+(?:rejected|ruled\s+out|cancelled|canceled|deprecated|banned|vetoed|discontinued|retired|decommissioned|sunset)\b/i, pol: -1, w: 0.85, guard: (m, sent) => shortSubject(m[1]) && !DEMONSTRATIVE.test(m[1]) && !proseDocument.test(m[1]) && sent.length <= 160 },
+  { re: /(?:^|;\s*)([^;]+?)\s+(?:has\s+been|have\s+been|was|were|is|are)\s+(?:rejected|ruled\s+out|cancelled|canceled|deprecated|banned|vetoed|discontinued|retired|decommissioned|sunset)\b/i, pol: -1, w: 0.85, guard: (m, sent) => shortSubject(m[1]) && !DEMONSTRATIVE.test(m[1]) && !proseDocument.test(m[1]) && !HISTORY_FACT.test(sent) && sent.length <= 160 },
   // adoption: trailing "..., the team decided." / "..., as agreed with sales on Tuesday."
   { re: A(String.raw`^(.{6,}?),?\s+ACTOR\s+(?:has\s+|have\s+)?(?:decided|agreed|approved)\s*$`), pol: +1, w: 0.8 },
   { re: /^(.{6,}?),?\s+as\s+(?:agreed|decided|approved)\b.*$/i, pol: +1, w: 0.85 },
@@ -85,7 +91,7 @@ const CUES = [
   { re: A(String.raw`\bACTOR\s+(?:are|is|will\s+be)\s+(?:going\s+with|going\s+to\s+(?:use|adopt|run|move\s+to|switch\s+to)|moving\s+to|switching\s+to|migrating\s+to|standardi[sz]ing\s+on|adopting|keeping|sticking\s+with|rolling\s+out)\s+(.+)`), pol: +1, w: 0.8 },
   { re: A(String.raw`\bACTOR\s+(?:are|is|will\s+be)\s+(switching|moving|changing)\s+(.+?\s+to\s+.+)`), pol: +1, w: 0.75, obj: (m) => m[2].replace(/^.+?\s+to\s+/i, '') },
   { re: A(String.raw`\bACTOR\s+will\s+(?:move|migrate|switch)\s+.*?\s+(?:to|onto)\s+(.+)`), pol: +1, w: 0.75 },
-  { re: A(String.raw`\bACTOR\s+will\s+(?:use|adopt|standardi[sz]e\s+on|go\s+with|move\s+to|switch\s+to|migrate\s+to|run|deploy\s+(?:on|to)|ship|keep|require|enforce|offer)\s+(.+)`), pol: +1, w: 0.7 },
+  { re: A(String.raw`\bACTOR\s+will\s+(?:use|adopt|standardi[sz]e\s+on|go\s+with|move\s+to|switch\s+to|migrate\s+to|run|deploy\s+(?:on|to)|ship|keep|require|enforce|offer)\s+(.+)`), pol: +1, w: 0.7, guard: (m, sent) => !DOC_META.test(sent) },
   { re: /\b(?:going\s+forward|from\s+now\s+on|effective\s+immediately)[, ]+(.+)/i, pol: +1, w: 0.65 },
   { re: /^(.+?)\s+(?:will|must|shall)\s+(?:now\s+)?(?:be\s+)?(?:managed|handled|hosted|built|written|approved|required|mandatory|owned)\b.*?(?:going\s+forward|from\s+now\s+on|exclusively|effective)/i, pol: +1, w: 0.7, obj: (m) => m[0] },
   { re: /^(?!(?:we|i|you|they)\s)(.+?)\s+(?:will|must|shall)\s+(?:go\s+through|run\s+on|use|live\s+in|be\s+(?:hosted|built|written|stored|managed|deployed|handled)\s+(?:on|in|with|through|by))\s+(.+)$/i, pol: +1, w: 0.6, guard: (m, sent) => shortSubject(m[1], 5) && !DEMONSTRATIVE.test(m[1]) && !proseDocument.test(m[1]) && sent.length <= 160, obj: (m) => m[2] },
@@ -178,7 +184,7 @@ const REPORTED = /\b(?:vendor|customer|client|partner|they|he|she|analyst)s?\s+(
 export function extractFromSentence(sentence, { native = false, heading = '', allowHedged = false } = {}) {
   const s = clean(normalize(sentence));
   if (s.length < 8 || s.length > 400) return null;
-  if (!native && (REPORTED.test(s) || HISTORICAL.test(s) || INSTRUCTIONAL.test(s) || MARKUP_ROLE.test(s))) return null;
+  if (!native && (REPORTED.test(s) || HISTORICAL.test(s) || INSTRUCTIONAL.test(s) || MARKUP_ROLE.test(s) || CODEY.test(s) || /^\s*\(/.test(s))) return null;
 
   for (const cue of (native && s.includes(';') ? [] : CUES)) {
     const m = s.match(cue.re);

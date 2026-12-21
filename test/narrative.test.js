@@ -40,3 +40,21 @@ test('a named option still reverses a decision (MongoDB against PostgreSQL)', ()
   idx.add('0', { ...d, status: 'ACTIVE' });
   assert.ok(findConflicts(checkableStatements('We will use MongoDB for the billing service.', { plain: true }), idx).some((f) => f.flagged));
 });
+
+test('document meta, history stated as fact, and code are not decisions', () => {
+  for (const t of [
+    'Throughout this specification, we will use the term "a callable" to mean "a function, method, class, or an instance with a call method"',
+    'For brevity, we will use ExceptionGroup in code examples that are relevant to both',
+    'Old APIs were deprecated since then, and the removal was scheduled in Python 4.0',
+    'Pull changes to avoid a merge race',
+    'Any changes to the document (except trivial language or typography fixes) must be made through the PEP process',
+    "save_stdout = sys.stdout try: sys.stdout = mylogfile print 'this message goes to my log file'",
+    '(Executive summary: I am not changing a thing; all variants are rejected.)',
+  ]) assert.equal(dec(t).length, 0, `should not be a decision: ${t}`);
+});
+
+test('the same cues still read real decisions', () => {
+  for (const t of ['Jenkins is retired and CI runs on GitHub Actions.', 'We will use Postgres for the billing service.', 'The release train moves to a fortnightly cadence.', 'The optparse module is deprecated and will not be developed further; development will continue with the argparse module']) {
+    assert.ok(dec(t).length > 0, `should still be a decision: ${t}`);
+  }
+});

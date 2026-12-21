@@ -148,3 +148,19 @@ content extracts identically (109 of 109 lines). 134 tests, including regression
 
 **What is still true:** the ledger from PEPs still holds a few junk entries ("This code now runs successfully"), and conflict recall on
 ordinary prose remains modest by design. The precision-first stance is the product's answer: a warning that cries wolf is ignored.
+
+### Update: second pass on the PEP stress test
+
+A per-cue tally of what was left showed four more patterns: "changes" used as a noun ("Pull changes to avoid a race"), document meta
+("Throughout this specification, we will use the term ..."), history stated as fact ("were deprecated since then"), and code or
+parentheticals. Each is now a precise guard with its real example as a test (`test/narrative.test.js`, 136 tests in all).
+
+| | Start | After pass 1 | After pass 2 |
+|---|---|---|---|
+| "Decisions" read from 749 PEPs | 166 | 46 | 33 |
+| Flags in 15,147 sentences | 66 (25 of 25 sampled were false alarms) | 1 | **0** |
+
+Reading all 33 remaining entries by eye (one person, a small sample, so treat it as indicative): about half are genuine design
+decisions ("A period was chosen over a hyphen", "we decided to base the new REPL on PyREPL", "the optparse module is deprecated and
+will not be developed further"); the other half is narrative that still slips through but triggers no warning. Held-out recall and
+precision, the 4,098 metamorphic relations and the demo content (109 of 109 lines) are unchanged.

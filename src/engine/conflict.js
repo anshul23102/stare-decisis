@@ -191,6 +191,9 @@ const heads = (xs) => (xs || []).map((o) => String(o).split(' ')[0]);
  * Classify how a new decision relates to an existing ledger decision, taking the qualifiers into account.
  * @returns {{relation:string, strength:number, reason:string, overlap:number}}
  */
+const TIER_TERMS = new Set(['free', 'basic', 'starter', 'premium', 'pro', 'enterprise', 'business', 'trial', 'paid', 'gold', 'silver', 'platinum']);
+const AUDIENCE_TERMS = new Set(['employee', 'contractor', 'partner', 'vendor', 'customer', 'intern', 'admin', 'student']);
+
 export function relate(nu, old, { sim = 0 } = {}) {
   const nuTerms = new Set([...(nu.subjectTerms || []), ...terms(nu.statement)]);
   const oldTerms = new Set([...(old.subjectTerms || []), ...terms(old.statement)]);
@@ -214,6 +217,18 @@ export function relate(nu, old, { sim = 0 } = {}) {
   if (carved.length) return { relation: 'RELATED', strength: 0.2, overlap: base.overlap, reason: `The earlier decision explicitly excludes this case (${carved.join(', ')}).` };
   const carvedBack = hit(nu.facets?.exceptions, oldTerms);
   if (carvedBack.length) return { relation: 'RELATED', strength: 0.2, overlap: base.overlap, reason: `This excludes the case the earlier decision covers (${carvedBack.join(', ')}).` };
+
+  // Different customer tiers or audiences ("Premium customers" versus "Free customers", employees versus partners) make
+  // two rules about the same topic, not a clash. Only applies when both sides name one, so it stays cautious.
+  for (const [kind, group] of [['tier', TIER_TERMS], ['audience', AUDIENCE_TERMS]]) {
+    // A group named only as an exception ("except for contractors") is who the rule leaves out, not who it is for.
+    const left = new Set([...(old.facets?.exceptions || []), ...(nu.facets?.exceptions || [])]);
+    const a = [...group].filter((t) => oldTerms.has(t) && !left.has(t));
+    const b = [...group].filter((t) => nuTerms.has(t) && !left.has(t));
+    if (a.length && b.length && !a.some((t) => nuTerms.has(t))) {
+      return { relation: 'RELATED', strength: 0.2, overlap: base.overlap, reason: `These cover different ${kind === 'tier' ? 'plans' : 'audiences'} (${a.join(', ')} versus ${b.join(', ')}).` };
+    }
+  }
 
   // A decision limited to one scope does not bind another.
   let factor = 1;

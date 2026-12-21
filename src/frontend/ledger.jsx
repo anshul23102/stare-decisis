@@ -160,6 +160,7 @@ function ConflictInbox({ onChanged }) {
       { key: 'actions', content: <ButtonGroup>
         <Button onClick={() => judge(c.id, 'acknowledgeFinding')} isDisabled={busy === c.id}>Known, keep it</Button>
         <Button appearance="subtle" onClick={() => judge(c.id, 'dismissFinding')} isDisabled={busy === c.id}>Not a conflict</Button>
+        <Button appearance="subtle" onClick={() => rovo.open({ ...AGENT, prompt: `This content says: "${c.statement}". An earlier decision (${c.decision.id}) says: "${c.decision.statement}". Explain the conflict, who decided it, and what I should do.` })}>Ask Stare Decisis</Button>
       </ButtonGroup> },
     ],
   }));

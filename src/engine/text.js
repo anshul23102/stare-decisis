@@ -26,7 +26,8 @@ const SYNONYMS = new Map(Object.entries({
   monorepo: 'monorepo', 'mono-repo': 'monorepo', polyrepo: 'polyrepo', 'multi-repo': 'polyrepo',
   wfh: 'remote', onsite: 'office', 'on-site': 'office', inoffice: 'office',
   saml: 'sso', oidc: 'sso', okta: 'okta',
-  gh: 'github', 'github-actions': 'github-actions', gha: 'github-actions', 'ms-teams': 'teams',
+  kept: 'retain',
+    gh: 'github', 'github-actions': 'github-actions', gha: 'github-actions', 'ms-teams': 'teams',
 }));
 
 export const FAMILIES = [

@@ -73,3 +73,18 @@ minute within Forge SQL's per-installation limits.
 - No test here measures how often real teams would accept a warning; that needs real use.
 - The semantic sets are small and author-written. The PEP run checks lifecycle reading, not the full conflict engine.
 - Conflict recall on ordinary prose is modest by design.
+
+## Blind probe 3 (rules engine only, no meaning layer)
+
+`node eval/probe-blind3.mjs`: a fresh ledger of 10 decisions and 36 new sentences written before running (agreements, other scopes,
+tiers, questions, hedges, past tense). First run: 27 of 36 as expected. It exposed two real defects, both fixed with tests
+(`test/scope.test.js`):
+
+- **False alarm:** "Free customers get a response within 48 hours" was flagged against the Premium 4-hour rule. The engine now treats
+  different plans or audiences as different rules when both sides name one (a group named only as an exception does not count).
+- **Miss:** "kept for 30 days" was not matched with "retained for 90 days"; retention verbs are now one concept.
+
+After the fixes: 29 of 36. The remaining differences are two debatable labels (a stricter minimum, a faster promise: flagging a change
+to a decision is defensible) and five phrasings that need meaning or hedging ("should expose a GraphQL endpoint", "rewritten in Flutter"),
+which the precision-first design leaves to the semantic layer. Held-out set 2 moved from precision 90.9 / recall 45.5 to 91.7 / 50.0;
+the author sets stay at 100%, and all 4,098 metamorphic relations hold.

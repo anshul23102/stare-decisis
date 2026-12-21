@@ -229,5 +229,5 @@ export function spelled(key, ...texts) {
       if (w.length === 1 && canonical(w[0]) === key) return t;
     }
   }
-  return key;
+  return /^(?:mon|tues|wednes|thurs|fri|satur|sun)day$/.test(key) ? key[0].toUpperCase() + key.slice(1) : key;
 }

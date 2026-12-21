@@ -51,3 +51,11 @@ test('stance: newest active decision wins, competing decisions and staleness are
   assert.equal(stanceOf([{ status: 'ACTIVE', decidedAt: '2024-01-01' }], { now: NOW }).stale, true);
   assert.match(stanceOf([], { now: NOW }).summary, /No decision/);
 });
+
+test('options are named the way people write them', async () => {
+  const { spelled } = await import('../src/engine/text.js');
+  assert.equal(spelled('mongo', 'We will use MongoDB to store invoices'), 'MongoDB');
+  assert.equal(spelled('azure-ad', 'roll out Azure AD for sign-on'), 'Azure AD');
+  assert.equal(spelled('friday', 'No production deploys on Fridays'), 'Friday');
+  assert.equal(spelled('unknown', 'nothing here'), 'unknown');
+});

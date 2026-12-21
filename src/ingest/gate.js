@@ -1,6 +1,6 @@
 // Jira workflow gate support.
 // For every Jira issue whose findings change, Stare Decisis keeps an issue property up to date:
-//   precedent-status = { open: <number of unacknowledged conflicts>, updated: <ISO time> }
+//   stare-decisis-status = { open: <number of unacknowledged conflicts>, updated: <ISO time> }
 // The jira:workflowValidator in the manifest is a Jira expression that reads this property, so a
 // transition (for example to Done) is blocked while open > 0. Evaluating a property is instant and
 // needs no app invocation during the transition.

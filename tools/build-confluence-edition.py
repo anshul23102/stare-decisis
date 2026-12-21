@@ -11,7 +11,7 @@ off at runtime. It is generated instead:
 
 After generating: npm install && npm run build && npm test, then forge lint and forge deploy from the edition folder.
 
-Usage:  python3 tools/build-confluence-edition.py ../precedent-confluence
+Usage:  python3 tools/build-confluence-edition.py ../stare-decisis-confluence
 The target must already be a registered Forge app (forge create): its app id is kept.
 """
 import re
@@ -42,7 +42,7 @@ shutil.rmtree(out / 'assets', ignore_errors=True)
 shutil.copytree(root / 'assets', out / 'assets')
 shutil.copy2(root / 'tools/editions/confluence/jira.js', out / 'src/jira.js')
 (out / 'src/frontend/issue.jsx').unlink(missing_ok=True)
-pkg = (out / 'package.json').read_text().replace('"name": "precedent"', '"name": "precedent-confluence"')
+pkg = (out / 'package.json').read_text().replace('"name": "stare-decisis"', '"name": "stare-decisis-confluence"')
 (out / 'package.json').write_text(pkg)
 
 # 2. manifest

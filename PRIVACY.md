@@ -35,6 +35,6 @@ Data stays in your site's Forge storage while the app is installed. A decision r
 
 ## Your rights and contact
 
-Questions, or a request about data in your installation: open an issue at https://github.com/anshul23102/precedent-forge/issues.
+Questions, or a request about data in your installation: open an issue at https://github.com/anshul23102/stare-decisis/issues.
 
 Atlassian's own processing of your data is covered by the Atlassian Privacy Policy: https://www.atlassian.com/legal/privacy-policy.

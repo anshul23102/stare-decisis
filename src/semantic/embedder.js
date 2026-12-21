@@ -13,7 +13,7 @@ import { quantise } from './vectors.js';
 const MAX_CHARS = 600; // 128 tokens is the model's working length; longer text is cut
 
 // In the deployed bundle __dirname is the package folder. Tests and local scripts can point elsewhere.
-const baseDir = () => process.env.PRECEDENT_ASSETS || (typeof __dirname !== 'undefined' ? __dirname : process.cwd());
+const baseDir = () => process.env.STARE_DECISIS_ASSETS || (typeof __dirname !== 'undefined' ? __dirname : process.cwd());
 
 let loading = null;
 let failedAt = 0;

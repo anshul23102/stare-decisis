@@ -37,7 +37,7 @@ Judges said this year that gates built into existing workflows beat chat windows
 | Mechanism | What it does |
 |---|---|
 | **Two-way checking** | New content is checked against existing decisions, and every *new* decision is checked against existing content (an indexed store of checkable statements), so the order in which things were written never matters. |
-| **Jira workflow gate** | The `No open decision conflicts (Stare Decisis)` validator (a Jira expression over the `precedent-status` issue property the app keeps current) blocks a transition, e.g. to Done, until conflicts are acknowledged or the old decision is superseded. No app call happens at transition time. |
+| **Jira workflow gate** | The `No open decision conflicts (Stare Decisis)` validator (a Jira expression over the `stare-decisis-status` issue property the app keeps current) blocks a transition, e.g. to Done, until conflicts are acknowledged or the old decision is superseded. No app call happens at transition time. |
 | **Content lifecycle** | Trashed, archived or deleted pages and deleted issues retract their decisions and resolve their conflicts; restored or unarchived content is re-indexed. |
 | **Scope-aware conflicts** | Decisions from another space or project are down-weighted by default; admins can require same-scope matches or treat decisions as site-wide. |
 | **Admin settings** | Confluence administration → Stare Decisis: sensitivity (strict / balanced / broad), cross-scope policy, and spaces to exclude (help-centre, archive). |
@@ -166,7 +166,7 @@ Software teams that write decisions down (ADRs, RFCs, design docs, meeting notes
 9. **Settings:** Confluence administration → **Stare Decisis** to change sensitivity, the cross-scope policy, or exclude spaces.
 10. **MCP (optional):** in admin.atlassian.com → Apps → Sites → your site → Connected apps → Stare Decisis, turn on **Expose tools to MCP-compatible apps**. Then in Claude Code:
    ```bash
-   claude mcp add --transport http precedent https://mcp.atlassian.com/forge/381760a4-be77-4c7b-97ba-4db29d17040d
+   claude mcp add --transport http stare-decisis https://mcp.atlassian.com/forge/381760a4-be77-4c7b-97ba-4db29d17040d
    ```
    Run `/mcp`, authenticate, and ask it to check a plan against your decisions.
 
@@ -191,10 +191,10 @@ Because the model and runtime are files, the app uses **manual packaging** (`app
 
 ## Two editions, one codebase
 
-The Marketplace accepts a free app only without a "required" product link, and Forge lints API calls statically, so Jira cannot just be switched off at runtime. Every Jira API call therefore lives in `src/jira.js`. The Confluence-only edition (`precedent-confluence`) is **generated**:
+The Marketplace accepts a free app only without a "required" product link, and Forge lints API calls statically, so Jira cannot just be switched off at runtime. Every Jira API call therefore lives in `src/jira.js`. The Confluence-only edition (the Confluence-only edition) is **generated**:
 
 ```bash
-python3 tools/build-confluence-edition.py ../precedent-confluence   # swaps jira.js, trims the manifest
+python3 tools/build-confluence-edition.py ../stare-decisis-confluence   # swaps jira.js, trims the manifest
 ```
 
 The generator currently refuses to run: the main app uses manual packaging and the generator has not been updated to produce the build step and model assets for the edition. The published edition (4.2.0) is the keyword-only engine.

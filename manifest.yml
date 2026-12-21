@@ -8,7 +8,7 @@ modules:
         function: resolver
       title: Stare Decisis
       tooltip: Decisions and conflicts on this page
-      icon: resource:icons;precedent.svg
+      icon: resource:icons;stare-decisis.svg
       dynamicProperties:
         function: byline-props
       viewportSize: large
@@ -19,7 +19,7 @@ modules:
       resolver:
         function: resolver
       title: Stare Decisis
-      icon: resource:icons;precedent.svg
+      icon: resource:icons;stare-decisis.svg
   confluence:globalPage:
     - key: precedent-ledger
       resource: ledger
@@ -27,7 +27,7 @@ modules:
       resolver:
         function: resolver
       title: Decision Ledger
-      icon: resource:icons;precedent.svg
+      icon: resource:icons;stare-decisis.svg
       route: decision-ledger
 
   confluence:globalSettings:
@@ -43,7 +43,7 @@ modules:
     - key: precedent-agent
       name: Stare Decisis
       description: Remembers what your teams decided and warns when new work contradicts it.
-      icon: resource:icons;precedent.svg
+      icon: resource:icons;stare-decisis.svg
       prompt: resource:agent;prompt.txt
       conversationStarters:
         - What have we decided about our database choices?
@@ -241,7 +241,7 @@ modules:
     - key: precedent-no-open-conflicts
       name: No open decision conflicts (Stare Decisis)
       description: Blocks the transition while Stare Decisis reports an unacknowledged conflict between this work item and an earlier decision.
-      expression: "issue.properties['precedent-status'] == null || issue.properties['precedent-status'].open == 0"
+      expression: "issue.properties['stare-decisis-status'] == null || issue.properties['stare-decisis-status'].open == 0"
       errorMessage: "This work item contradicts an earlier decision. Open the Stare Decisis panel and acknowledge the conflict, or mark the old decision superseded, then try again."
       evaluationContext: app
   scheduledTrigger:

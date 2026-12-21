@@ -34,7 +34,7 @@ export async function decisionContext({ cloudId, decision }) {
   if (decision.ownerAccountId) {
     tasks.push(
       twg(
-        `query precedent_ownerTeams($userId: ID!) {
+        `query stareDecisis_ownerTeams($userId: ID!) {
           atlassianUserInTeams(userId: $userId, first: 3) {
             edges { node { __typename ... on AtlassianTeam { id displayName profileUrl } } }
           }
@@ -47,7 +47,7 @@ export async function decisionContext({ cloudId, decision }) {
   if (decision.product === 'confluence' && cloudId) {
     tasks.push(
       twg(
-        `query precedent_pageContributors($id: ID!) {
+        `query stareDecisis_pageContributors($id: ID!) {
           confluencePageContributors(id: $id, first: 5) {
             edges { node { __typename ... on AtlassianUser { accountId name } } }
           }
@@ -60,7 +60,7 @@ export async function decisionContext({ cloudId, decision }) {
   if (decision.product === 'jira' && cloudId) {
     tasks.push(
       twg(
-        `query precedent_workItemGoals($id: ID!) {
+        `query stareDecisis_workItemGoals($id: ID!) {
           jiraWorkItemGoals(id: $id, first: 3) {
             edges { node { __typename ... on AtlassianGoal { id key name url } } }
           }

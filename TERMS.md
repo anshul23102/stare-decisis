@@ -11,4 +11,4 @@ By installing or using Stare Decisis ("the app"), you agree to these terms.
 5. **Liability.** To the maximum extent allowed by law, the developer is not liable for any indirect, incidental or consequential damages, or for loss of data, arising from use of the app.
 6. **Changes and availability.** The app may be updated, changed or discontinued at any time. These terms may be updated; the date above shows the latest version.
 7. **Atlassian terms.** Your use of Atlassian products is also governed by Atlassian's own terms.
-8. **Contact.** https://github.com/anshul23102/precedent-forge/issues
+8. **Contact.** https://github.com/anshul23102/stare-decisis/issues

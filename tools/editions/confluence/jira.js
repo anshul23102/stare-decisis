@@ -1,6 +1,6 @@
 // Confluence-only edition: same exports as src/jira.js, but no Jira API calls (see the header of src/jira.js).
 export const JIRA_ENABLED = false;
-export const GATE_PROPERTY = 'precedent-status';
+export const GATE_PROPERTY = 'stare-decisis-status';
 
 export async function fetchJiraIssue() { return null; }
 export async function listJiraIssues() { return { keys: [], next: null }; }

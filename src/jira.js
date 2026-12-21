@@ -9,7 +9,7 @@
 import api, { route } from '@forge/api';
 
 export const JIRA_ENABLED = true;
-export const GATE_PROPERTY = 'precedent-status';
+export const GATE_PROPERTY = 'stare-decisis-status';
 
 async function json(res, what) {
   if (res.status === 404) return null;

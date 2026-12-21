@@ -1,7 +1,7 @@
 // Does meaning-based retrieval help conflict JUDGING? Same engine, with and without sentence embeddings.
 // Needs the model files in assets/ (see README). Run: node eval/semantic-tuned.mjs
 import { fileURLToPath } from 'node:url';
-process.env.PRECEDENT_ASSETS = fileURLToPath(new URL('../assets/', import.meta.url));
+process.env.STARE_DECISIS_ASSETS = fileURLToPath(new URL('../assets/', import.meta.url));
 const S = fileURLToPath(new URL('../src', import.meta.url));
 const { extractFromSentence, checkableStatements } = await import(`${S}/engine/extract.js`);
 const { findConflicts, LedgerIndex } = await import(`${S}/engine/conflict.js`);

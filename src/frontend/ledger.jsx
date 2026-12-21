@@ -5,7 +5,7 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Box, Button, CodeBlock, DynamicTable, Heading, Inline, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle,
-  ModalTransition, ProgressBar, SectionMessage, Select, Spinner, Stack, Strong, Tab, TabList, TabPanel, Tabs, Tag, TagGroup, Text,
+  ModalTransition, Pressable, ProgressBar, SectionMessage, Select, Spinner, Stack, Strong, Tab, TabList, TabPanel, Tabs, Tag, TagGroup, Text,
   Textfield, User, xcss,
 } from '@forge/react';
 import { rovo } from '@forge/bridge';
@@ -14,6 +14,7 @@ import { AGENT, CheckBox, Empty, FindingCard, Quote, formatDate } from './shared
 import { ChangeButton, undoEverywhere } from './change.jsx';
 
 const pad = xcss({ paddingBlock: 'space.200' });
+const bare = xcss({ backgroundColor: 'color.background.neutral.subtle', padding: 'space.0', textAlign: 'start' });
 const card = xcss({ backgroundColor: 'color.background.neutral.subtle', borderRadius: 'border.radius', padding: 'space.200' });
 
 const STATUS = {
@@ -325,7 +326,7 @@ function Ledger() {
   const rows = extra.rows.map((d) => ({
     key: d.id,
     cells: [
-      { key: 'statement', content: <Button appearance="link" spacing="none" onClick={() => setOpen(d.id)}>{d.statement.length > 110 ? `${d.statement.slice(0, 110)}…` : d.statement}</Button> },
+      { key: 'statement', content: <Pressable xcss={bare} onClick={() => setOpen(d.id)}><Text weight="medium">{d.statement.length > 110 ? `${d.statement.slice(0, 110)}…` : d.statement}</Text></Pressable> },
       { key: 'source', content: d.containerUrl ? <Link href={d.containerUrl} openNewTab>{d.containerTitle}</Link> : <Text>{d.containerTitle}</Text> },
       { key: 'product', content: <Lozenge appearance={d.product === 'jira' ? 'inprogress' : 'new'}>{{ jira: 'Jira', confluence: 'Confluence' }[d.product] || 'By hand'}</Lozenge> },
       { key: 'status', content: <Lozenge appearance={STATUS[d.status]?.appearance}>{STATUS[d.status]?.label || d.status}</Lozenge> },
@@ -368,8 +369,8 @@ function Ledger() {
           ? <SectionMessage appearance="error" title="Could not create sample content"><Text>{seed.result.error}</Text></SectionMessage>
           : <SectionMessage appearance="success" title="Sample content created">
             <Text>{seed.result.created === 0
-              ? `The sample content is already in ${seed.result.space}, so nothing new was added. Open the “Needs attention” tab, or open any page called “Invoicing v2” and click Stare Decisis under its title.`
-              : `${seed.result.created} items created in ${seed.result.space}${seed.result.existed ? ` (${seed.result.existed} were already there)` : ''}, ${seed.result.findings} new conflicts found. Open the “Needs attention” tab, or open any page called “Invoicing v2” and click Stare Decisis under its title.`}{seed.result.skipped ? ` Jira sample tickets were skipped: ${seed.result.skipped}` : ''}</Text>
+              ? `Everything is already in ${seed.result.space}, so nothing was added.`
+              : `${seed.result.created} item${seed.result.created === 1 ? '' : 's'} created in ${seed.result.space}${seed.result.existed ? ` (${seed.result.existed} were already there)` : ''}.`}{' Under “Needs attention”, find the Enterprise trial conflict and choose “The newer one” to see everything a changed decision touches.'}{seed.result.skipped ? ` Jira sample tickets were skipped: ${seed.result.skipped}` : ''}</Text>
           </SectionMessage>
       ) : null}
 

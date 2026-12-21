@@ -35,8 +35,9 @@ export function buildEvidence(finding, decision, { sim = null } = {}) {
 
   const nuTopic = subjectOf(nu).filter((t) => !GENERIC_STEMS.has(t));
   const oldTopic = subjectOf(old).filter((t) => !GENERIC_STEMS.has(t));
-  // Internal stems are truncated for matching ("billi"); show a real word from the text instead.
-  const readable = (stem) => [...terms(finding.statement), ...terms(old.statement)].find((w) => w.slice(0, 5) === stem && w.length >= stem.length) || stem;
+  // Internal stems are truncated for matching ("bill"); show a real word from the text instead ("billing").
+  const rawWords = [...String(finding.statement).split(/[^A-Za-z0-9-]+/), ...String(old.statement).split(/[^A-Za-z0-9-]+/)].filter(Boolean);
+  const readable = (stem) => rawWords.find((w) => (terms(w)[0] || '').slice(0, 5) === stem)?.toLowerCase() || stem;
   const shared = nuTopic.filter((t) => oldTopic.includes(t)).map(readable);
   const overlapPct = Math.round(jaccard(subjectOf(nu), subjectOf(old)) * 100);
 

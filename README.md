@@ -222,3 +222,7 @@ The model and runtime files in `assets/` are not committed (see `.gitignore`); c
 - Conflict recall on unseen phrasing is about 45%; semantic cases rely on the Rovo agent.
 - English only.
 - Next: a Teamwork Graph connector that publishes decisions as graph objects; Bitbucket pull request checks; staleness alerts when an owner changes team.
+
+## Licenses of bundled components
+
+The bundled embedding model (Apache-2.0) and ONNX Runtime Web (MIT) are credited in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

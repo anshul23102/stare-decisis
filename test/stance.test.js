@@ -70,3 +70,26 @@ test('conflicts: agreements, other scopes and complementary rules stay quiet', (
   assert.ok(run(['The payments API is licensed under Apache-2.0.'], 'The payments API is now under the GPL-3.0 license.').length > 0);
   assert.equal(run(['The free tier API rate limit is 60 requests per minute.'], 'Paid tier rate limit is set to 1,000 requests per minute.').length, 0, '"free tier" is one token');
 });
+
+test('identifiers and numbered labels are not quantities: P2, Sev1, "Line 3", "version 4"', () => {
+  assert.deepEqual(quantities('P2 tickets get a first response within 4 hours').map((q) => q.unit), ['hour']);
+  assert.deepEqual(quantities('Sev1 incidents page within 5 minutes').map((q) => q.unit), ['minute']);
+  assert.deepEqual(quantities('Line 3 runs two shifts').map((q) => q.unit), ['shift']);
+  assert.deepEqual(quantities('version 4 ships in 3 weeks').map((q) => q.unit), ['week']);
+});
+
+test('numbered labels name different things, so their numbers cannot clash', () => {
+  assert.equal(run(['Customer support P1 tickets get a first human response within 30 minutes.'], 'P2 tickets get a first response within 4 hours.').length, 0);
+  assert.equal(run(['Line 3 runs two shifts per day.'], 'Line 4 will run three shifts during peak season.').length, 0);
+  assert.ok(run(['Customer support P1 tickets get a first human response within 30 minutes.'], 'P1 tickets get a first response within 4 hours.').length > 0, 'the same label still clashes');
+});
+
+test('different subsystems and different kinds of artifact are compared separately', () => {
+  assert.equal(run(['We decided to use PostgreSQL over MongoDB for the billing service.'], 'We decided the analytics warehouse uses MySQL.').length, 0, 'analytics is not billing');
+  assert.equal(run(['The payments API is licensed under Apache-2.0.'], 'The payments SDK for Android is licensed under MIT.').length, 0, 'same subsystem, different artifact');
+  assert.ok(run(['We decided to use PostgreSQL over MongoDB for the billing service.'], 'We will use MySQL for the billing service.').length > 0, 'the same subsystem still clashes');
+});
+
+test('permitting what a restriction already names is not a flip: "allowed on Wednesdays and Fridays" against "only on Wednesdays and Fridays"', () => {
+  assert.equal(run(['Remote work is allowed only on Wednesdays and Fridays.'], 'Remote work is allowed on Wednesdays and Fridays after a team lead agrees.').length, 0);
+});

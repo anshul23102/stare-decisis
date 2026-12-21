@@ -190,8 +190,10 @@ export function quantitiesDiffer(a, b) {
 /** Numeric commitments in a sentence: [{value, unit}] e.g. "14 days", "$15", "three days a week". */
 export function quantities(text) {
   const out = [];
-  const t = String(text || '').toLowerCase();
-  const re = /(\$|€|£)?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|sixty|ninety|hundred)\s*(%|(?:(?:business|working|calendar|consecutive)\s+)?[a-z]+(?:\s+(?:a|per)\s+week|\s+days?)?)?/g;
+  // A number that numbers a thing ("line 3", "phase 2", "version 4") is a label, not a quantity.
+  const t = String(text || '').toLowerCase().replace(/\b(?:line|phase|tier|level|step|section|chapter|page|version|sprint|figure|table|item|ward|floor|zone|plant|site|store|unit|squad|stage|priority|severity|sev|rev|release)\s*#?\d+(?:\.\d+)*/g, ' ');
+  // (?<![a-z0-9]) keeps identifiers such as P2, V2, Sev1 and L3 from being read as the number 2, 2, 1 and 3
+  const re = /(\$|€|£)?\s*(?<![a-z0-9])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|sixty|ninety|hundred)\s*(%|(?:(?:business|working|calendar|consecutive)\s+)?[a-z]+(?:\s+(?:a|per)\s+week|\s+days?)?)?/g;
   let m;
   while ((m = re.exec(t))) {
     const value = Number.isFinite(Number(m[2].replace(/,/g, ''))) ? Number(m[2].replace(/,/g, '')) : NUMBER_WORDS[m[2]];

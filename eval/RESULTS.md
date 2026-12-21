@@ -217,3 +217,31 @@ read as a restriction; a shared weekday counted as scheduling noise instead of s
 X" were misread; and "allowed on Tuesdays" must not contradict "no deploys on Fridays". After these, on the demo ledger: "We are
 lifting the Friday deploy ban" is flagged against the Friday rule, "Production deploys are allowed on Tuesdays and Thursdays" is not,
 and the golden-journey conflicts are unchanged. 144 tests.
+
+## Rules plus the meaning model together (`node eval/combined.mjs`)
+
+Everything above was measured with the rules engine alone, but production runs the rules *and* the bundled meaning model. Measured
+together on all five conflict sets, the first run showed the meaning model adding 2 conflicts and **4 new false alarms**:
+
+- "P2 tickets ... within 4 hours" against "P1 tickets ... 30 minutes": the parser read **"P2" as the number 2**. Identifiers (P2, V2, Sev1)
+  and numbered labels ("Line 3", "phase 2", "version 4") are no longer quantities, and numbered labels that differ (P1/P2, Line 3/4)
+  are different things, not a clash. This bug would have hit any support or operations site.
+- "Remote work on Wednesdays and Fridays" against "Weekly planning on Mondays": linked only because the language model saw both as
+  "about days". A stance conflict now needs at least one real shared subject word, not similarity alone.
+- "Analytics warehouse on MySQL" against "billing on PostgreSQL": subsystems (billing, payments, analytics, search...) and kinds of
+  artifact (API, SDK, docs) are now scope, each compared on its own kind. A first attempt that merged them broke the SDK-versus-API case.
+
+A tempting shortcut was measured and **rejected**: refusing to let meaning similarity upgrade a same-family clash removed the last
+false alarm but cut the meaning layer's recall from 8 of 10 to 4 of 10 and from 9 of 15 to 4 of 15. The scope guards above fixed it
+without that cost (meaning benchmarks stay at 8 of 10 and 9 of 15, with no false alarms).
+
+| Set | Rules alone | Rules plus meaning |
+|---|---|---|
+| Author (6 conflicts, 8 others) | 6, 0 false alarms | 6, 0 |
+| Held-out 1 (18, 22) | 12, 0 | 12, 0 |
+| Held-out 2 (22, 28) | 18, 0 | 19, 0 |
+| Blind 4 (18, 14) | 15, 0 | 16, 0 |
+| Blind 5 (15, 16) | 14, 0 | 14, 0 |
+
+Caveats as before: only blind set 5 was written after the layer, the others were studied while building it, and the sets are small
+(18 to 50 cases). 148 tests. The PEP stress test (0 flags), fuzz and ReDoS probes, 4,098 relations and the demo content (identical) all hold.

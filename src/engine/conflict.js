@@ -192,7 +192,9 @@ function relateCore(nu, old, sim = 0) {
     // Weekday names are scheduling words in the subject, but in a rule about Fridays the shared day is the point.
     { const dn = weekdaysIn(nu.statement), dold = weekdaysIn(old.statement); if ([...dn].some((d) => dold.has(d))) sharedTopic.push('(same day)'); }
     if (/\b(?:freez|froz|moratorium|ban\b|lockdown)/.test(nu.statement.toLowerCase()) && /\b(?:freez|froz|moratorium|ban\b|lockdown)/.test(old.statement.toLowerCase())) sharedTopic.push('(same restriction)');
-    const clearlyShared = sharedTopic.length >= 2 || (sharedTopic.length >= 1 && lexical >= 0.3) || sim >= SEMANTIC_STRONG_SIM;
+    // The meaning model alone cannot make two statements share a subject here ("remote work on Fridays" and "planning on Mondays" are
+    // both "about days"): at least one real shared word, plus similarity if there is only one.
+    const clearlyShared = sharedTopic.length >= 2 || (sharedTopic.length >= 1 && (lexical >= 0.3 || sim >= SEMANTIC_MIN_SIM + 0.06));
     // Different jurisdictions ("UK customers" and "EU customers") are different scopes, like plans and audiences.
     const geoA = geographiesIn(old.statement), geoB = geographiesIn(nu.statement);
     const otherJurisdiction = geoA.size && geoB.size && [...geoA].every((g) => !geoB.has(g));
@@ -237,10 +239,14 @@ const heads = (xs) => (xs || []).map((o) => String(o).split(' ')[0]);
  * @returns {{relation:string, strength:number, reason:string, overlap:number}}
  */
 export const TIER_TERMS = new Set(['free', 'basic', 'starter', 'premium', 'pro', 'enterprise', 'business', 'trial', 'paid', 'gold', 'silver', 'platinum']);
-export const AUDIENCE_TERMS = new Set(['employee', 'contractor', 'partner', 'vendor', 'customer', 'intern', 'admin', 'student',
-  'marketing', 'finance', 'sales', 'legal', 'engineering', 'analytics', 'mobile', 'web', 'desktop', 'internal', 'external', 'staging', 'production',
-  // kinds of artifact: an API and an SDK are different subjects even when both are "licensed under ..."
-  'api', 'sdk', 'library', 'documentation', 'docs', 'plugin', 'cli', 'website']);
+// Scope words come in separate kinds, and each kind is compared on its own: "payments SDK" and "payments API" share a subsystem but are
+// different kinds of artifact; "billing service" and "analytics warehouse" are different subsystems.
+export const PEOPLE_TERMS = new Set(['employee', 'contractor', 'partner', 'vendor', 'customer', 'intern', 'admin', 'student',
+  'marketing', 'finance', 'sales', 'legal', 'engineering', 'analytics', 'internal', 'external', 'staging', 'production']);
+export const ARTIFACT_TERMS = new Set(['mobile', 'web', 'desktop', 'api', 'sdk', 'library', 'documentation', 'docs', 'plugin', 'cli', 'website']);
+export const SUBSYSTEM_TERMS = new Set(['billing', 'payments', 'reporting', 'warehouse', 'search', 'notifications', 'authentication', 'logging',
+  'monitoring', 'checkout', 'inventory', 'catalog', 'messaging']);
+export const AUDIENCE_TERMS = new Set([...PEOPLE_TERMS, ...ARTIFACT_TERMS, ...SUBSYSTEM_TERMS]);
 
 export function relate(nu, old, { sim = 0 } = {}) {
   const nuTerms = new Set([...(nu.subjectTerms || []), ...terms(nu.statement)]);
@@ -269,7 +275,7 @@ export function relate(nu, old, { sim = 0 } = {}) {
   const bypassAudience = !!base.bypassAudience, bypassOnlyFor = !!base.bypassOnlyFor || bypassAudience;
   // Different customer tiers or audiences ("Premium customers" versus "Free customers", employees versus partners) make
   // two rules about the same topic, not a clash. Only applies when both sides name one, so it stays cautious.
-  for (const [kind, group] of bypassAudience ? [] : [['tier', TIER_TERMS], ['audience', AUDIENCE_TERMS]]) {
+  for (const [kind, group] of bypassAudience ? [] : [['tier', TIER_TERMS], ['audience', PEOPLE_TERMS], ['artifact', ARTIFACT_TERMS], ['subsystem', SUBSYSTEM_TERMS]]) {
     // A group named only as an exception ("except for contractors") is who the rule leaves out, not who it is for.
     const left = new Set([...(old.facets?.exceptions || []), ...(nu.facets?.exceptions || [])]);
     // The text pipeline stems words ("marketing" becomes "market"), so compare stems, not the words in the list.
@@ -278,7 +284,16 @@ export function relate(nu, old, { sim = 0 } = {}) {
     const a = [...group].filter((t) => has(oldTerms, t) && !left.has(stem(t)) && !left.has(t));
     const b = [...group].filter((t) => has(nuTerms, t) && !left.has(stem(t)) && !left.has(t));
     if (a.length && b.length && !a.some((t) => has(nuTerms, t))) {
-      return { relation: 'RELATED', strength: 0.2, overlap: base.overlap, reason: `These cover different ${kind === 'tier' ? 'plans' : 'audiences'} (${a.join(', ')} versus ${b.join(', ')}).` };
+      return { relation: 'RELATED', strength: 0.2, overlap: base.overlap, reason: `These cover different ${{ tier: 'plans', audience: 'audiences', artifact: 'kinds of thing', subsystem: 'subsystems' }[kind]} (${a.join(', ')} versus ${b.join(', ')}).` };
+    }
+  }
+
+  // Numbered labels name different things: "P1 tickets" and "P2 tickets", "Line 3" and "Line 4", "Tier 1" and "Tier 2".
+  if (!bypassAudience) {
+    const labels = (text) => { const m = new Map(); for (const x of String(text).toLowerCase().matchAll(/\b(p|sev|severity|priority|tier|line|plant|level|phase|zone|site|store|unit|ward|floor|squad|stage)[ -]?(\d+)\b/g)) m.set(x[1], x[2]); return m; };
+    const la = labels(old.statement), lb = labels(nu.statement);
+    for (const [kind, num] of la) if (lb.has(kind) && lb.get(kind) !== num) {
+      return { relation: 'RELATED', strength: 0.2, overlap: base.overlap, reason: `These are about different ${kind.toUpperCase()}s (${kind} ${num} versus ${kind} ${lb.get(kind)}).` };
     }
   }
 

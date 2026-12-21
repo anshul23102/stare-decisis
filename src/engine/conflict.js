@@ -299,6 +299,7 @@ export function findConflicts(newDecisions, index, { threshold = 0.45, excludeId
         decisionId: c.id,
         relation: rel.relation,
         // Plain statements (not phrased as decisions) need stronger evidence to raise a flag.
+        hedged: nu.hedged ? true : undefined,
         flagged: !nu.hedged && FLAG_RELATIONS.has(rel.relation) && score >= bar(nu.source === 'statement', threshold, sim),
         score: Math.round(score * 100) / 100,
         reason: rel.reason,

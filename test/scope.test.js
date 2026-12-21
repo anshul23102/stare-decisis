@@ -46,3 +46,9 @@ test('hedged drafts are compared only on request and can never be a firm flag', 
   assert.ok(hints.length > 0);
   assert.ok(hints.every((h) => h.flagged === false));
 });
+
+import { applyPolicy } from '../src/ingest/pipeline.js';
+test('the admin policy cannot turn a hedged finding into a firm flag', () => {
+  const f = { relation: 'REVERSAL', score: 0.95, hedged: true, existing: { scopeKey: null }, newSource: 'statement' };
+  assert.equal(applyPolicy([f], null, { sensitivity: 'sensitive' })[0].flagged, false);
+});

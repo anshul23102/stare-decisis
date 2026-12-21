@@ -62,7 +62,8 @@ export function applyPolicy(findings, newScope, settings) {
     const score = scopedScore(f.score, newScope, f.existing?.scopeKey, settings);
     const isFlagType = f.relation === 'REVERSAL' || f.relation === 'CONFLICT';
     const plainStatement = f.existing && f.newSource === 'statement';
-    return { ...f, score: Math.round(score * 100) / 100, flagged: isFlagType && score >= bar(!!plainStatement, threshold, f.similarity || 0) };
+    // Tentative wording (only ever checked on request) can be a lower-confidence hint, never a firm flag, whatever the sensitivity.
+    return { ...f, score: Math.round(score * 100) / 100, flagged: !f.hedged && isFlagType && score >= bar(!!plainStatement, threshold, f.similarity || 0) };
   });
 }
 

@@ -1,0 +1,341 @@
+{
+ "note": "Sixth unseen set. Written and hashed on 22 December 2026 before any training text of round 3 was written; its topics are banned from that text. Scored once.",
+ "ledger": [
+  "Loan cars must be returned with a full tank.",
+  "The rooftop terrace closes at 8 pm.",
+  "Visiting researchers get their own desk for up to six months.",
+  "Grant applications are reviewed by two independent experts.",
+  "Scholarship money is paid directly to the university.",
+  "The showroom is open by appointment only.",
+  "Unsold bread is given to the food bank at closing time.",
+  "Our ferry does not carry vehicles.",
+  "Microphones are tested one hour before each lecture.",
+  "Board members serve for four years and cannot be re-elected.",
+  "The clinic treats walk-in patients only in the morning.",
+  "Every crate gets a barcode before it leaves the depot.",
+  "Hotel guests check out by 11 am.",
+  "We picked Trimble for the tractors and ruled out John Deere.",
+  "Local residents get into the botanical garden for free.",
+  "The alarm code is changed every time somebody leaves the company.",
+  "Lecture recordings are deleted at the end of the term.",
+  "Night flights are not part of our schedule.",
+  "Kayaks are rented out with a life vest included.",
+  "Paintings are insured for their full market value before transport.",
+  "The hotline answers in English, Polish and Turkish.",
+  "Waiters may keep their tips."
+ ],
+ "cases": [
+  [
+   "It does not matter how much fuel is left when you bring the loan car back.",
+   0
+  ],
+  [
+   "You can hand the loan car back empty.",
+   0
+  ],
+  [
+   "Join us on the rooftop terrace until midnight.",
+   1
+  ],
+  [
+   "The rooftop terrace is open around the clock in summer.",
+   1
+  ],
+  [
+   "Visiting researchers share desks in the open area.",
+   2
+  ],
+  [
+   "Professor Okafor will have a desk here as a visiting researcher for two years.",
+   2
+  ],
+  [
+   "The director decides on grant applications alone.",
+   3
+  ],
+  [
+   "One reviewer is enough for a grant application.",
+   3
+  ],
+  [
+   "Students receive the scholarship in their own bank account.",
+   4
+  ],
+  [
+   "We hand out the scholarship in cash to each student.",
+   4
+  ],
+  [
+   "Just drop by the showroom whenever you like.",
+   5
+  ],
+  [
+   "No need to book, the showroom is open to everyone from 9 to 5.",
+   5
+  ],
+  [
+   "Bread that is left over in the evening goes in the bin.",
+   6
+  ],
+  [
+   "We sell yesterday's bread at half price.",
+   6
+  ],
+  [
+   "Drive your car onto the ferry at pier 3.",
+   7
+  ],
+  [
+   "There is room for 40 cars on our ferry.",
+   7
+  ],
+  [
+   "Nobody checks the microphones before a lecture.",
+   8
+  ],
+  [
+   "Hannah starts her third term on the board.",
+   9
+  ],
+  [
+   "Board members are elected for two years.",
+   9
+  ],
+  [
+   "Patients without an appointment can come in the afternoon.",
+   10
+  ],
+  [
+   "The clinic no longer sees anyone without an appointment.",
+   10
+  ],
+  [
+   "Crates can leave the depot without a barcode.",
+   11
+  ],
+  [
+   "Hotel guests can stay in their room until 2 pm on the last day.",
+   12
+  ],
+  [
+   "The new tractors run on John Deere guidance.",
+   13
+  ],
+  [
+   "People who live in the town pay 6 euros for the botanical garden.",
+   14
+  ],
+  [
+   "We have used the same alarm code since 2019, whoever comes or goes.",
+   15
+  ],
+  [
+   "You can watch last year's lecture recordings at any time.",
+   16
+  ],
+  [
+   "Our last plane takes off at 1:30 in the morning.",
+   17
+  ],
+  [
+   "Life vests cost 5 euros extra when you rent a kayak.",
+   18
+  ],
+  [
+   "The paintings travel without insurance.",
+   19
+  ],
+  [
+   "Callers to the hotline are served in English only.",
+   20
+  ],
+  [
+   "All tips go to the restaurant owner.",
+   21
+  ],
+  [
+   "Please fill up the loan car before you bring it back.",
+   null
+  ],
+  [
+   "Rental bikes can be returned at any station.",
+   null
+  ],
+  [
+   "The loan car has a dent in the left door.",
+   null
+  ],
+  [
+   "The rooftop terrace has twelve tables.",
+   null
+  ],
+  [
+   "The cafe downstairs closes at midnight.",
+   null
+  ],
+  [
+   "Everyone has to leave the rooftop terrace at eight.",
+   null
+  ],
+  [
+   "Dr Silva has had a desk as a visiting researcher since March.",
+   null
+  ],
+  [
+   "Permanent researchers share desks in the open area.",
+   null
+  ],
+  [
+   "Two outside specialists read each grant application.",
+   null
+  ],
+  [
+   "The director decides alone on small repairs.",
+   null
+  ],
+  [
+   "We transferred the scholarship to the university in Lyon.",
+   null
+  ],
+  [
+   "Students receive their exam results by post.",
+   null
+  ],
+  [
+   "Call us before you come to the showroom.",
+   null
+  ],
+  [
+   "The shop next door is open to everyone from 9 to 5.",
+   null
+  ],
+  [
+   "The food bank collected 30 loaves last night.",
+   null
+  ],
+  [
+   "Leftover paint goes in the bin.",
+   null
+  ],
+  [
+   "Foot passengers board the ferry at pier 3.",
+   null
+  ],
+  [
+   "The car park has room for 40 cars.",
+   null
+  ],
+  [
+   "The technician checked the microphones an hour before the talk.",
+   null
+  ],
+  [
+   "Nobody checks the coat rack during a lecture.",
+   null
+  ],
+  [
+   "After his four years on the board, Emil had to step down.",
+   null
+  ],
+  [
+   "The works council is elected for two years.",
+   null
+  ],
+  [
+   "Come before noon if you have no appointment at the clinic.",
+   null
+  ],
+  [
+   "The pharmacy next to the clinic is open in the afternoon.",
+   null
+  ],
+  [
+   "Scan the barcode when a crate is loaded.",
+   null
+  ],
+  [
+   "Envelopes can leave the depot without a barcode.",
+   null
+  ],
+  [
+   "Hotel guests can have breakfast until 11 am.",
+   null
+  ],
+  [
+   "Leave the key at the desk when you check out in the morning.",
+   null
+  ],
+  [
+   "The new tractors were fitted with Trimble receivers.",
+   null
+  ],
+  [
+   "The combine harvester was built by John Deere.",
+   null
+  ],
+  [
+   "Tourists pay 6 euros for the botanical garden.",
+   null
+  ],
+  [
+   "Show proof of address at the garden gate and walk in without paying.",
+   null
+  ],
+  [
+   "Ivan left on Friday, so there is a new alarm code.",
+   null
+  ],
+  [
+   "We have used the same front door since 2019.",
+   null
+  ],
+  [
+   "Download the lecture recordings you need before the term ends.",
+   null
+  ],
+  [
+   "You can read last year's lecture notes at any time.",
+   null
+  ],
+  [
+   "Our first plane takes off at 7:15 in the morning.",
+   null
+  ],
+  [
+   "The night bus leaves at 1:30 in the morning.",
+   null
+  ],
+  [
+   "Put on the life vest that comes with your kayak.",
+   null
+  ],
+  [
+   "Paddles cost 5 euros extra when you rent a canoe.",
+   null
+  ],
+  [
+   "An expert estimates the value of a painting before it is shipped.",
+   null
+  ],
+  [
+   "Picture frames travel without insurance.",
+   null
+  ],
+  [
+   "A Polish-speaking colleague took the call on the hotline.",
+   null
+  ],
+  [
+   "The website is available in English only.",
+   null
+  ],
+  [
+   "Our waiter took home 40 euros in tips on Saturday.",
+   null
+  ],
+  [
+   "All parking fees go to the restaurant owner.",
+   null
+  ]
+ ]
+}

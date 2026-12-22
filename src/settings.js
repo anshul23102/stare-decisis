@@ -9,7 +9,7 @@ import { kvs } from '@forge/kvs';
 export const DEFAULT_SETTINGS = { sensitivity: 'balanced', crossScope: 'down-weight', excludedScopes: [] };
 export const THRESHOLDS = { strict: 0.55, balanced: 0.45, broad: 0.35 };
 /** How sure the trained second reader must be before its opinion is shown. On "strict" only the rules speak. */
-export const OPINION_LEVELS = { strict: 2, balanced: 0.95, broad: 0.9 };
+export const OPINION_LEVELS = { strict: 2, balanced: 0.93, broad: 0.9 };
 /**
  * May the second reader speak? When a person or an agent asks about a text: yes, unless "strict". When pages are scanned in the background:
  * only on "broad". On a real site of 642 items it raised 63 findings by itself, nearly all wrong, next to 5 real conflicts found by rules.

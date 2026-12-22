@@ -59,7 +59,7 @@ guards for other plans, regions, audiences, exceptions and past events.
 |---|---|
 | Sentences that follow a changed decision, updated correctly | 15 of 17 on the first, blind run; 17 of 17 after two fixes |
 | Other sentences wrongly touched | **0 of 19**, both times |
-| Conflicts in everyday wording, hardest sealed exam, scored once, when somebody asks | 12 of 26 found (4 with rules alone), 2 false alarms in 31 |
+| Conflicts in everyday wording, latest sealed exam, scored once, when somebody asks | 15 of 32 found (4 with rules alone), 3 false alarms in 46 |
 | Background scan of our demo site, 642 pages and work items | the 5 planted conflicts, 0 false alarms (rules only) |
 | 15,154 sentences from 749 real design documents (Python PEPs) | **0** false warnings |
 | Lifecycle of 748 real proposals (accepted, rejected, superseded...) | **748** read correctly |
@@ -82,7 +82,7 @@ Confluence and Jira events ─► queue ─► read the page or issue ─► ext
 - **Rules decide first.** A small language model (all-MiniLM-L6-v2, 23 MB) runs *inside* the Forge app and connects sentences that
   share no words: "invoices will be stored in a document database" is checked against "PostgreSQL over MongoDB for billing". Then rules
   decide, with a reason you can read under **Why?**.
-- **A second reader for the rest.** We trained our own 23 MB model for one question: does this sentence contradict that decision? It reads only what
+- **A second reader for the rest.** We trained our own 34 MB model for one question: does this sentence contradict that decision? It reads only what
   the rules left open, and only when somebody asks (*Check a draft*, Rovo, MCP): scanning a whole site by itself, it raised too many false alarms.
   Its findings say "May contradict", never hold a ticket and never edit by themselves. See [training/](training/README.md).
 - **Both directions.** New content is checked against old decisions, and a new decision against all existing content.
@@ -135,7 +135,7 @@ node eval/change.mjs      # the counterfactual test; other evaluations are liste
 forge lint && forge deploy -e development
 ```
 
-Our own model, `assets/judge_quantized.onnx`, is in the repository. The meaning model and the runtime are not: copy them from the `all-MiniLM-L6-v2` model card and the `onnxruntime-web` package.
+Our own model, `assets/judge_quantized.onnx`, is in the repository. It starts from [bge-small-en](https://huggingface.co/BAAI/bge-small-en) (MIT) and learned general reasoning from [MultiNLI](https://cims.nyu.edu/~sbowman/multinli/) (Williams, Nangia and Bowman, 2018). The meaning model and the runtime are not: copy them from the `all-MiniLM-L6-v2` model card and the `onnxruntime-web` package.
 The Marketplace edition for Confluence only is generated from this code by `tools/build-confluence-edition.py`.
 
 Bundled components are credited in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). See also [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md) and [TERMS.md](TERMS.md).

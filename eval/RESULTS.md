@@ -35,21 +35,35 @@ These are the rules before the second reader existed. The current, harder test i
 
 ## 0c. The second reader: a small model trained for this one question (`node eval/judge.mjs <sets>`)
 
-Rules cannot know every way to disagree. So the app carries a second small model (23 MB, 8-bit, about 15 ms a pair) that reads a sentence and a
-decision together and answers: different matter, agrees, or contradicts. We trained it ourselves, on a laptop, on generated business-rule pairs
-([`training/`](../training/README.md)). It only reads pairs the rules left open. Its finding says "May contradict a decision", never holds a Jira
+Rules cannot know every way to disagree. So the app carries a second small model (34 MB, 8-bit, about 30 to 45 ms a pair on a laptop) that reads a sentence and a
+decision together and answers: different matter, agrees, or contradicts. We trained it on a laptop, first on a public set of human-labelled sentence pairs (MultiNLI),
+then on business rules ([`training/`](../training/README.md)). It only reads pairs the rules left open. Its finding says "May contradict a decision", never holds a Jira
 ticket and never edits anything by itself.
 
-Each exam was written and hashed before the training round it tests (Unseen 4 before round 1, Unseen 5 after round 1 and before round 2), and scored once:
+Each exam was written and hashed before the training round it tests, and scored once:
 
 | Sealed exam | Rules alone | Rules + second reader | False alarms, rules | False alarms, both |
 |---|---|---|---|---|
-| Unseen 4 (training round 1) | 10 of 32 | **20 of 32** | 3 of 44 | 4 of 44 |
-| **Unseen 5 (final model)** | 4 of 26 | **12 of 26** | 1 of 31 | 2 of 31 |
+| Unseen 4 (first model, round 1) | 10 of 32 | 20 of 32 | 3 of 44 | 4 of 44 |
+| Unseen 5 (first model, final) | 4 of 26 | 12 of 26 | 1 of 31 | 2 of 31 |
+| Unseen 6, first model | 3 of 32 | 10 of 32 | 0 of 46 | 1 of 46 |
+| **Unseen 6, current model** | 4 of 32 | **15 of 32** | 0 of 46 | 3 of 46 |
 
-How to read it: the reader finds two to three times as many, for one more false alarm in each exam. **More than half of the conflicts in the last exam are still
-missed.** That exam was written to be hard: everyday rules (honey, bicycles, choirs) in which few sentences share a number or a product name with the decision.
-We wrote both exams ourselves. Unseen 4 was studied afterwards, so its later scores no longer count as blind.
+How to read it: on the same sealed exam the current version finds half as many again as the version before it, for two more false alarms. At an equal number of false
+alarms (one) it finds 13 against 12, so on this small exam part of the gain comes from speaking a little earlier. **More than half of the conflicts are still
+missed.** The exams were written to be hard: everyday rules in which few sentences share a number or a product name with the decision.
+They were written by us, with the help of an AI assistant.
+
+A larger check, on 39 rule families held back from training (200 contradictions, 1,350 look-alikes that do not contradict), the model alone:
+
+| | Contradictions found | Look-alikes wrongly flagged |
+|---|---|---|
+| First model, at its setting (0.95) | 67 of 200 | 78 of 1,350 |
+| **Current model, at its setting (0.93)** | **88 of 200** | **13 of 1,350** |
+
+These families were used to choose between models, so they are not sealed, but no wording of them was trained on.
+
+Exams 1 to 5 together, all studied by now (coverage, not accuracy): the version before found 119 of 151 with 7 of 178 false alarms, the current one 129 of 151 with 0.
 
 On 2,674 sentences from real documents (odd-numbered PEPs; training used only even ones) the second reader raised **0** warnings
 (`node eval/stress-judge.mjs 0.34`).
@@ -59,6 +73,7 @@ On 2,674 sentences from real documents (odd-numbered PEPs; training used only ev
 added 63 findings. We read 20 of them: nearly all were wrong ("Log in to your Tally account" against "We do not offer joint accounts"). A few false alarms per hundred
 hand-picked pairs become dozens when thousands of ordinary sentences are read, and the PEP test above did not show it. So background scans now use the rules only,
 and the second reader speaks when somebody asks: *Check a draft*, Rovo, or an MCP client. An admin can turn it on for scans with "Broad". It also skips steps of a guide.
+Of the 21 wrong warnings we could recover from that scan, the first model repeats 19 and the current one 6 (3 of the 6 are steps of a guide, which the app skips anyway).
 
 **Where it does not help much:** sentences that follow a decision in completely different words, when that decision is changed
 (`node eval/change-meaning.mjs`). Rules point out 1 of 13, both together 3 of 13, with 0 of 24 others wrongly shown. These are only listed for a person, never edited.

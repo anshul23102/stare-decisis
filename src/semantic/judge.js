@@ -1,7 +1,7 @@
 // The second reader: a small model trained for this app to answer one question about a decision and a sentence.
 // Does the sentence contradict the decision, agree with it, or talk about something else?
 //
-// It is all-MiniLM-L6-v2 fine-tuned as a cross-encoder on generated business rules (see training/), so it reads both sentences
+// It is bge-small-en fine-tuned as a cross-encoder on MultiNLI and then on business rules (see training/), so it reads both sentences
 // together, which the embedding model cannot do. It runs inside the app like the embedding model: nothing is sent anywhere.
 //
 // Its place is deliberately limited. The rules are asked first. The model only sees pairs that are on the same topic and that the

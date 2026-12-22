@@ -20,13 +20,13 @@ const doc = (p) => ({ type: 'doc', version: 1, content: [{ type: 'table', conten
 const idx = new LedgerIndex(), ledger = [];
 for (const p of peps) for (const d of extractDecisions(doc(p), { title: `PEP ${p.n}` })) { if (d.status && d.status !== 'ACTIVE') continue; const id = `${p.n}#${ledger.length}`; idx.add(id, { ...d, status: 'ACTIVE' }); ledger.push({ id, s: d.statement }); }
 const lv = await embedTexts(ledger.map((x) => maskOptions(x.s)), { budgetMs: 120000 }); const items = ledger.map((x, i) => ({ id: x.id, vec: lv[i] }));
-let n = 0, pairs = 0, rules = 0; const at = { 0.9: 0, 0.95: 0 }; const shown = []; const t0 = Date.now();
+let n = 0, pairs = 0, rules = 0; const at = { 0.9: 0, 0.93: 0, 0.95: 0 }; const shown = []; const t0 = Date.now();
 for (const p of peps.filter((x) => x.n % 2).filter((_, i) => i % Math.round(1 / SHARE) === 0)) {
   const sts = selectForCheck(checkableStatements(doc(p), { title: `PEP ${p.n}` })); n += sts.length; if (!sts.length) continue;
   const v = await embedTexts(sts.map((s) => maskOptions(s.statement)), { budgetMs: 120000 }); const other = items.filter((x) => !x.id.startsWith(`${p.n}#`)); const own = new Set(items.filter((x) => x.id.startsWith(`${p.n}#`)).map((x) => x.id));
   const semantic = new Map(sts.map((s, i) => [s.statement, new Map(nearest(v[i], other, { k: 5, minSim: 0.44 }).map((h) => [h.id, h.sim]))]));
   const open = openPairs(sts, idx, { semantic }); pairs += open.length; const opinions = await secondOpinions(open, { budgetMs: 120000 });
-  for (const f of findConflicts(sts, idx, { semantic, opinions, excludeIds: own, limit: 100 })) { if (f.flagged) rules++; else for (const T of [0.9, 0.95]) if (opinionCounts(f, T)) { at[T]++; if (T === 0.95) shown.push(`${f.opinion} ${f.newStatement.slice(0, 110)} || ${f.existingStatement.slice(0, 110)}`); } }
+  for (const f of findConflicts(sts, idx, { semantic, opinions, excludeIds: own, limit: 100 })) { if (f.flagged) rules++; else for (const T of [0.9, 0.93, 0.95]) if (opinionCounts(f, T)) { at[T]++; if (T === 0.93) shown.push(`${f.opinion} ${f.newStatement.slice(0, 110)} || ${f.existingStatement.slice(0, 110)}`); } }
 }
-console.log(`${n} sentences of odd-numbered PEPs against ${ledger.length} decisions: rules flag ${rules}; ${pairs} pairs read by the second reader, ${at[0.95]} shown at 0.95, ${at[0.9]} at 0.9 (${Math.round((Date.now() - t0) / 1000)} s)`);
+console.log(`${n} sentences of odd-numbered PEPs against ${ledger.length} decisions: rules flag ${rules}; ${pairs} pairs read by the second reader, ${at[0.95]} shown at 0.95, ${at[0.93]} at 0.93, ${at[0.9]} at 0.9 (${Math.round((Date.now() - t0) / 1000)} s)`);
 console.log(shown.slice(0, 15).join('\n'));

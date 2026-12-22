@@ -58,6 +58,7 @@ export const FAMILIES = [
   ['heroku', 'fargate', 'ecs', 'cloud-run', 'app-engine'],
   ['circleci', 'jenkins', 'github-actions', 'bitbucket-pipelines', 'gitlab-ci', 'travis', 'buildkite'],
   ['scrum', 'kanban'],
+  ['miro', 'mural', 'figjam', 'lucidspark'],
   ['react-native', 'flutter', 'xamarin', 'ionic', 'swiftui', 'jetpack-compose', 'kotlin-multiplatform', 'native-apps'],
 ];
 

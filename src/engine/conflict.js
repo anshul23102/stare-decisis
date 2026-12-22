@@ -11,7 +11,7 @@ import { terms, stem, jaccard, FAMILIES, KNOWN_OPTIONS, quantitiesDiffer, spelle
 import { stanceOf, valueClash, complementaryRanges, geographiesIn, weekdaysIn, oppositeKinds } from './stance.js';
 import { compatibleOptions } from './concepts.js';
 import { inForce } from './facets.js';
-import { coverage, breaksProhibition, goesAroundRoute, usesRuledOut, releasesOnBlockedDay, amountsClash, boundOf, sameSubject, changesRole, dropsCondition, revokesPermission, dropsObligation, deniesRule, otherApprover, outsideDays, tooOften, liftsLimit, belowTheLine } from './commitments.js';
+import { coverage, breaksProhibition, goesAroundRoute, usesRuledOut, releasesOnBlockedDay, amountsClash, boundOf, sameSubject, otherThing, otherActor, respectsLimit, WEIGHED, changesRole, dropsCondition, revokesPermission, dropsObligation, deniesRule, otherApprover, outsideDays, tooOften, liftsLimit, belowTheLine } from './commitments.js';
 
 // Mutually exclusive option families: choosing two different members of the
 // same family for the same subject is a conflict even without explicit "not".
@@ -178,7 +178,7 @@ function relateCore(nu, old, sim = 0) {
   for (const a of nChosen) {
     for (const b of oChosen) {
       const fa = familyOf(a), fb = familyOf(b);
-      if (fa !== undefined && fa === fb && !sameOption(a, b)) {
+      if (fa !== undefined && fa === fb && !sameOption(a, b) && !WEIGHED.test(nu.statement || '')) {
         // Different subjects (billing vs analytics) can legitimately differ.
         const strength = overlap >= 0.2 ? 0.9 : overlap >= 0.1 ? 0.6 : 0.3;
         return { relation: 'CONFLICT', strength, overlap,
@@ -234,7 +234,7 @@ function relateCore(nu, old, sim = 0) {
     if (clearlyShared && !otherJurisdiction) {
       // Values only clash between two positive claims: "deploy on Tuesdays" does not contradict "do not deploy on Fridays".
       const alike = nu.polarity === old.polarity || (stanceOf(nu.statement) && stanceOf(nu.statement) === stanceOf(old.statement));
-      const clash = alike && aboutSame ? valueClash(nu.statement, old.statement) : null;
+      const clash = alike && aboutSame && !otherActor(old.statement, nu.statement, sim) ? valueClash(nu.statement, old.statement) : null;
       if (clash) {
         const label = { days: 'days', regions: 'regions', licences: 'licences' }[clash.kind];
         return { relation: 'CONFLICT', strength: 0.95, floor: 0.7, bypassOnlyFor: true, overlap, reason: `Names ${label} ${clash.b.join(', ')} where an earlier decision named ${clash.a.join(', ')}.` };
@@ -301,7 +301,14 @@ export function relate(nu, old, { sim = 0 } = {}) {
   if (bad) {
     return { relation: 'REVERSAL', strength: base.overlap >= 0.1 ? 0.85 : 0.6, overlap: base.overlap, reason: `Depends on "${bad[0]}", which an earlier decision ruled out.` };
   }
-  if (base.relation !== 'CONFLICT' && base.relation !== 'REVERSAL') return base;
+  if (base.relation !== 'CONFLICT' && base.relation !== 'REVERSAL') {
+    // Settled by a rule, so the second reader is not asked: another thing, or well inside the limit.
+    if (!base.settled && nu.statement && old.statement) {
+      const fits = respectsLimit(old.statement, nu.statement);
+      if (fits || (sim < 0.85 && (otherThing(old.statement, nu.statement) || otherActor(old.statement, nu.statement, sim)))) return { ...base, relation: base.relation === 'NONE' ? 'NONE' : 'RELATED', settled: true, strength: 0.2, reason: fits || 'These are about different things.' };
+    }
+    return base;
+  }
 
   // An explicit exception says the decision does not cover this case.
   const carved = hit(old.facets?.exceptions, nuTerms);
@@ -394,7 +401,7 @@ const rank = (f) => Math.max(f.score, f.opinion >= OPINION_MIN && !f.settled ? 0
 
 // ---------- the second reader (optional, see semantic/judge.js)
 /** How sure the trained judge must be before its opinion is shown. Chosen on the development sets, see eval/RESULTS.md. */
-export const OPINION_MIN = 0.95;
+export const OPINION_MIN = 0.93;
 /** A suspicion: too weak to warn anyone, worth showing to a person who asked. */
 export const SUSPICION_MIN = 0.6;
 export const isSuspicion = (f) => !f.flagged && opinionCounts(f, SUSPICION_MIN);

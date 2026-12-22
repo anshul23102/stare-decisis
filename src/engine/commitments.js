@@ -8,6 +8,7 @@
 // All deterministic. Each rule returns a reason in plain words, or null. They are used by relateCore in conflict.js.
 
 import { stem, words, canonical, KNOWN_OPTIONS } from './text.js';
+import { oppositeKinds } from './stance.js';
 
 const SMALL = new Set(`a an the and or but if of to for in on at by with from into over under about as is are was were be been being this that these
 those it its we our us you your they their them i my he she his her will would shall should can could may might must do does did has had have having
@@ -51,6 +52,7 @@ export function breaksProhibition(oldText, newText) {
   // "Contractors must not ..." says nothing about employees.
   const who = roots(String(oldText).slice(0, m.index));
   if (who.size && !shared(who, have).length) return null;
+  if (who.size && oppositeKinds(String(oldText).slice(0, m.index), newText)) return null; // temporary staff, permanent staff
   const same = ACTS.find((g) => g.has(act)); // "offer", "give" and "get" are one act; so are "access", "open to" and "log in"
   if (!have.has(act) && !(same && [...have].some((x) => same.has(x)))) return null;
   // "We do not offer joint accounts" says nothing about other accounts: the same kind of thing needs the same qualifier.
@@ -212,7 +214,49 @@ export function tooOften(oldText, newText) {
 // ---- is it about the same thing? A number only clashes when the thing the rule is about ("laptops", "new hires") is there too.
 const BILLING = /\b(daily|weekly|monthly|quarterly|annual|yearly)\s+(?:plans?|subscriptions?|contracts?|billing|invoices?|fees?|reports?|members?\w*)\b/i;
 const VERBISH = /\s(?:is|are|was|were|will|must|may|can|should|shall|gets?|have|has|needs?|requires?|receives?|runs?|lasts?|stays?|expires?|costs?|takes?|ends?|starts?|reply|replies|need)\b/i;
+const STATE = /^\s*(?:all\s+|any\s+)?(?:lost|broken|damaged|stolen|used|unused|old|new|late|missing|spare|empty|expired|faulty)\s+\w+\s*$/i;
+/** "The choir rehearses on Tuesdays" and "The orchestra rehearses on Thursdays": the same verb, two different groups. */
+export function otherActor(oldText, newText, sim = 0) {
+  const one = (t) => String(t).match(/^(?:the|our)\s+([a-z]+)\s+([a-z]+s)\s+(?:on|at|in|every|each)\b/i);
+  const a = one(oldText), b = one(newText);
+  return !!a && !!b && root(a[2]) === root(b[2]) && root(a[1]) !== root(b[1]) && sim < 0.85;
+}
+/** Plainly another thing: one ticket against a whole budget, "exit interviews" and "job interviews", "lost badges" and "lost keys". */
+export function otherThing(oldText, newText) {
+  // "The summer party budget is 6,000 euros" is not about what one ticket costs
+  if (/\bbudget\b/i.test(oldText) && !/\bbudget\b/i.test(newText)) {
+    const priced = String(newText).match(/^(?:the\s+|a\s+|each\s+)?([\w-]+)(?:\s+(?:for|to|at)\b[^.;]*?)?\s+costs?\b/i);
+    if (priced && !roots(oldText).has(root(priced[1].toLowerCase()))) return true;
+  }
+  const at = String(oldText).search(VERBISH), nt = String(newText), at2 = nt.search(VERBISH);
+  if (at < 0 || at2 <= 0) return false;
+  // "Marketing emails" and "Invoice emails": same noun, another kind
+  const tail = (x) => words(x).filter((w) => !SMALL.has(w)).map(root);
+  const a = tail(String(oldText).slice(0, at)), b = tail(nt.slice(0, at2));
+  if (a.length === 2 && b.length === 2 && a[1] === b[1] && a[0] !== b[0]) return true;
+  // "Lost badges" and "lost keys": the same state, another thing
+  return a.length === 2 && b.length === 2 && a[0] === b[0] && a[1] !== b[1] && STATE.test(String(oldText).slice(0, at)) && STATE.test(nt.slice(0, at2));
+}
+
+/** The new sentence stays inside what the decision allows: "at most twice a week" / "once a week", "weekdays only" / "Monday to Friday". */
+export function respectsLimit(oldText, newText) {
+  const o = String(oldText), n = String(newText);
+  if (NEGATED.test(n) || coverage(o, n) < 0.4) return null;
+  const a = perWeek(o), b = perWeek(n);
+  if (a !== null && b !== null && /\b(?:at\s+most|no\s+more\s+than|maximum|up\s+to|limited\s+to)\b/i.test(o) && b <= a) return 'Happens no more often than the earlier decision allows.';
+  const da = dayRange(o), db = dayRange(n);
+  if (da.size && db.size && [...db].every((d) => da.has(d)) && (db.size === da.size || !/\bonly\b/i.test(n)) && !/\d/.test(n)) return 'Names days that the earlier decision allows.';
+  const line = o.match(/\b(?:over|above|more\s+than|exceeding|at\s+most|up\s+to|no\s+more\s+than)\s+(\d+(?:\.\d+)?)\s*(kg|kilos?|tons?|tonnes?|km|miles?|metres?|meters?|litres?|liters?)\b/i);
+  if (line) {
+    const unit = line[2].toLowerCase().replace(/^kilos?$/, 'kg').replace(/s$/, '');
+    const x = [...n.matchAll(/(\d+(?:\.\d+)?)\s*(kg|kilos?|tons?|tonnes?|km|miles?|metres?|meters?|litres?|liters?)\b/gi)].filter((m) => m[2].toLowerCase().replace(/^kilos?$/, 'kg').replace(/s$/, '') === unit);
+    if (x.length && x.every((m) => Number(m[1]) <= Number(line[1])) && !/\b(?:over|above|more\s+than)\b/i.test(n)) return 'Stays within the amount in the earlier decision.';
+  }
+  return null;
+}
+
 export function sameSubject(oldText, newText, sim = 0) {
+  if (otherThing(oldText, newText)) return false;
   const pa = String(oldText).match(BILLING), pb = String(newText).match(BILLING);
   const norm = (x) => x.toLowerCase().replace('yearly', 'annual');
   if (pa && pb && norm(pa[1]) !== norm(pb[1])) return false;
@@ -223,15 +267,9 @@ export function sameSubject(oldText, newText, sim = 0) {
   if (at < 0) return true;
   const lead = roots(String(oldText).slice(0, at));
   if (!lead.size || lead.size > 5) return true;
-  const nt = String(newText), at2 = nt.search(VERBISH);
+  const nt = String(newText);
   // One named person or company under a rule for everybody: "Employees may ... 20 days"  /  "Lena will ... 45 days"
   if (/^(?:all\s+)?(?:employees?|staff|everyone|customers?|partners?)\s*$/i.test(String(oldText).slice(0, at)) && /^[A-Z][a-z]+\s+(?:will|is|has|gets|works?)\b/.test(nt) && !/^(?:The|This|That|It|There|We|Our)\b/.test(nt)) return true;
-  if (at2 > 0) {
-    // "Marketing emails" and "Invoice emails": same noun, another kind
-    const tail = (t) => words(t).filter((w) => !SMALL.has(w)).map(root);
-    const a = tail(String(oldText).slice(0, at)), b = tail(nt.slice(0, at2));
-    if (a.length === 2 && b.length === 2 && a[1] === b[1] && a[0] !== b[0]) return false;
-  }
   // "Support replies to Premium customers" and "Premium customers get a reply": turned around, and nearly the same meaning
   return shared(lead, roots(newText)).length > 0 || sim >= 0.85;
 }
@@ -240,14 +278,18 @@ export function sameSubject(oldText, newText, sim = 0) {
 const LEAVING = /\b(?:off|away\s+from|instead\s+of|rather\s+than|replac\w+|retir\w+|remov\w+|drop\w*|leav\w+|cancel\w*|decommission\w*|sunset\w*|migrat\w+\s+from|mov\w+\s+from|switch\w*\s+from|export\w*\s+from|unlike|than)\b/i;
 const RULED_OUT = /(?:^|[;,.]\s*|\band\s+)((?:[A-Z][\w.]*)(?:\s+[A-Z][\w.]*){0,2})\s+(?:was|were|is|are|has\s+been)\s+(?:ruled\s+out|rejected|banned|prohibited|retired|discontinued|dropped)\b/g;
 
+const RULED_OUT_ACTIVE = /\b(?:ruled\s+out|rejected|banned|dropped|retired|discontinued|decided\s+against)\s+((?:[A-Z][\w.]*)(?:\s+[A-Z][\w.]*){0,2})/g;
 // "The team compared Notion and Coda last year", "We looked at Mural before choosing": weighing up an option is not using it.
-const WEIGHED = /\b(?:compared|evaluated|assessed|weighed|considered|looked\s+at)\b/i;
+export const WEIGHED = /\b(?:compared|evaluated|assessed|weighed|considered|looked\s+at|listened\s+to|tried\s+out)\b|\bbefore\s+(?:choosing|deciding|we\s+(?:chose|decided))\b/i;
 export function usesRuledOut(oldText, newText) {
   if (NEGATED.test(newText) || LEAVING.test(newText) || WEIGHED.test(newText)) return null;
-  for (const m of String(oldText).matchAll(RULED_OUT)) {
+  for (const m of [...String(oldText).matchAll(RULED_OUT), ...String(oldText).matchAll(RULED_OUT_ACTIVE)]) {
     const name = m[1].trim();
     if (new RegExp(`\\bfrom\\s+(?:the\\s+)?${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i').test(newText)) continue;
     if (name.length < 3 || SMALL.has(name.toLowerCase())) continue;
+    // "chose Sonos for the lobby music and ruled out Bose" says nothing about headphones: an unfamiliar name needs the same purpose
+    const purpose = String(oldText).match(/\bfor\s+(?:the\s+|our\s+|all\s+)?([^,;.]+?)(?=\s+and\b|[,;.]|$)/i);
+    if (purpose && m[0].trimEnd().endsWith(name) && !words(name).some((w) => KNOWN_OPTIONS.has(canonical(w))) && !shared(roots(purpose[1]), roots(newText)).length) continue;
     if (new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(newText)) return { reason: `Uses ${name}, which an earlier decision ruled out.`, name };
   }
   return null;
@@ -281,6 +323,7 @@ export function belowTheLine(oldText, oldQs, newText, newQs) {
 }
 const APPROVER = /\b(cfo|ceo|cto|coo|vp|director|finance|legal|security|manager|lead|board|head|owner)\b/gi;
 
+const REFUSES = /\b(?:declin|refus|reject|return|den(?:y|ied|ies)|turn(?:ed|s)?\s+down|not\s+(?:be\s+)?accept)\w*/i, ACCEPTS = /(?<!\bnot\s)(?<!\bnot\s+be\s)\b(?:accept|allow|approv|kept|took)\w*/i;
 /**
  * Two amounts of the same kind that differ: is that really a clash?
  * @returns {'CLASH'|'FITS'|'DEPENDS'} FITS when the new amount respects the old rule; DEPENDS when only a person can tell
@@ -289,6 +332,10 @@ export function amountsClash(oldText, oldQ, newText, newQ, { first = true } = {}
   // "Invoices over $10,000 require two signatures": "over" belongs to the money, not to the signatures
   const o = first || boundOf(oldText) !== 'TRIGGER' ? boundOf(oldText) : null, n = boundOf(newText);
   const smaller = amount(newQ) <= amount(oldQ);
+  // "accepted for up to 24 months" and "refused after 12 months"; "above 50 euros must be declined" and "accepted a 200 euro gift"
+  const flips = (REFUSES.test(oldText) && ACCEPTS.test(newText) && !REFUSES.test(newText)) || (ACCEPTS.test(oldText) && REFUSES.test(newText) && !REFUSES.test(oldText));
+  if (flips && o === 'UPPER' && smaller && /\bafter\b/i.test(newText)) return 'CLASH';
+  if (flips && o === 'TRIGGER' && !smaller) return 'CLASH';
   if (o && o === n) return 'CLASH'; // the rule itself was given another number
   if (o === 'UPPER' && !n) return smaller ? 'FITS' : 'CLASH';
   if (o === 'LOWER' && n !== 'UPPER') return smaller ? 'CLASH' : 'FITS';

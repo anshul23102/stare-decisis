@@ -91,3 +91,47 @@ test('removing a limit clashes with the limit, for the same thing only', async (
   assert.equal(perWeek('Release trains run on a fortnightly cadence'), 0.5);
   assert.equal(perWeek('every two weeks'), 0.5);
 });
+
+test('limits that are turned round, things that only look alike, and names ruled out in either order', async () => {
+  const { extractFromSentence, checkableStatements } = await import('../src/engine/extract.js');
+  const { relate } = await import('../src/engine/conflict.js');
+  const rel = (d, s, sim = 0.6) => relate(checkableStatements(s, { plain: true })[0], { ...extractFromSentence(d, { native: true }), status: 'ACTIVE' }, { sim }).relation;
+  const clash = [
+    ['Warranty claims are accepted for up to 24 months after purchase.', 'Warranty claims are refused after 12 months.'],
+    ['Gifts from suppliers above 50 euros must be declined.', 'Sofia accepted a 200 euro gift basket from a supplier.'],
+    ['We chose Miro for whiteboarding and ruled out Mural.', 'The design sprint will run on a Mural board.'],
+  ];
+  const fine = [
+    ['Warranty claims are accepted for up to 24 months after purchase.', 'Warranty claims are refused after 24 months.'],
+    ['Gifts from suppliers above 50 euros must be declined.', 'Sofia declined a 200 euro gift basket from a supplier.'],
+    ['Gifts from suppliers above 50 euros must be declined.', 'Sofia accepted a 20 euro gift basket from a supplier.'],
+    ['The choir rehearses on Tuesday evenings.', 'The orchestra rehearses on Thursday evenings.'],
+    ['Lost badges are replaced within 24 hours.', 'Lost keys are replaced within 3 days.'],
+    ['The summer party budget is 6,000 euros.', 'Tickets for the summer party cost 10 euros.'],
+    ['Temporary staff must not handle cash.', 'Permanent staff handle cash at the till.'],
+    ['We chose Sonos for the lobby music and ruled out Bose.', 'The meeting rooms use Bose headphones.'],
+  ];
+  for (const [d, s] of clash) assert.ok(['CONFLICT', 'REVERSAL'].includes(rel(d, s)), `${d} / ${s}`);
+  for (const [d, s] of fine) assert.ok(!['CONFLICT', 'REVERSAL'].includes(rel(d, s)), `${d} / ${s}`);
+  assert.equal(rel('The choir rehearses on Tuesday evenings.', 'The choir rehearses on Thursday evenings.'), 'CONFLICT');
+});
+
+test('a sentence that stays inside a limit is settled by the rules, and one that breaks it is not', async () => {
+  const { respectsLimit, otherThing } = await import('../src/engine/commitments.js');
+  const inside = [
+    ['Marketing emails are sent at most twice a week.', 'One marketing email is sent every week.'],
+    ['Customer support is available on weekdays only.', 'Customer support is available from Monday to Friday.'],
+    ['Deliveries over 50 kg need a second driver.', 'Deliveries of 20 kg need one driver.'],
+  ];
+  const outside = [
+    ['Marketing emails are sent at most twice a week.', 'Marketing emails are sent five times a week.'],
+    ['Customer support is available on weekdays only.', 'Customer support is available on Saturdays.'],
+    ['Customer support is available on weekdays only.', 'Customer support is not available on Mondays.'],
+    ['Deliveries over 50 kg need a second driver.', 'Deliveries of 80 kg need one driver.'],
+    ['Customer support is available on weekdays only.', 'Customer support is available 24/7.'],
+  ];
+  for (const [d, s] of inside) assert.ok(respectsLimit(d, s), `${d} / ${s}`);
+  for (const [d, s] of outside) assert.equal(respectsLimit(d, s), null, `${d} / ${s}`);
+  assert.ok(otherThing('Exit interviews are run by the People team.', 'Job interviews are run by the hiring manager.'));
+  assert.ok(!otherThing('Exit interviews are run by the People team.', 'Exit interviews are run by the line manager.'));
+});

@@ -1,33 +1,36 @@
 # Training the second reader
 
-The second reader is `all-MiniLM-L6-v2` (Apache 2.0) turned into a cross-encoder: it reads a decision and a sentence together and answers
-*different matter*, *agrees* or *contradicts*. It is trained on a laptop, from text generated here. No customer data, no third-party model
-and no paid service is involved.
+The second reader is `bge-small-en` (MIT, 12 layers) turned into a cross-encoder: it reads a decision and a sentence together and answers
+*different matter*, *agrees* or *contradicts*. It is trained on a laptop in under an hour. No customer data and no paid service is involved.
+
+It learns in two stages:
+
+1. **General reasoning** from 190,000 short sentence pairs of [MultiNLI](https://cims.nyu.edu/~sbowman/multinli/) (Williams, Nangia and Bowman, 2018),
+   a public set labelled by people. Most of it is under the OANC's permissive licence; parts of the fiction section are CC BY 3.0 and CC BY-SA 3.0. The data is not
+   included here, only the script that selects from it.
+2. **Our question**, from the text below, with 40,000 more MultiNLI pairs mixed in so the first stage is not forgotten.
 
 | File | What it does |
 |---|---|
-| `generate.py` | Writes about 170,000 labelled pairs from hand-written business rules. Each contradiction comes with near-identical sentences that do not contradict. Subjects used by the evaluation sets are banned. |
-| `families.py` | About 2,500 more pairs from hand-written rule families in natural wording |
-| `prose.py` | Adds about 8,000 pairs of neighbouring sentences from even-numbered Python Enhancement Proposals (public domain) as "no contradiction" |
-| `bert.py`, `base_weights.py` | The network in plain PyTorch, and its starting weights recovered from the 8-bit file the app already ships (cosine 0.995 to the original output) |
-| `train.py` | Trains it. Progress is measured on the older evaluation sets only |
-| `average.py` | Averages the weights of two rounds: fewer false alarms than either alone on the older sets |
-| `errors.py` | Lists its mistakes on those sets |
-| `export.py` | Writes the 8-bit ONNX file (23 MB) that goes into `assets/judge_quantized.onnx` |
-
-The shipped model is the average of two rounds; the second continues from the first on more kinds of rules.
+| `mnli.py` | Picks short, written (not telephone) pairs from MultiNLI |
+| `generate.py` | Writes labelled pairs from rule templates. Each contradiction comes with near-identical sentences that do not contradict |
+| `families.py`, `families2.txt`, `families3.txt`, `families4.txt` | About 340 rule families in everyday wording: the rule, sentences that break it, that follow it, and that are about something else. **Drafted with the help of Claude, an AI assistant**, as were the evaluation sentences. `families4.txt` puts "we do not ..." rules next to help-centre steps |
+| `guide.txt` | Ordinary how-to and status sentences that never contradict anything |
+| `prose.py` | Neighbouring sentences from even-numbered Python Enhancement Proposals (public domain) as "no contradiction" |
+| `round3.py` | Mixes all of this, adds the most similar-sounding sentences of other families as "different matter", and holds back every 8th family to measure progress on rules the model has never seen |
+| `bert.py`, `base_weights.py` | The network in plain PyTorch, and its starting weights recovered from an 8-bit file |
+| `train.py` | Trains it. Never reads the sealed exam |
+| `errors.py`, `average.py` | Lists mistakes; averages rounds (not used for the current model) |
+| `export.py` | Writes the 8-bit ONNX file (34 MB) that goes into `assets/judge_quantized.onnx` |
 
 ```
-# round 1
-python3 generate.py train1.jsonl 11
-python3 prose.py <peps>/peps prose.jsonl && cat prose.jsonl >> train1.jsonl    # then shuffle
-python3 train.py <folder with model_quantized.onnx and tokenizer.json> train1.jsonl r1.pt 1.2 1
-# round 2: a new seed, plus the rule families in families.py
-python3 generate.py train2.jsonl 21                                            # add prose and families, then shuffle
-python3 train.py <same folder> train2.jsonl r2.pt 1.0 2 r1.pt
-# average and export
-python3 average.py judge.pt r1.pt r2.pt
-python3 export.py <same folder> judge.pt ../assets/judge_quantized.onnx
+python3 mnli.py mnli_train.jsonl m1.jsonl 190000 && python3 mnli.py mnli_train.jsonl m2.jsonl 40000 190000
+python3 generate.py syn.jsonl 31 && python3 prose.py <peps>/peps prose.jsonl
+python3 round3.py <MiniLM folder> syn.jsonl prose.jsonl r.jsonl 30000 && cat m2.jsonl >> r.jsonl        # then shuffle
+python3 train.py <bge-small folder> m1.jsonl n1.pt 1 51
+python3 train.py <bge-small folder> r.jsonl n2.pt 1.3 52 n1.pt
+python3 export.py <bge-small folder> n2.pt ../assets/judge_quantized.onnx
 ```
 
-The generator grew between the rounds, so a re-run gives a similar model, not an identical file.
+What was tried and dropped: the 6-layer MiniLM with more of our own sentences (caught fewer), the same 12-layer model without MultiNLI, and one more round after
+this one (better on the exams we had studied, not on held-back rules).

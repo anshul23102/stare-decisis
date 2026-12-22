@@ -1,4 +1,4 @@
-"""Rebuild trainable float weights from the bundled 8-bit all-MiniLM-L6-v2 file, so nothing has to be downloaded."""
+"""Rebuild trainable float weights from an 8-bit MiniLM or bge-small file, so nothing has to be downloaded."""
 import re, numpy as np, onnx, torch
 from onnx import numpy_helper
 from bert import Bert
@@ -14,10 +14,10 @@ def load_base(onnx_path):
         sd[f'embeddings.{n}_embeddings.weight'] = deq(f'embeddings.{n}_embeddings.weight')
     mats = sorted({n[:-10] for n in init if n.startswith('onnx::MatMul') and n.endswith('_quantized')}, key=lambda n: int(n.split('_')[-1]))
     parts = ['attention.self.query', 'attention.self.key', 'attention.self.value', 'attention.output.dense', 'intermediate.dense', 'output.dense']
-    assert len(mats) == 36
+    assert len(mats) % 6 == 0
     for i, n in enumerate(mats):
         sd[f'encoder.layer.{i // 6}.{parts[i % 6]}.weight'] = deq(n).T
-    model = Bert()
+    model = Bert(layers=len(mats) // 6)
     model.load_state_dict({k: torch.tensor(np.array(v)) for k, v in sd.items()}, strict=True)
     return model
 

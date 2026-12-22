@@ -147,7 +147,9 @@ export function suggestFix(statement, decision) {
   if (after === text) return null;
   const nu = extractFromSentence(after, { native: true });
   if (!nu || ['CONFLICT', 'REVERSAL'].includes(relate(nu, decision, { sim: 0.7 }).relation)) return null;
-  return { kind: c.kind, before: text, after, edits: c.edits, changes: c.edits.map((e) => ({ from: text.slice(e.start, e.end), to: e.to })),
+  // The bare values in dispute ("30 days", "14 days"), also when the sentence needs more than a swap ("will stay at 14 days").
+  const [only, ...more] = found.edits;
+  return { kind: c.kind, before: text, after, values: more.length ? null : { from: text.slice(only.start, only.end), to: only.to }, edits: c.edits, changes: c.edits.map((e) => ({ from: text.slice(e.start, e.end), to: e.to })),
     // the author's reason may have been about the old choice ("..., because the document model fits")
     checkReason: /\b(?:because|since|due\s+to|so\s+that|as\s+it)\b/i.test(text),
     // people agreed to the old wording, not to the corrected one

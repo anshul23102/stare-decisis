@@ -477,7 +477,7 @@ function Ledger() {
         <TabPanel>
           <Box xcss={pad}>
             <Stack space="space.150">
-              <Text>Check a text before you publish it. On a published page you can also select a sentence and choose <Strong>Check against decisions</Strong> from the menu that appears.</Text>
+              <Text>Check a text before you publish it. On a published page you can also select a sentence, click <Strong>···</Strong> and choose <Strong>Check against decisions</Strong>.</Text>
               <CheckBox examples={sample.count > 0 ? EXAMPLES : []} />
             </Stack>
           </Box>

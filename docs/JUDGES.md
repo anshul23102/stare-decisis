@@ -32,7 +32,8 @@
   reason given in it ("because the document model fits") no longer fits. Apply it, or cancel.
 - **Where people work.** Open the page *Invoicing v2: technical design* and click *Stare Decisis: 2 conflicts* under its title. In Jira, open *Extend
   Enterprise trial length* and expand *Stare Decisis* in the right-hand sidebar. Jira remembers that it is open, so it then shows on every work item of the project.
-- **Check a sentence where you read it.** On any published page, select a sentence and choose **Check against decisions** in the menu that appears.
+- **Check a sentence where you read it.** On any published page, select a sentence, click **···** in the small toolbar that appears and choose **Check against decisions**.
+  The first check after a quiet period takes a few seconds longer.
 - **Change your mind.** After **Both, keep them** or **Not a conflict**, click **Undo**.
 - **Meaning, not keywords.** *Check a draft* tab: click one of the example sentences, or paste `Customer invoices will be stored in a document database.` It is flagged against the PostgreSQL
   decision although they share no words. `Customer invoices are kept in a relational database.` is not flagged against that decision; it only

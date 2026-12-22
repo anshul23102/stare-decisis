@@ -59,7 +59,7 @@ guards for other plans, regions, audiences, exceptions and past events.
 |---|---|
 | Sentences that follow a changed decision, updated correctly | 15 of 17 on the first, blind run; 17 of 17 after two fixes |
 | Other sentences wrongly touched | **0 of 19**, both times |
-| Conflicts in everyday wording, latest sealed exam, scored once, when somebody asks | 26 of 33 found, 6 false alarms in 81 |
+| Conflicts in everyday wording, latest sealed exam, scored once, when somebody asks | 26 of 33 found, 6 false alarms in 81 (three harder ones just before it: 18 to 28 of 38 found, 3 to 7 false alarms) |
 | Background scan of our demo site, 642 pages and work items | the 5 planted conflicts, 0 false alarms (rules only) |
 | 15,154 sentences from 749 real design documents (Python PEPs) | **0** false warnings |
 | Lifecycle of 748 real proposals (accepted, rejected, superseded...) | **748** read correctly |

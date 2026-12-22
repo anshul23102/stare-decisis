@@ -84,3 +84,7 @@ test('nothing changes when the sentence was edited, is in code, or the words are
   assert.deepEqual(applyToText(`[Sales] ${s}`, s, edits), { text: '[Sales] Enterprise trials will stay at 14 days', count: 1 });
   assert.equal(applyToText('Other', s, edits).count, 0);
 });
+
+test('a fix names the two bare values, also when the sentence has to be reworded', () => {
+  assert.deepEqual(suggestFix('Sales leadership approved this: Enterprise trials will be extended to 30 days starting next month', D(TRIAL)).values, { from: '30 days', to: '14 days' });
+});

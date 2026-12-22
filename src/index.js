@@ -267,8 +267,8 @@ function containerFromContext(context) {
 const VALUE_MAX = 28;
 /** The two values in dispute, when the whole disagreement is one short difference; otherwise null. */
 function valuesOf(fix) {
-  if (fix?.changes?.length !== 1) return null;
-  const { from, to } = fix.changes[0];
+  if (!fix?.values) return null;
+  const { from, to } = fix.values;
   const ok = (v) => v && v.trim().length > 1 && v.trim().length <= VALUE_MAX;
   return ok(from) && ok(to) ? { earlier: to.trim(), newer: from.trim() } : null;
 }

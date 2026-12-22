@@ -8,6 +8,13 @@ import { findConflicts, LedgerIndex } from '../src/engine/conflict.js';
 
 const decision = (t, scopeKey) => ({ ...extractDecisions(t, { plain: true, native: true })[0], status: 'ACTIVE', scopeKey });
 
+test('a ticket against a policy page counts in full: a space and a project are not two teams', () => {
+  assert.equal(scopedScore(0.65, 'project:SALES', 'space:1', { crossScope: 'down-weight' }), 0.65);
+  assert.equal(scopedScore(0.65, 'space:1', 'project:SALES', { crossScope: 'down-weight' }), 0.65);
+  assert.equal(scopedScore(0.65, 'project:A', 'project:B', { crossScope: 'down-weight' }).toFixed(2), '0.52');
+  assert.equal(scopedScore(0.65, 'project:SALES', 'space:1', { crossScope: 'same-scope-only' }), 0);
+});
+
 test('cross-scope policy: down-weight, same-scope-only, site-wide', () => {
   assert.equal(scopedScore(0.8, 'space:1', 'space:1', { crossScope: 'down-weight' }), 0.8);
   assert.equal(scopedScore(0.8, 'space:1', 'space:2', { crossScope: 'down-weight' }).toFixed(2), '0.64');

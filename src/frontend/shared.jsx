@@ -282,7 +282,7 @@ export function ContainerView() {
         <DecisionList decisions={decisions} />
       </Stack>
       {state.recheckError ? <SectionMessage appearance="error" title="Could not re-check"><Text>{state.recheckError}</Text></SectionMessage> : null}
-      <Inline space="space.100" alignBlock="center" spread="space-between">
+      <Inline space="space.100" rowSpace="space.100" alignBlock="center" spread="space-between" shouldWrap>
         <Text size="small">{indexedAt ? `Checked ${formatDate(indexedAt)}` : 'Not checked yet'}</Text>
         <ButtonGroup>
           <Button appearance="subtle" onClick={() => rovo.open({ ...AGENT, prompt: 'What has already been decided that is relevant to this page or work item?' })}>Ask Stare Decisis</Button>

@@ -209,9 +209,9 @@ export const applyRollout = (id, rows, context) => guarded(async () => {
 
 export const finishRollout = (id, context) => guarded(async () => {
   const p = await loadPlan(id, context, ['started']);
-  p.state = 'finished'; await save(p);
+  p.state = 'finished'; p.corrected = p.done.length + (p.own ? 1 : 0); await save(p);
   const pages = new Set(p.done.map((x) => p.items[x.i].containerKey)).size;
-  await repo.audit({ actorAccountId: context.accountId, actorKind: 'user', action: 'DECISION_CHANGED_EVERYWHERE', targetId: p.decisionId, detail: { rolloutId: p.id, sentences: p.done.length, pages } })
+  await repo.audit({ actorAccountId: context.accountId, actorKind: 'user', action: 'DECISION_CHANGED_EVERYWHERE', targetId: p.decisionId, detail: { rolloutId: p.id, sentences: p.done.length, pages, corrected: p.corrected } })
     .catch((e) => console.warn('rollout: audit entry failed', String(e?.message || e).slice(0, 120)));
   return { ok: true, sentences: p.done.length, pages };
 });
@@ -262,6 +262,10 @@ export const undoRollout = (id, context) => guarded(async () => {
   await invalidateDecisionVectors();
   await refreshGateStatus(await reverseCheck([back], { excludeContainerKey: back.containerKey }));
   p.state = 'undone'; await save(p);
+  if (p.corrected) {
+    await repo.audit({ actorAccountId: context.accountId, actorKind: 'user', action: 'DECISION_CHANGE_UNDONE', targetId: p.decisionId,
+      detail: { rolloutId: p.id, corrected: Math.max(0, p.corrected - p.kept.length) } }).catch((e) => console.warn('rollout: audit entry failed', String(e?.message || e).slice(0, 120)));
+  }
   await kvs.delete(lastKey(p.decisionId)).catch(() => {});
   return { left: 0, kept: [...new Set(p.kept)] };
 });

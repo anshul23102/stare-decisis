@@ -1,7 +1,7 @@
 // Confluence administration > Stare Decisis: tune how conflicts are flagged and which spaces are indexed.
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Button, Heading, Inline, Label, SectionMessage, Select, Spinner, Stack, Text,
+  Button, Heading, Inline, Label, SectionMessage, Select, Spinner, Stack, Text, Toggle,
 } from '@forge/react';
 import { call } from './api.js';
 
@@ -55,8 +55,18 @@ function Settings() {
         <Label labelFor="scope">Decisions from other spaces and projects</Label>
         <Select inputId="scope" options={CROSS_SCOPE} value={pick(CROSS_SCOPE, state.crossScope)}
           onChange={(o) => setState((s) => ({ ...s, crossScope: o.value }))} />
-        <Text size="small">A billing decision in the Engineering space can still matter in a Product space, but usually less.</Text>
+        <Text size="small">A billing decision in the Engineering space can still matter in a Product space, but usually less. A ticket is always compared with a page at full weight.</Text>
       </Stack>
+
+      {state.jira ? (
+        <Stack space="space.100">
+          <Inline space="space.100" alignBlock="center">
+            <Toggle id="comments" isChecked={state.comments !== false} onChange={(e) => { const on = e.target.checked; setState((s) => ({ ...s, comments: on })); }} />
+            <Label labelFor="comments">Comment on a Jira ticket when it starts to contradict a decision</Label>
+          </Inline>
+          <Text size="small">One short comment for the reporter, when somebody creates or edits the ticket. It quotes nothing, becomes “Settled” once the question is answered, and is never written on service desk or finished tickets.</Text>
+        </Stack>
+      ) : null}
 
       <Stack space="space.100">
         <Label labelFor="excluded">Spaces Stare Decisis should not read</Label>

@@ -68,7 +68,7 @@ function contradicts(statement, decision, sim) {
   if (!statement) return null;
   const idx = new LedgerIndex(); idx.add('d', { ...decision, status: 'ACTIVE' });
   const semantic = sim ? new Map([[statement.statement, new Map([['d', sim]])]]) : null;
-  return findConflicts([statement], idx, { limit: 1, threshold: 0.45, semantic }).find((f) => f.flagged) || null;
+  return findConflicts([statement], idx, { limit: 1, threshold: 0.45, semantic, pastToo: true }).find((f) => f.flagged) || null;
 }
 
 /** Changed wording such as "extended from 7 to 14 days" describes a move to the old value; swapping the number would tell a false story. */

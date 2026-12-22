@@ -23,6 +23,7 @@ In Forge SQL and Forge key-value storage, scoped to your site's installation:
 | A content hash per page or issue | To skip re-processing unchanged content |
 | A numeric vector (384 numbers) for each stored decision and statement, produced by a small language model that is bundled inside the app | To find statements that mean the same thing in different words |
 | When a person changes something through the app: the affected sentences before and after, kept for 7 days (one sentence) or 30 days (a changed decision) | So the change can be undone |
+| For a Jira ticket the app has commented on: the comment's id and the reporter's account ID | To keep that one comment up to date |
 | Short-lived caches: per-user visibility results (5 minutes), one-time confirmation codes (15 minutes) | Performance and safe confirmations |
 
 The app does not store names, email addresses, passwords, or full page or issue bodies.

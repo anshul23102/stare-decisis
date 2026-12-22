@@ -23,23 +23,23 @@ const DECISION_PAGES = [
     ),
   },
   {
-    title: 'Engineering release policy (2026)',
+    title: 'Pricing and discount policy (2026)',
     body: adf.doc(
       adf.h(2, 'Decisions'),
       adf.decisions(
-        'No production deploys on Fridays.',
-        'Release trains run on a fortnightly cadence.',
-        'CI runs on GitHub Actions; Jenkins is retired.',
+        'Discounts for new customers are capped at 15%.',
+        'Price lists are published in US dollars and euros.',
       ),
-      adf.p('Agreed in the engineering leads sync. Exceptions need an incident commander.'),
+      adf.p('Agreed by sales and finance. Larger discounts go to the pricing committee.'),
     ),
   },
   {
-    title: 'Identity and SSO standard',
+    title: 'Contract signing standard',
     body: adf.doc(
       adf.h(2, 'Outcome'),
-      adf.decisions('The company standardizes on Okta for single sign-on; Azure AD was ruled out.'),
-      adf.p('Security reviewed both vendors. Okta won on SCIM support and existing contracts.'),
+      adf.decisions('Customer contracts are signed only through DocuSign.'),
+      adf.h(2, 'Why'),
+      adf.p('One signing tool keeps every signed contract in one archive.'),
     ),
   },
   {
@@ -77,23 +77,30 @@ const CONFLICTING_PAGES = [
     title: 'Invoicing v2: technical design',
     body: adf.doc(
       adf.h(2, 'Storage'),
-      adf.p('For the billing service we will use MongoDB to store invoices, because the document model fits line items.'),
-      adf.h(2, 'Rollout'),
-      adf.p('Going forward we will deploy on Fridays after 4pm to avoid weekday traffic.'),
+      adf.p('The billing service stores invoices in MongoDB, because the document model fits line items.'),
+    ),
+  },
+  {
+    title: 'Support handbook: Enterprise customers',
+    body: adf.doc(
+      adf.h(2, 'Response times'),
+      adf.p('Enterprise P1 tickets get a first human response within 2 hours.'),
+      adf.h(2, 'Escalation'),
+      adf.p('The support lead joins the call when the customer asks for an update.'),
     ),
   },
 ];
 
 // Confluence-only edition: the same three conflicts, written as a Confluence page.
 const CONFLICTING_PAGE_FOR_ISSUES = {
-  title: 'Partner portal launch plan',
+  title: 'New-year sales plan',
   body: adf.doc(
-    adf.h(2, 'Identity'),
-    adf.p('We decided to roll out Azure AD for single sign-on in the partner portal so partners can use their own tenants.'),
-    adf.h(2, 'Commercial'),
+    adf.h(2, 'Trials'),
     adf.p('Sales leadership approved this: Enterprise trials will be extended to 30 days starting next month.'),
-    adf.h(2, 'Delivery'),
-    adf.p('The team agreed to keep Jenkins as the CI system for the monorepo because of existing plugins.'),
+    adf.h(2, 'Welcome offer'),
+    adf.p('New customers will get a 25% discount until the end of the quarter.'),
+    adf.h(2, 'Renewals'),
+    adf.p('The renewal contract for Initech will be signed in Adobe Sign.'),
   ),
 };
 
@@ -103,16 +110,16 @@ const CONFLICTING_ISSUES = [
     description: 'Acme will get a 14-day Enterprise trial. Set up the workspace and invite their admins.',
   },
   {
-    summary: 'Set up Azure AD SSO for the partner portal',
-    description: 'We decided to roll out Azure AD for single sign-on in the partner portal so partners can use their own tenants.',
+    summary: 'Renew the Initech contract',
+    description: 'The renewal contract for Initech will be signed in Adobe Sign.',
+  },
+  {
+    summary: 'Launch the new-year welcome offer',
+    description: 'New customers will get a 25% discount until the end of the quarter.',
   },
   {
     summary: 'Extend Enterprise trial length',
     description: 'Sales leadership approved this: Enterprise trials will be extended to 30 days starting next month.',
-  },
-  {
-    summary: 'Move release pipeline back to Jenkins',
-    description: 'The team agreed to keep Jenkins as the CI system for the monorepo because of existing plugins.',
   },
 ];
 
@@ -219,7 +226,7 @@ export async function seedStep(index, ctx) {
     if (existing) return { label: `${existing}: ${step.label}`, findings: 0, existed: true };
     const key = await createSampleIssue(ctx.project, step.issue, adf.doc(adf.p(step.issue.description)));
     await track({ type: 'issue', id: key, title: step.issue.summary });
-    const r = await indexContainer({ product: 'jira', id: key, force: true });
+    const r = await indexContainer({ product: 'jira', id: key, force: true, live: true });
     return { label: `${key}: ${step.label}`, findings: r.findings || 0 };
   }
   // Loading the samples twice must not double the content (and with it every conflict), so existing pages are kept.

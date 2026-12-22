@@ -6,6 +6,7 @@ export async function fetchJiraIssue() { return null; }
 export async function listJiraIssues() { return { keys: [], next: null }; }
 export async function visibleIssues() { return new Set(); }
 export async function setGateProperty() {}
+export async function writeAppComment() { return null; }
 export async function prepareSampleProject() { return null; }
 export async function createSampleIssue() { return null; }
 export async function findIssueBySummary() { return null; }

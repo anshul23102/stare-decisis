@@ -123,7 +123,7 @@ function HealthPanel({ refreshKey }) {
   );
 }
 
-/** Site-wide inbox: every open conflict, strongest first, each with the same question. */
+/** Site-wide inbox: every open conflict, two decisions that disagree first, then strongest first, each with the same question. */
 function ConflictInbox({ onChanged, refreshKey, takeFirst }) {
   const [state, setState] = useState({ loading: true, items: [], offset: 0, more: false, hidden: 0 });
   const [error, setError] = useState(null);
@@ -154,7 +154,7 @@ function ConflictInbox({ onChanged, refreshKey, takeFirst }) {
   }
   return (
     <Stack space="space.200">
-      <Text>Two places say different things. Say which one is right, and the app updates the other. Strongest first.</Text>
+      <Text>Two places say different things. Say which one is right, and the app updates the other. Two decisions that disagree come first.</Text>
       <Answered answer={answer} onUndone={undone} />
       {state.items.map((c) => <FindingCard key={c.id} finding={c} inPlace={false} onChanged={changed(c)} />)}
       {state.more ? <Inline><Button onClick={() => loadPage(state.offset, true)}>Show more</Button></Inline> : null}
@@ -380,8 +380,8 @@ function Ledger() {
       <Inline space="space.200" shouldWrap>
         <Stat label="Active decisions" value={s.decisions.ACTIVE || 0} />
         <Stat label="Need attention" value={openConflicts} />
-        <Stat label="Superseded" value={s.decisions.SUPERSEDED || 0} />
-        <Stat label="Pages and issues checked" value={s.sources} />
+        <Stat label="Pages and tickets checked" value={s.sources} />
+        <Stat label="Sentences corrected" value={s.corrected || 0} />
       </Inline>
 
       {problem}

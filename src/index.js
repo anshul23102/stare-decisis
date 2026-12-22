@@ -111,7 +111,7 @@ async function enqueueIndex(product, id) {
     console.warn('coalescing unavailable, queueing directly', e?.message || e);
   }
   await indexQueue.push({
-    body: { product, id: String(id) },
+    body: { product, id: String(id), live: true },
     delayInSeconds: JOB_DELAY_SECONDS,
     concurrency: laneFor(product, id),
   });
@@ -164,10 +164,10 @@ async function requeueIndex(body, minDelay = 30) {
 
 /** Consumer: index one page or issue. Transient failures put the job back on the queue with a delay. */
 export async function indexConsumer(event) {
-  const { product, id, force } = event.body || {};
+  const { product, id, force, live } = event.body || {};
   try {
     await ensureSchema({ inline: true });
-    const summary = await indexContainer({ product, id, force });
+    const summary = await indexContainer({ product, id, force, live });
     console.log('indexed', JSON.stringify(summary));
   } catch (error) {
     const msg = String(error?.message || error);
@@ -554,7 +554,7 @@ define('getHealth', async ({ context }) => {
   };
 });
 
-define('getSettings', async () => getSettings(), { db: false });
+define('getSettings', async () => ({ ...(await getSettings()), jira: JIRA_ENABLED }), { db: false });
 
 define('saveSettings', async ({ payload, context }) => {
   // Only the Confluence global settings module (admin-only in Confluence) may change settings.
@@ -673,7 +673,7 @@ async function actionListOpenConflictsImpl(payload, context) {
       whatItSays: c.statement, where: c.containerKey, suggestedRewrite: fixFor(c.statement, c.decision.statement)?.after || null,
       earlierDecision: { id: c.decision.id, statement: c.decision.statement, source: c.decision.title, url: c.decision.url },
     })),
-    note: 'These are open conflicts between current content and active decisions, strongest first.',
+    note: 'These are open conflicts between current content and active decisions. Two decisions that disagree come first, then the strongest.',
   };
 }
 

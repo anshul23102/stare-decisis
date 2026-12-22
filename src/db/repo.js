@@ -330,6 +330,10 @@ const CAME_FIRST = `EXISTS (
 const FORMAL_SIDE = `(d.source <> 'native' AND EXISTS (
   SELECT 1 FROM decisions o WHERE o.container_key = f.container_key AND INSTR(o.statement, f.statement) > 0 AND o.source = 'native'))`;
 
+/** 1 when the content's side is itself a recorded decision: two decisions that disagree need an answer more than one stray sentence. */
+const BOTH_DECIDED = `EXISTS (
+  SELECT 1 FROM decisions o WHERE o.container_key = f.container_key AND o.status = 'ACTIVE' AND INSTR(o.statement, f.statement) > 0)`;
+
 /**
  * A decision that itself contradicts an earlier one, and has not been settled, binds nobody yet. Without this, one ticket saying "trials
  * will be 30 days" would raise a warning on every page that correctly repeats the 14-day rule, and block their work items. The page of
@@ -351,16 +355,16 @@ const NOT_MIRRORED_DUPLICATE = `NOT EXISTS (
   AND ${NOT_IN_DISPUTE}`;
 
 /**
- * Site-wide conflicts inbox: open findings, best first, one row per distinct disagreement.
+ * Site-wide conflicts inbox: open findings, two decisions that disagree first, then strongest first, one row per distinct disagreement.
  * Returns one extra row beyond `limit` so callers know whether another page exists.
  */
 export async function listOpenFindings({ limit = 25, offset = 0, state = 'OPEN' } = {}) {
   const res = await sql
     .prepare(`SELECT f.*, d.statement AS decision_statement, d.container_title AS decision_title, d.container_url AS decision_url,
-                     d.container_key AS decision_container_key, d.owner_account_id AS decision_owner, d.decided_at AS decision_decided_at, d.status AS decision_status, ${CAME_FIRST} AS came_first, ${FORMAL_SIDE} AS formal_side
+                     d.container_key AS decision_container_key, d.owner_account_id AS decision_owner, d.decided_at AS decision_decided_at, d.status AS decision_status, ${CAME_FIRST} AS came_first, ${FORMAL_SIDE} AS formal_side, ${BOTH_DECIDED} AS both_decided
               FROM findings f JOIN decisions d ON d.id = f.decision_id
               WHERE f.state = ? AND d.status = 'ACTIVE' AND ${NOT_MIRRORED_DUPLICATE}
-              ORDER BY f.score DESC, f.updated_at DESC LIMIT ${(Number(limit) | 0) + 1} OFFSET ${Number(offset) | 0}`)
+              ORDER BY both_decided DESC, f.score DESC, f.updated_at DESC LIMIT ${(Number(limit) | 0) + 1} OFFSET ${Number(offset) | 0}`)
     .bindParams(state)
     .execute();
   return { rows: res.rows.slice(0, limit), more: res.rows.length > limit };
@@ -466,14 +470,27 @@ export async function putSource(containerKey, { contentHash, versionNumber = nul
     .execute();
 }
 
+/** Sentences brought in line by the app and still so: what was changed, less what was undone. Read from the audit trail. */
+export async function countCorrected() {
+  const res = await sql.executeRaw(`SELECT action, detail FROM audit_log
+    WHERE action IN ('DECISION_CHANGED_EVERYWHERE', 'DECISION_CHANGE_UNDONE', 'FIX_APPLIED', 'FIX_UNDONE') ORDER BY created_at DESC LIMIT 5000`);
+  let n = 0;
+  for (const r of res.rows) {
+    const many = Number((typeof r.detail === 'string' ? JSON.parse(r.detail || '{}') : r.detail || {}).corrected) || 0;
+    n += { DECISION_CHANGED_EVERYWHERE: many, DECISION_CHANGE_UNDONE: -many, FIX_APPLIED: 1, FIX_UNDONE: -1 }[r.action];
+  }
+  return Math.max(0, n);
+}
+
 export async function stats() {
-  const [d, f, s] = await Promise.all([
+  const [d, f, s, corrected] = await Promise.all([
     sql.executeRaw(`SELECT status, COUNT(*) AS n FROM decisions GROUP BY status`),
     sql.executeRaw(`SELECT state, COUNT(*) AS n FROM findings GROUP BY state`),
-    sql.executeRaw(`SELECT COUNT(*) AS n FROM indexed_sources`),
+    sql.executeRaw(`SELECT COUNT(*) AS n FROM indexed_sources WHERE state = 'ACTIVE'`),
+    countCorrected().catch(() => 0),
   ]);
   const toMap = (rows, k) => Object.fromEntries(rows.map((r) => [r[k], Number(r.n)]));
-  return { decisions: toMap(d.rows, 'status'), findings: toMap(f.rows, 'state'), sources: Number(s.rows[0]?.n || 0),
+  return { decisions: toMap(d.rows, 'status'), findings: toMap(f.rows, 'state'), sources: Number(s.rows[0]?.n || 0), corrected,
     openDistinct: await countDistinctOpenFindings() };
 }
 

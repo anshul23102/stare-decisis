@@ -18,15 +18,18 @@ ticket for the Acme trial. Later, sales leadership approves 30 days in a Jira ti
 Now two answers exist, and four places are wrong. Whoever opens the old playbook on Monday promises the wrong thing to a customer.
 Search does not help, because nobody knows there is something to search for.
 
-This happens to business teams every week, with prices, response times, approval limits, vendors and retention periods.
+**Who it is for:** the person in sales operations, support operations, finance or legal who *owns a rule* that other teams repeat: trial lengths, discounts,
+response times, approval limits, vendors, retention periods. Today they change the policy page, post a message, and hope. They cannot see who still has the old rule written down.
 
 ## What it does
 
 **1. It remembers.** It reads the decisions your teams already write in Confluence and Jira: decision items, "Decisions" sections,
 decision tables, and plain sentences. No new habit, no labels, no template.
 
-**2. It speaks up.** When a page or work item says something else, it tells you there: under the page title, in the Jira sidebar, and in one
-"Needs attention" list. It shows both sides and asks one question: **Which one is right?**
+**2. It speaks up where people work.** Write a ticket that contradicts a decision, and in about ten seconds it carries one comment that asks you about it. No chat to open, no
+dashboard to remember. The same warning is under the page title, in the Jira sidebar, and in one "Needs attention" list. It shows both sides and asks one question: **Which one is right?**
+
+![A new ticket gets one comment, and the sidebar shows both sides](docs/images/3-in-the-ticket.jpg)
 
 ![The Needs attention list asks which one is right](docs/images/1-needs-attention.jpg)
 
@@ -41,7 +44,7 @@ others on the same page do not: *"Starter trials run for 14 days"* is another pl
 
 ![Only the right sentence changed](docs/images/4-only-the-right-sentence.jpg)
 
-Nothing changes without your click. Edits are made as you, with your permissions, and appear in the page history. **Undo everything**
+None of your text changes without your click. Edits are made as you, with your permissions, and appear in the page history. **Undo everything**
 puts it all back, except sentences somebody has edited since, which it leaves alone and tells you about.
 
 **4. Ask it.** The Rovo agent answers "What would change if Enterprise trials were 30 days?" with the exact before and after. The same ten
@@ -98,6 +101,7 @@ Confluence and Jira events ─► queue ─► read the page or issue ─► ext
 | `confluence:contentBylineItem`, `jira:issueContext` | The warning where people work: under the page title and in the work item's sidebar |
 | `confluence:contextMenu` | Select a sentence on a published page and choose **Check against decisions** |
 | `confluence:globalPage`, `confluence:globalSettings` | The ledger; sensitivity and excluded spaces |
+| Jira and Confluence events, Async Events | New and edited content is checked in seconds; a ticket that contradicts a decision gets one comment |
 | `jira:workflowValidator` | Optional: hold a ticket until its conflict is settled |
 | `rovo:agent`, ten `action`s, `rovo:mcp` | Ask in Rovo or from any MCP client |
 | Teamwork Graph | Who stands behind a decision: teams, contributors, goals |

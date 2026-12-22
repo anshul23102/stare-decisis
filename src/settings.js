@@ -2,11 +2,12 @@
 //   sensitivity:  strict | balanced | broad   -> minimum score for a conflict to be flagged
 //   crossScope:   down-weight | same-scope-only | site-wide
 //                 how decisions from another space/project count against new content
+//   comments:     true | false  -> one comment on a Jira ticket that starts to contradict a decision
 //   excludedScopes: ['space:123', 'project:ABC']  -> never indexed (e.g. help-centre or archive spaces)
 
 import { kvs } from '@forge/kvs';
 
-export const DEFAULT_SETTINGS = { sensitivity: 'balanced', crossScope: 'down-weight', excludedScopes: [] };
+export const DEFAULT_SETTINGS = { sensitivity: 'balanced', crossScope: 'down-weight', comments: true, excludedScopes: [] };
 export const THRESHOLDS = { strict: 0.55, balanced: 0.45, broad: 0.35 };
 /** How sure the trained second reader must be before its opinion is shown. On "strict" only the rules speak. */
 export const OPINION_LEVELS = { strict: 2, balanced: 0.94, broad: 0.9 };
@@ -35,6 +36,7 @@ export async function saveSettings(input, accountId) {
   const next = {
     sensitivity: THRESHOLDS[input?.sensitivity] ? input.sensitivity : DEFAULT_SETTINGS.sensitivity,
     crossScope: input?.crossScope in CROSS_SCOPE_FACTOR ? input.crossScope : DEFAULT_SETTINGS.crossScope,
+    comments: input?.comments !== false,
     excludedScopes: Array.isArray(input?.excludedScopes)
       ? [...new Set(input.excludedScopes.filter((s) => /^(space|project):[\w-]+$/.test(s)))].slice(0, 200) : [],
     updatedBy: accountId, updatedAt: new Date().toISOString(),
@@ -45,9 +47,14 @@ export async function saveSettings(input, accountId) {
   return next;
 }
 
+const kindOf = (scope) => String(scope).split(':')[0];
+
 /** Score after applying the cross-scope policy; 0 means "do not flag". */
 export function scopedScore(score, newScope, decisionScope, settings) {
   if (!newScope || !decisionScope || newScope === decisionScope) return score;
+  // Another space, or another project, is often another team. A space and a project are different kinds of place, so a ticket and
+  // a page being "apart" says nothing about teams: a ticket against a policy page is the very case this app exists for.
+  if (settings.crossScope === 'down-weight' && kindOf(newScope) !== kindOf(decisionScope)) return score;
   return score * (CROSS_SCOPE_FACTOR[settings.crossScope] ?? 0.8);
 }
 

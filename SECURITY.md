@@ -18,7 +18,7 @@ Please do not post details publicly before there has been time to fix the proble
 
 ## Scopes
 
-The app reads Confluence and Jira content to find decisions. It has write scopes only so it can create the sample content a person asks for and apply a change the person has previewed and confirmed. The only automatic write is a small status property on Jira issues, used by the optional workflow gate (not present in the Confluence-only edition). Uninstalling the app removes its stored data from the installation.
+The app reads Confluence and Jira content to find decisions. It has write scopes only so it can create the sample content a person asks for and apply a change the person has previewed and confirmed. Two writes happen without a click, both on Jira work items only (neither is in the Confluence-only edition): a small status property, used by the optional workflow gate, and one comment on a ticket that starts to contradict a decision. The comment quotes nothing, is never written on service desk or finished tickets, and an administrator can switch it off. Uninstalling the app removes its stored data from the installation.
 
 ## Dependencies
 

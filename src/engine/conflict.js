@@ -379,6 +379,21 @@ export function relate(nu, old, { sim = 0 } = {}) {
 const FLAG_RELATIONS = new Set(['REVERSAL', 'CONFLICT']);
 
 /**
+ * One thing that happened on a known date: "We gave Globex a 14-day trial in March". It tells what was done once, not what holds now.
+ * Deliberately narrow. The verb must be a single act (gave, sold, signed), never a change that lasts: "We moved billing to MongoDB in
+ * March" and "Trials were set to 14 days in March" still say how things are today.
+ */
+const ONE_ACT = /\b(?:gave|got|received|granted|offered|sold|paid|sent|bought|ran|hosted|won|signed)\b/i;
+const PAST_DATE = /\b(?:in|on|during)\s+(?:(?:early|late|mid)[ -])?(?:january|february|march|april|may|june|july|august|september|october|november|december|(?:19|20)\d\d|q[1-4])\b|\blast\s+(?:week|month|quarter|year|spring|summer|autumn|fall|winter|january|february|march|april|may|june|july|august|september|october|november|december)\b|\byesterday\b|\b(?:days?|weeks?|months?|years?)\s+ago\b/i;
+const STILL_HOLDS = /\b(?:will|shall|must|should|can|may(?!\s+(?:19|20)\d\d)|is|are|has|have|now|always|every|each|all|going\s+forward|from\s+now)\b/i;
+export const isPastEvent = (text) => {
+  const t = String(text || '');
+  const date = PAST_DATE.exec(t);
+  // "in May" must not read as the verb "may"
+  return !!date && ONE_ACT.test(t) && !STILL_HOLDS.test(t.slice(0, date.index) + t.slice(date.index + date[0].length));
+};
+
+/**
  * The score a finding must reach to be flagged. Plain sentences (not phrased as decisions) need 0.62 so ordinary prose
  * does not raise warnings. When the sentence is also clearly about the same topic by meaning (masked similarity above
  * the measured line), that bar drops by up to 0.2 (about 0.08 to 0.14 at the similarities seen in practice), and never
@@ -396,8 +411,8 @@ export function bar(isPlainStatement, threshold, sim = 0) {
  * @param {{threshold?:number, excludeIds?:Set, limit?:number}} opts
  * @returns {object[]} findings sorted by score desc
  */
-export function findConflicts(newDecisions, index, { threshold = 0.45, excludeIds = new Set(), limit = 10, semantic = null, opinions = null } = {}) {
-  const findings = judgeAll(newDecisions, index, { threshold, excludeIds, semantic, opinions });
+export function findConflicts(newDecisions, index, { threshold = 0.45, excludeIds = new Set(), limit = 10, semantic = null, opinions = null, pastToo = false } = {}) {
+  const findings = judgeAll(newDecisions, index, { threshold, excludeIds, semantic, opinions, pastToo });
   // Keep the best finding per ledger decision.
   const best = new Map();
   for (const f of findings) {
@@ -443,9 +458,10 @@ export function openPairs(newDecisions, index, { threshold = 0.45, semantic = nu
   return out.sort((a, b) => b.sim - a.sim).slice(0, OPEN_MAX);
 }
 
-function judgeAll(newDecisions, index, { threshold = 0.45, excludeIds = new Set(), semantic = null, opinions = null, all = false } = {}) {
+function judgeAll(newDecisions, index, { threshold = 0.45, excludeIds = new Set(), semantic = null, opinions = null, all = false, pastToo = false } = {}) {
   const findings = [];
   for (const nu of newDecisions) {
+    const past = !pastToo && isPastEvent(nu.statement);
     const q = LedgerIndex.docTerms(nu);
     const cands = index.search(q, 25);
     const top = cands[0]?.score || 1;
@@ -462,7 +478,8 @@ function judgeAll(newDecisions, index, { threshold = 0.45, excludeIds = new Set(
       if (!inForce(old.facets)) continue; // expired: it no longer binds anyone
       const near = sims?.get(c.id) || 0;
       const sim = near >= SEMANTIC_MIN_SIM ? near : 0; // the rules only ever see what is clearly the same topic
-      const rel = relate(nu, old, { sim });
+      let rel = relate(nu, old, { sim });
+      if (past && FLAG_RELATIONS.has(rel.relation)) rel = { relation: 'RELATED', settled: true, strength: 0.2, overlap: rel.overlap, reason: 'Reports something that already happened, so it is not a new rule.' };
       const relevance = Math.max(Math.min(1, c.score / top) * 0.5 + Math.min(1, rel.overlap * 2) * 0.5, semanticRelevance(sim));
       const score = rel.strength * (0.55 + 0.45 * Math.max(relevance, rel.floor || 0)) * Math.sqrt((nu.confidence ?? 0.7) * (old.confidence ?? 0.7));
       const opinion = opinions?.get(nu.statement)?.get(c.id);

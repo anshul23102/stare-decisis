@@ -1,9 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chainHash, verifyRows, rowIntact } from '../src/audit.js';
-import { analyse, MAX_DECISIONS_PER_CONTAINER, MAX_STATEMENTS_PER_CONTAINER } from '../src/ingest/pipeline.js';
+import { analyse, fingerprint, MAX_DECISIONS_PER_CONTAINER, MAX_STATEMENTS_PER_CONTAINER } from '../src/ingest/pipeline.js';
 import { seedSteps } from '../src/demo.js';
+import { JIRA_ENABLED } from '../src/jira.js';
 import { adf } from '../src/engine/adf.js';
+import { findConflicts, LedgerIndex } from '../src/engine/conflict.js';
+import { extractFromSentence, checkableStatements } from '../src/engine/extract.js';
 import { laneFor, INDEX_LANES } from '../src/lanes.js';
 
 // ---- audit chain
@@ -87,9 +90,35 @@ test('one huge page cannot flood the ledger', () => {
 test('sample content creates decisions before the content that contradicts them', () => {
   const steps = seedSteps();
   const firstConflict = steps.findIndex((s) => /Invoicing v2/.test(s.label));
-  const lastDecision = steps.map((s, i) => (/ADR-012|release policy|SSO standard|Support SLAs/.test(s.label) ? i : -1)).reduce((a, b) => Math.max(a, b));
+  const lastDecision = steps.map((s, i) => (/ADR-012|discount policy|signing standard|Support SLAs/.test(s.label) ? i : -1)).reduce((a, b) => Math.max(a, b));
   assert.ok(lastDecision < firstConflict);
   assert.ok(steps.length >= 6);
+});
+
+/** Every pair of sample items the app would flag, with some sentences already changed. */
+function sampleConflicts(changed = {}) {
+  const swap = (x) => JSON.parse(Object.entries(changed).reduce((t, [from, to]) => t.replaceAll(from, to), JSON.stringify(x)));
+  const items = seedSteps().map(swap).map((s) => ({ box: s.label, ...analyse(s.kind === 'page' ? { product: 'confluence', title: s.page.title, body: JSON.stringify(s.page.body) }
+    : { product: 'jira', summary: s.issue.summary, description: adf.doc(adf.p(s.issue.description)) }) }));
+  const formal = items.flatMap((it) => it.decisions.filter((d) => d.source === 'native').map((d, i) => ({ ...d, status: 'ACTIVE', box: it.box, id: `${it.box}#${i}` })));
+  const found = [];
+  for (const it of items) {
+    const index = new LedgerIndex();
+    for (const d of formal) if (d.box !== it.box) index.add(d.id, d);
+    for (const f of findConflicts(it.statements, index, { limit: 25 })) if (f.flagged) found.push(`${it.box} <> ${f.existing.box}`);
+  }
+  return [...new Set(found)].sort();
+}
+
+test('the sample shows exactly five disagreements, most of them business rules', () => {
+  const box = (issue) => (JIRA_ENABLED ? issue : 'New-year sales plan'); // the Confluence-only edition writes the same three on one page
+  assert.deepEqual(sampleConflicts(), [
+    `${box('Extend Enterprise trial length')} <> Support SLAs for Enterprise customers`,
+    'Invoicing v2: technical design <> ADR-012: Datastore for the billing service',
+    `${box('Launch the new-year welcome offer')} <> Pricing and discount policy (2026)`,
+    `${box('Renew the Initech contract')} <> Contract signing standard`,
+    'Support handbook: Enterprise customers <> Support SLAs for Enterprise customers',
+  ].sort());
 });
 
 // ---- indexing lanes (bounded parallelism that never indexes one item twice at once)
@@ -99,4 +128,44 @@ test('an item always maps to the same lane, and items spread across a small fixe
   for (let n = 0; n < 500; n++) lanes.add(laneFor('confluence', String(n)).key);
   assert.equal(lanes.size, INDEX_LANES);
   assert.equal(laneFor('jira', 'ABC-1').limit, 1);
+});
+
+test('sample tickets go to a sales or business project, and to a service desk only when there is nothing else', { skip: !JIRA_ENABLED }, async () => {
+  const { pickSampleProject } = await import('../src/jira.js');
+  const p = (name, projectTypeKey) => ({ name, projectTypeKey });
+  const desk = p('Commercial Legal Service Desk', 'service_desk'), hr = p('Hiring', 'business'), sales = p('Sales', 'business'), dev = p('Platform', 'software'), ideas = p('Ideas', 'product_discovery');
+  assert.equal(pickSampleProject([desk, ideas, dev, hr, sales]), sales);
+  assert.equal(pickSampleProject([desk, dev, hr]), hr);
+  assert.equal(pickSampleProject([desk, ideas, dev]), dev);
+  assert.equal(pickSampleProject([desk]), desk);
+  assert.equal(pickSampleProject([]), null);
+});
+
+test('one dated event in the past is not a new rule, but a lasting change is', () => {
+  const flags = (decision, sentence) => {
+    const idx = new LedgerIndex();
+    idx.add('d', { ...extractFromSentence(decision, { native: true }), status: 'ACTIVE', source: 'native' });
+    return findConflicts(checkableStatements(adf.doc(adf.p(sentence)), { title: '' }), idx).some((f) => f.flagged);
+  };
+  const trial = 'Every Enterprise trial lasts 30 days', sign = 'Customer contracts are signed only through DocuSign';
+  for (const s of ['We gave Globex a 14-day Enterprise trial in March.', 'In March we ran a 14-day Enterprise trial for Globex.', 'We offered Globex a 14-day Enterprise trial last year.', 'We gave Globex a 14-day Enterprise trial in May.']) assert.equal(flags(trial, s), false, s);
+  assert.equal(flags(sign, 'The Globex contract was signed in Adobe Sign in 2024.'), false);
+  for (const s of ['We will give Globex a 14-day Enterprise trial in March.', 'Enterprise trials were set to 14 days in March.', 'We decided in March that Enterprise trials last 14 days.', 'We gave Globex a 14-day Enterprise trial.', 'Every Enterprise trial we offered since March is 14 days.']) assert.equal(flags(trial, s), true, s);
+  assert.equal(flags(sign, 'The Globex contract will be signed in Adobe Sign in March.'), true);
+  assert.equal(flags('We will use PostgreSQL over MongoDB for the billing service', 'We moved the billing service to MongoDB in March.'), true);
+});
+
+test('after the trial length is changed everywhere, the sample shows four disagreements and no new one', () => {
+  const left = sampleConflicts({ 'Enterprise trials are capped at 14 days': 'Enterprise trials are capped at 30 days', 'Every Enterprise trial lasts 14 days': 'Every Enterprise trial lasts 30 days',
+    'end after two weeks': 'end after 30 days', 'a 14-day Enterprise trial. Set up': 'a 30-day Enterprise trial. Set up' });
+  assert.equal(left.length, 4);
+  assert.ok(!left.some((x) => /trial/i.test(x)), left.join('; '));
+});
+
+test('a re-scan judges unchanged content again when the settings that decide a warning have changed', () => {
+  const base = { sensitivity: 'balanced', crossScope: 'down-weight', comments: true, excludedScopes: [] };
+  assert.equal(fingerprint('text', base), fingerprint('text', { ...base, comments: false, excludedScopes: ['space:1'] }));
+  assert.notEqual(fingerprint('text', base), fingerprint('text', { ...base, sensitivity: 'strict' }));
+  assert.notEqual(fingerprint('text', base), fingerprint('text', { ...base, crossScope: 'site-wide' }));
+  assert.notEqual(fingerprint('text', base), fingerprint('other', base));
 });

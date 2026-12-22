@@ -12,9 +12,10 @@
 
 1. **Load the sample.** Confluence → Apps → **Decision Ledger** → **Load sample decisions**. If your site already has decisions, that button is not there:
    use *Decisions* tab → **Add sample content** at the bottom. In about a minute it
-   creates **7 pages and 4 work items** in your first space and project, as you. They hold **14 decisions** and **5 conflicts**.
+   creates **8 pages in your first space and 4 work items in a business project** (*Sales*, if you have one), as you. They hold **8 decisions** and **5 conflicts**: trial length,
+   discounts, support response time, contract signing, and one from engineering.
    Your own site's decisions are counted too.
-2. **Needs attention.** Find the card with *"Enterprise trials are capped at 14 days"* and *"...will be extended to 30 days"*.
+2. **Needs attention.** The first card shows *"Enterprise trials are capped at 14 days"* and *"...will be extended to 30 days"*.
    The buttons name the two values. Click **The newer one: 30 days**.
 3. **Check the wording.** The app proposes *"Enterprise trials are capped at 30 days"*. Click **Show what will change**.
 4. **See every edit first.** The decision itself, and three sentences that repeat it:
@@ -22,16 +23,24 @@
    - Customer onboarding checklist: *"...end after **two weeks**"*, the same rule in other words
    - Jira work item *Prepare the trial for Acme*: *"a 14-day Enterprise trial"*
 
-   Click **Change the decision and 3 sentences**.
+   At the end it says what it leaves alone on purpose, and why. Click **Change the decision and 3 sentences**. *Need attention* goes down by one, and *Sentences corrected* up by 4.
 5. **Open the page *Sales playbook: Enterprise deals*.** The Enterprise sentence says 30 days. *"Starter trials run for 14 days"* and *"We gave
    Globex a 14-day Enterprise trial in March"* are untouched: another plan, and history.
 6. **Undo.** Ledger → *Decisions* → open *"Enterprise trials are capped at 30 days"* → **Undo everything**. Pages, ticket and decision are back.
+
+## Now try it with your own words (one minute)
+
+Nothing above is a fixed path. Create a Jira ticket in any project that is not a service desk, with a sentence of your own that breaks one of the sample rules, for example
+`We will give Hooli a 40% discount because they are a new customer.` or `Enterprise trials will run for six weeks.`
+
+In about ten seconds (longer the first time) the app leaves **one comment on the ticket**, for its reporter: *"This ticket says something different from a decision that was already made. Which one is
+right?"* Nobody had to open a chat or a dashboard. Settle it from *Stare Decisis* in the ticket's right-hand sidebar (it starts collapsed), and the comment changes to *"Settled"*.
 
 ## More to try
 
 - **Keep the earlier decision instead.** On the MongoDB card click **The earlier decision: PostgreSQL**. It shows the corrected sentence, and warns that the
   reason given in it ("because the document model fits") no longer fits. Apply it, or cancel.
-- **Where people work.** Open the page *Invoicing v2: technical design* and click *Stare Decisis: 2 conflicts* under its title. In Jira, open *Extend
+- **Where people work.** Open the page *Support handbook: Enterprise customers* and click *Stare Decisis: 1 conflict* under its title. In Jira, open *Extend
   Enterprise trial length* and expand *Stare Decisis* in the right-hand sidebar. Jira remembers that it is open, so it then shows on every work item of the project.
 - **Check a sentence where you read it.** On any published page, select a sentence, click **···** in the small toolbar that appears and choose **Check against decisions**.
   The first check after a quiet period takes a few seconds longer.
@@ -41,12 +50,12 @@
   points at the *Invoicing v2* page, which says MongoDB.
 - **Why?** on any card shows which rule fired and what could have cleared it.
 - **Ask Rovo.** Click **Ask Rovo** in the ledger, then ask: *What would change if Enterprise trials were capped at 30 days instead of 14?* or
-  *Where do we stand on single sign-on?*
+  *Where do we stand on discounts?*
 
 ## Use it from Claude Code or another MCP client
 
 1. Atlassian Administration → Apps → Sites → your site → Connected apps → *Stare Decisis* → Details → *Tools: Expose tools to MCP-compatible apps* →
-   **Enable tools**.
+   **Enable tools**. If your client lists no tools, switch them off and on once.
 2. `claude mcp add --transport http stare-decisis https://mcp.atlassian.com/forge/381760a4-be77-4c7b-97ba-4db29d17040d`, then sign in.
 3. Ask: *Does moving billing to MongoDB contradict anything we decided?*
 
@@ -55,13 +64,15 @@ Ten tools: `search-decisions`, `check-statement`, `list-open-conflicts`, `get-de
 
 ## Hold a Jira ticket until its conflict is settled (optional)
 
-In a company-managed Jira project, add the validator **No open decision conflicts (Stare Decisis)** to a workflow transition. *Set up Azure AD SSO for the
-partner portal* then cannot be closed until someone answers "Which one is right?".
+In a company-managed Jira project, add the validator **No open decision conflicts (Stare Decisis)** to a workflow transition. *Renew the Initech
+contract* then cannot be closed until someone answers "Which one is right?".
 
 ## What it writes, and how to remove it
 
 - It edits pages and work items only when you click, as you, and only the sentences it showed you.
-- *Decisions* tab → **Remove sample content** (click twice) moves the sample pages to the trash and deletes the four work items. Uninstalling the app
+- By itself it writes one thing: a single comment on a ticket that starts to contradict a decision. It quotes nothing, because a person who can read the ticket may not be allowed
+  to read the other page. It never comments on service desk or finished tickets, or while it scans a site. Switch it off under Confluence administration → *Stare Decisis settings*.
+- *Decisions* tab → **Remove sample content** (click twice) moves the sample pages to the trash and deletes the four work items (their comments go with them). Uninstalling the app
   removes its data.
 
 ## Good to know

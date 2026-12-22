@@ -9,13 +9,19 @@ import { fetchJiraIssue } from '../jira.js';
 import { extractDecisions, checkableStatements } from '../engine/extract.js';
 import { findConflicts, openPairs, opinionCounts, LedgerIndex, bar, READER_MIN_SIM } from '../engine/conflict.js';
 // Bump when indexing logic changes so every source is re-indexed once (hash changes).
-export const INDEX_VERSION = '20';
+export const INDEX_VERSION = '21';
+/**
+ * What was judged, and how. Unchanged content is skipped, so the settings that decide what gets flagged are part of the fingerprint:
+ * after they change, "Re-scan site" judges everything again.
+ */
+export const fingerprint = (hashInput, settings) => sha(`${INDEX_VERSION}|${settings.sensitivity}|${settings.crossScope}\n${hashInput}`);
 
 import {
   sha, reconcileContainerDecisions, candidateDecisions, replaceContainerFindings, getSource, putSource,
-  replaceContainerStatements, candidateStatements, upsertFindings, retractContainer, decisionsByIds, hasOpenFindings,
+  replaceContainerStatements, candidateStatements, upsertFindings, retractContainer, decisionsByIds, hasOpenFindings, openFindingCount,
 } from '../db/repo.js';
 import { refreshGateStatus } from './gate.js';
+import { headsUp, readNotice } from './notice.js';
 import { selectForCheck } from './select.js';
 export { selectForCheck };
 import { ensureVectors, semanticCandidates, similarStatements, invalidateDecisionVectors } from '../semantic/index.js';
@@ -146,10 +152,10 @@ export async function reverseCheck(newDecisions, { excludeContainerKey = '' } = 
 }
 
 /**
- * @param {{product:'confluence'|'jira', id:string, force?:boolean}} job
+ * @param {{product:'confluence'|'jira', id:string, force?:boolean, live?:boolean}} job  live: somebody has just written this
  * @returns {Promise<object>} summary for logs and the UI
  */
-export async function indexContainer({ product, id, force = false }) {
+export async function indexContainer({ product, id, force = false, live = false }) {
   const src = product === 'confluence' ? await fetchConfluencePage(id) : await fetchJiraIssue(id);
   const key = product === 'jira' ? `jira:issue:${id}` : `confluence:page:${id}`;
   // Gone or no longer current (trashed, archived, draft): its decisions are no longer live.
@@ -171,13 +177,19 @@ export async function indexContainer({ product, id, force = false }) {
     await invalidateDecisionVectors();
     return { skipped: 'excluded-scope', containerKey: src.containerKey };
   }
+  // Our own comment on a ticket is not something the team said.
+  if (product === 'jira' && src.comments?.length) {
+    const mine = (await readNotice(src.issueKey))?.commentId;
+    if (mine) src.comments = src.comments.filter((c) => c.id !== mine);
+  }
   const { decisions, statements, hashInput } = analyse(src);
-  const contentHash = sha(`${INDEX_VERSION}\n${hashInput}`);
+  const contentHash = fingerprint(hashInput, settings);
   const prev = await getSource(src.containerKey);
   if (!force && prev && prev.content_hash === contentHash) {
     return { skipped: 'unchanged', containerKey: src.containerKey };
   }
 
+  const knewAlready = live && product === 'jira' ? await openFindingCount(src.containerKey) : 0;
   const reconciled = await reconcileContainerDecisions(src, decisions);
   if (reconciled.inserted || reconciled.retracted || reconciled.hashed) {
     // Give new (or newly hashed) decisions their vectors if the model is available, and tell every warm function to reload.
@@ -200,6 +212,8 @@ export async function indexContainer({ product, id, force = false }) {
   const fresh = reconciled.decisions.filter((d) => d.id && reconciled.insertedIds?.includes(d.id));
   const touched = fresh.length ? await reverseCheck(fresh, { excludeContainerKey: src.containerKey }) : [];
   await refreshGateStatus([src.containerKey, ...touched]);
+  // Only for a person who is working on this ticket right now, and only when the conflict is new.
+  if (live && !knewAlready) await headsUp(src).catch((e) => console.warn('comment skipped', String(e?.message || e).slice(0, 120)));
   await putSource(src.containerKey, {
     contentHash, versionNumber: src.versionNumber, decisionCount: reconciled.decisions.length, findingCount: findings.length,
   });

@@ -10,6 +10,8 @@ import api, { route } from '@forge/api';
 import { utcSql } from './time.js';
 
 export const JIRA_ENABLED = true;
+/** Project types where customers can read comments. */
+const CUSTOMER_FACING = new Set(['service_desk', 'customer_service']);
 export const GATE_PROPERTY = 'stare-decisis-status';
 
 async function json(res, what) {
@@ -81,6 +83,8 @@ export async function fetchJiraIssue(issueIdOrKey) {
     ownerAccountId: issue.fields?.reporter?.accountId || null,
     decidedAt: utcSql(issue.fields?.updated) || null,
     versionNumber: null,
+    // Never comment where a customer reads along (service desks), or on work that is finished.
+    quiet: CUSTOMER_FACING.has(issue.fields?.project?.projectTypeKey) || issue.fields?.status?.statusCategory?.key === 'done',
     summary: issue.fields?.summary || '',
     description: issue.fields?.description || null,
     comments: comments.map((c) => ({
@@ -134,6 +138,17 @@ export async function setGateProperty(issueKey, open) {
   if (!res.ok && res.status !== 404) console.warn('gate property update failed', issueKey, res.status);
 }
 
+// ---- the one comment the app writes by itself (see ingest/notice.js)
+/** Create the comment, or replace its text when an id is given. Returns the comment id, or null when Jira refused. */
+export async function writeAppComment(issueKey, body, commentId = null) {
+  const options = { method: commentId ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ body }) };
+  const res = commentId
+    ? await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/comment/${commentId}?notifyUsers=false`, options)
+    : await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, options);
+  if (!res.ok) { console.warn('comment not written', issueKey, res.status); return null; }
+  return String((await res.json()).id);
+}
+
 // ---- "Suggest a fix" (read and written as the clicking user, so Jira enforces their edit permission)
 export async function readIssueForEdit(issueKey) {
   const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}?fields=summary,description`);
@@ -158,11 +173,20 @@ async function ok(res, what) {
   return res.json();
 }
 
+/**
+ * Where sample tickets belong: a sales or other business project, else a software project. A service desk is the last choice, because
+ * customers read along there (and the app never comments there). Within a kind, the most recently used project comes first.
+ */
+export function pickSampleProject(projects) {
+  const rank = (p) => (p.projectTypeKey === 'business' ? (/\bsales\b/i.test(p.name) ? 0 : 1) : CUSTOMER_FACING.has(p.projectTypeKey) ? 4 : p.projectTypeKey === 'software' ? 2 : 3);
+  return [...projects].sort((a, b) => rank(a) - rank(b))[0] || null;
+}
+
 /** Resolve the project and a work type for sample issues. */
 export async function prepareSampleProject(projectKey) {
   const project = projectKey
     ? { key: projectKey }
-    : (await ok(await api.asUser().requestJira(route`/rest/api/3/project/search?maxResults=1&orderBy=-lastIssueUpdatedTime`), 'find project')).values?.[0];
+    : pickSampleProject((await ok(await api.asUser().requestJira(route`/rest/api/3/project/search?maxResults=50&action=create&orderBy=-lastIssueUpdatedTime`), 'find project')).values || []);
   if (!project) throw new Error('No Jira project found.');
   const types = await ok(await api.asUser().requestJira(route`/rest/api/3/issue/createmeta/${project.key}/issuetypes`), 'issue types');
   const list = types.issueTypes || types.values || [];

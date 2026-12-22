@@ -104,3 +104,22 @@ test('an opinion of the second reader is listed for people but never holds a wor
   assert.equal(await repo.openFindingCount('issue:1'), 0, 'does not block the transition');
   assert.deepEqual((await repo.listOpenFindings({})).rows.map((r) => r.id), ['maybe'], 'but people see it');
 });
+
+test('two decisions that disagree are listed before a stray sentence, even a stronger one', async () => {
+  db.exec(`DELETE FROM decisions; DELETE FROM findings;
+    INSERT INTO decisions VALUES ('trial', 'Trials are capped at 14 days', 'ACTIVE', 'page:1', '', '', '', '2026-01-01 00:00:00', 'native'),
+      ('sign', 'Contracts are signed only through DocuSign', 'ACTIVE', 'page:2', '', '', '', '2026-01-01 00:00:00', 'native'),
+      ('longer', 'Leadership approved this: trials run 30 days', 'ACTIVE', 'issue:1', '', '', '', '2026-02-01 00:00:00', 'pattern');
+    INSERT INTO findings (id, decision_id, container_key, statement, state, score, updated_at) VALUES
+      ('stray', 'sign', 'issue:2', 'The renewal will be signed in Adobe Sign', 'OPEN', 0.9, ''),
+      ('decided', 'trial', 'issue:1', 'Leadership approved this: trials run 30 days', 'OPEN', 0.6, '')`);
+  assert.deepEqual((await repo.listOpenFindings({})).rows.map((r) => r.id), ['decided', 'stray']);
+});
+
+test('"Sentences corrected" counts what still stands: changes and fixes, less what was undone', async () => {
+  db.exec(`CREATE TABLE audit_log (action, detail, created_at);
+    INSERT INTO audit_log VALUES ('DECISION_CHANGED_EVERYWHERE', '{"rolloutId":"r1","sentences":3,"corrected":4}', '1'), ('FIX_APPLIED', '{}', '2'), ('FIX_APPLIED', '{}', '3'), ('FIX_UNDONE', '{}', '4'), ('RESCAN_STARTED', '{}', '5')`);
+  assert.equal(await repo.countCorrected(), 5);
+  db.exec(`INSERT INTO audit_log VALUES ('DECISION_CHANGE_UNDONE', '{"rolloutId":"r1","corrected":4}', '6')`);
+  assert.equal(await repo.countCorrected(), 1);
+});

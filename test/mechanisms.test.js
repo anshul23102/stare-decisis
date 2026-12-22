@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chainHash, verifyRows, rowIntact } from '../src/audit.js';
 import { analyse, fingerprint, MAX_DECISIONS_PER_CONTAINER, MAX_STATEMENTS_PER_CONTAINER } from '../src/ingest/pipeline.js';
-import { seedSteps } from '../src/demo.js';
+import { seedSteps, pickSampleSpace } from '../src/demo.js';
 import { JIRA_ENABLED } from '../src/jira.js';
 import { adf } from '../src/engine/adf.js';
 import { findConflicts, LedgerIndex } from '../src/engine/conflict.js';
@@ -168,4 +168,13 @@ test('a re-scan judges unchanged content again when the settings that decide a w
   assert.notEqual(fingerprint('text', base), fingerprint('text', { ...base, sensitivity: 'strict' }));
   assert.notEqual(fingerprint('text', base), fingerprint('text', { ...base, crossScope: 'site-wide' }));
   assert.notEqual(fingerprint('text', base), fingerprint('other', base));
+});
+
+test('sample loader: a new site without a global space still gets one', () => {
+  const s = (type) => ({ type, key: type });
+  assert.equal(pickSampleSpace([s('personal'), s('onboarding'), s('collaboration')]).type, 'collaboration');
+  assert.equal(pickSampleSpace([s('personal'), s('onboarding')]).type, 'onboarding');
+  assert.equal(pickSampleSpace([s('system'), s('personal')]).type, 'personal');
+  assert.equal(pickSampleSpace([s('system')]), null);
+  assert.equal(pickSampleSpace([]), null);
 });

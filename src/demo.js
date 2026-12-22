@@ -128,11 +128,22 @@ async function ok(res, what) {
   return res.json();
 }
 
+/** The space for the sample pages when there is no global one: a shared space first, a personal one last, never a system one. */
+export function pickSampleSpace(spaces) {
+  const usable = spaces.filter((s) => s.type !== 'system');
+  return usable.find((s) => s.type === 'collaboration') || usable.find((s) => s.type !== 'personal') || usable[0] || null;
+}
+
 async function pickSpace(spaceKey) {
   const res = spaceKey
     ? await api.asUser().requestConfluence(route`/wiki/api/v2/spaces?keys=${spaceKey}&limit=1`)
     : await api.asUser().requestConfluence(route`/wiki/api/v2/spaces?type=global&status=current&limit=1`);
-  const space = (await ok(res, 'find space')).results?.[0];
+  let space = (await ok(res, 'find space')).results?.[0];
+  // A new site may have no "global" space at all: Confluence also makes collaboration, onboarding and personal spaces.
+  if (!space && !spaceKey) {
+    const all = await api.asUser().requestConfluence(route`/wiki/api/v2/spaces?status=current&limit=250`);
+    space = pickSampleSpace((await ok(all, 'find space')).results || []);
+  }
   if (!space) throw new Error('No Confluence space found. Create a space first or pass its key.');
   return space;
 }
@@ -224,7 +235,11 @@ export async function seedStep(index, ctx) {
     if (!ctx.project) return { label: step.label, skipped: ctx.jiraError || 'No Jira project available', findings: 0 };
     const existing = await findIssueBySummary(ctx.project.projectKey, step.issue.summary);
     if (existing) return { label: `${existing}: ${step.label}`, findings: 0, existed: true };
-    const key = await createSampleIssue(ctx.project, step.issue, adf.doc(adf.p(step.issue.description)));
+    let key;
+    // A project that asks for extra fields refuses the ticket: skip it, so the rest of the sample still loads.
+    try { key = await createSampleIssue(ctx.project, step.issue, adf.doc(adf.p(step.issue.description))); } catch (e) {
+      return { label: step.label, skipped: String(e?.message || e).slice(0, 200), findings: 0 };
+    }
     await track({ type: 'issue', id: key, title: step.issue.summary });
     const r = await indexContainer({ product: 'jira', id: key, force: true, live: true });
     return { label: `${key}: ${step.label}`, findings: r.findings || 0 };

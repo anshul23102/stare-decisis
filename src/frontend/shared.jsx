@@ -394,7 +394,7 @@ export function Empty({ onSeed, busy }) {
   return (
     <EmptyState
       header="Nothing recorded yet"
-      description="Stare Decisis reads what your teams decided in Confluence and Jira, warns when something newer says the opposite, and helps you make both sides agree. To see it work now, load 7 sample pages and 4 work items (about 40 seconds). You can remove them with one button."
+      description="Stare Decisis reads what your teams decided in Confluence and Jira, warns when something newer says the opposite, and helps you make both sides agree. To see it work now, load 8 sample pages and 4 work items (about a minute). You can remove them with one button."
       primaryAction={<Button appearance="primary" onClick={onSeed} isDisabled={busy}>{busy ? 'Creating sample content…' : 'Load sample decisions'}</Button>}
     />
   );

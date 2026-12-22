@@ -26,7 +26,7 @@ response times, approval limits, vendors, retention periods. Today they change t
 **1. It remembers.** It reads the decisions your teams already write in Confluence and Jira: decision items, "Decisions" sections,
 decision tables, and plain sentences. No new habit, no labels, no template.
 
-**2. It speaks up where people work.** Write a ticket that contradicts a decision, and in about ten seconds it carries one comment that asks you about it. No chat to open, no
+**2. It speaks up where people work.** Write a ticket that contradicts a decision, and within about 20 seconds it carries one comment that asks you about it. No chat to open, no
 dashboard to remember. The same warning is under the page title, in the Jira sidebar, and in one "Needs attention" list. It shows both sides and asks one question: **Which one is right?**
 
 ![A new ticket gets one comment, and the sidebar shows both sides](docs/images/3-in-the-ticket.jpg)
@@ -40,7 +40,7 @@ dashboard to remember. The same warning is under the page title, in the Jira sid
 ![What will change, before anything changes](docs/images/2-what-will-change.jpg)
 
 "End after *two weeks*" is the 14-day rule in other words, so it is updated. In the sales playbook the Enterprise sentence changes, and two
-others on the same page do not: *"Starter trials run for 14 days"* is another plan, and *"We gave Globex a 14-day trial in March"* is history.
+others on the same page do not: *"Starter trials run for 14 days"* is another plan, and *"We gave Globex a 14-day Enterprise trial in March"* is history.
 
 ![Only the right sentence changed](docs/images/4-only-the-right-sentence.jpg)
 

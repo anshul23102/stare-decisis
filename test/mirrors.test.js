@@ -14,12 +14,12 @@ const repo = await import('../src/db/repo.js');
 const { utcSql } = await import('../src/time.js');
 
 db.exec(`CREATE TABLE decisions (id, statement, status, container_key, container_title, container_url, owner_account_id, decided_at, source);
-  CREATE TABLE findings (id, decision_id, container_key, statement, state, score, updated_at);
+  CREATE TABLE findings (id, decision_id, container_key, statement, state, score, updated_at, relation DEFAULT 'CONFLICT');
   INSERT INTO decisions VALUES ('dOld', 'Trials are capped at 14 days', 'ACTIVE', 'page:1', '', '', '', '2026-01-01 00:00:00', 'native'), ('dNew', 'Trials run 30 days', 'ACTIVE', 'page:2', '', '', '', '2026-02-01 00:00:00', 'pattern');`);
 
 for (const [label, wrongId, rightId] of [['wrong side has the lower id', 'a', 'b'], ['wrong side has the higher id', 'b', 'a']]) {
   test(`mirrored conflict: ${label}`, async () => {
-    db.exec(`DELETE FROM findings; INSERT INTO findings VALUES ('${wrongId}', 'dNew', 'page:1', 'Trials are capped at 14 days', 'OPEN', 0.9, ''), ('${rightId}', 'dOld', 'page:2', 'Trials run 30 days', 'OPEN', 0.8, '')`);
+    db.exec(`DELETE FROM findings; INSERT INTO findings (id, decision_id, container_key, statement, state, score, updated_at) VALUES ('${wrongId}', 'dNew', 'page:1', 'Trials are capped at 14 days', 'OPEN', 0.9, ''), ('${rightId}', 'dOld', 'page:2', 'Trials run 30 days', 'OPEN', 0.8, '')`);
     const { rows } = await repo.listOpenFindings({});
     assert.deepEqual(rows.map((r) => [r.id, r.came_first]), [[rightId, 0]]);
     assert.equal(await repo.countDistinctOpenFindings(), 1);
@@ -47,7 +47,7 @@ test('Jira and Confluence times are compared in UTC', () => {
 });
 
 const D = (id, st, key, at, src) => db.prepare('INSERT INTO decisions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(id, st, 'ACTIVE', key, '', '', '', at, src);
-const F = (id, dec, key, st) => db.prepare('INSERT INTO findings VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, dec, key, st, 'OPEN', 0.8, '');
+const F = (id, dec, key, st) => db.prepare('INSERT INTO findings (id, decision_id, container_key, statement, state, score, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, dec, key, st, 'OPEN', 0.8, '');
 const POLICY = 'CI runs on GitHub Actions; Jenkins is retired', TICKET = 'The team agreed to keep Jenkins';
 
 test('halves of a decision sentence do not add rows or fixes, and judging the conflict settles them too', async () => {
@@ -88,4 +88,12 @@ test('a decision that is itself in dispute raises no warnings on pages that foll
   assert.deepEqual((await repo.findingsForContainer('page:1')).map((r) => r.id), ['own'], 'the page of the rule still sees the challenge');
   db.exec("UPDATE findings SET state = 'DISMISSED' WHERE id = 'main'"); // both stand: now the second decision counts
   assert.deepEqual((await repo.listOpenFindings({})).rows.map((r) => r.id).sort(), ['own', 'ripple']);
+});
+
+test('an opinion of the second reader is listed for people but never holds a work item back', async () => {
+  db.exec('DELETE FROM findings; DELETE FROM decisions');
+  D('rule', 'Site plans are checked by the architect', 'page:1', '2026-01-01 00:00:00', 'native');
+  F('maybe', 'rule', 'issue:1', 'The intern checks the site plans'); db.exec("UPDATE findings SET relation = 'POSSIBLE' WHERE id = 'maybe'");
+  assert.equal(await repo.openFindingCount('issue:1'), 0, 'does not block the transition');
+  assert.deepEqual((await repo.listOpenFindings({})).rows.map((r) => r.id), ['maybe'], 'but people see it');
 });

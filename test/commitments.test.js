@@ -62,3 +62,32 @@ test('a ban on one kind of thing does not cover the other kinds', () => {
   no('Tally offers account details for both domestic and international payments', joint);
   yes('We will offer joint accounts in Tally from March', joint);
 });
+
+test('a case below the line of a rule is not touched by it, a case above it is', async () => {
+  const { relate } = await import('../src/engine/conflict.js'); const { extractFromSentence } = await import('../src/engine/extract.js');
+  const d = (s) => extractFromSentence(s, { native: true });
+  const rule = d('Invoices over $10,000 require two signatures');
+  assert.equal(relate(d('One signature is enough for an invoice of $900'), rule, { sim: 0.8 }).relation, 'RELATED');
+  assert.equal(relate(d('A $14,000 invoice needs one signature'), rule, { sim: 0.8 }).relation, 'CONFLICT');
+});
+
+test('opposites name two different things, the same word does not', async () => {
+  const { relate } = await import('../src/engine/conflict.js'); const { extractFromSentence } = await import('../src/engine/extract.js');
+  const d = (s) => extractFromSentence(s, { native: true });
+  const rule = d('The summer course costs 60 euros');
+  assert.equal(relate(d('The winter course costs 90 euros'), rule, { sim: 0.8 }).relation, 'RELATED');
+  assert.equal(relate(d('The summer course costs 90 euros'), rule, { sim: 0.8 }).relation, 'CONFLICT');
+});
+
+test('removing a limit clashes with the limit, for the same thing only', async () => {
+  const { liftsLimit, perWeek } = await import('../src/engine/commitments.js');
+  const rule = 'Enterprise trials are capped at 14 days';
+  assert.ok(liftsLimit(rule, 'Enterprise trials are unlimited.'));
+  assert.ok(liftsLimit(rule, 'Enterprise trials have no end date.'));
+  assert.equal(liftsLimit(rule, 'Starter trials are unlimited.'), null);
+  assert.equal(liftsLimit(rule, 'Seats in Enterprise trials are unlimited.'), null);
+  assert.equal(liftsLimit(rule, 'Enterprise trials are not unlimited.'), null);
+  assert.equal(liftsLimit('Enterprise trials include all features', 'Enterprise trials are unlimited.'), null);
+  assert.equal(perWeek('Release trains run on a fortnightly cadence'), 0.5);
+  assert.equal(perWeek('every two weeks'), 0.5);
+});

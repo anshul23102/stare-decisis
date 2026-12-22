@@ -24,6 +24,7 @@ const quote = xcss({
 const RELATION_COPY = {
   REVERSAL: { label: 'Reverses a decision', appearance: 'removed' },
   CONFLICT: { label: 'Conflicts with a decision', appearance: 'moved' },
+  POSSIBLE: { label: 'May contradict a decision', appearance: 'inprogress' },
   DUPLICATE: { label: 'Restates a decision', appearance: 'default' },
 };
 
@@ -74,7 +75,7 @@ export function WhyButton({ id, label = 'Why?' }) {
                       <Stack space="space.0"><Text><Strong>{c.name}</Strong></Text><Text size="small">{c.result}</Text></Stack>
                     </Inline>
                   ))}
-                  <Text size="small">Computed now from the same rules that raised the warning, so it always matches the current engine. Nothing leaves Atlassian.</Text>
+                  <Text size="small">Worked out again just now, so it always matches the current engine. Nothing leaves Atlassian.</Text>
                 </Stack>
               )}
             </ModalBody>
@@ -264,7 +265,7 @@ export function ContainerView() {
 /** "Check before you write": paste a plan or a sentence and see which decisions it would contradict. */
 /** Findings that were understood but are not strong enough to flag: shown only when someone asks, never as a warning. */
 const softHints = (res) => (res.findings || [])
-  .filter((f) => !f.flagged && (f.relation === 'CONFLICT' || f.relation === 'REVERSAL') && f.score >= 0.15)
+  .filter((f) => !f.flagged && (f.suspicion || ((f.relation === 'CONFLICT' || f.relation === 'REVERSAL') && f.score >= 0.15)))
   .slice(0, 3);
 
 export function CheckBox() {
@@ -280,7 +281,7 @@ export function CheckBox() {
         res.findings.filter((f) => f.flagged).length || softHints(res).length ? (
           <Stack space="space.100">
             {res.findings.filter((f) => f.flagged).map((f, i) => (
-              <SectionMessage key={i} appearance="warning" title="Conflicts with an earlier decision">
+              <SectionMessage key={i} appearance="warning" title={f.relation === 'POSSIBLE' ? 'May contradict an earlier decision' : 'Conflicts with an earlier decision'}>
                 <Stack space="space.100">
                   <RelationLozenge relation={f.relation} />
                   <Quote>{f.decision.statement}</Quote>
@@ -292,7 +293,7 @@ export function CheckBox() {
             {softHints(res).length ? (
               <SectionMessage appearance="information" title={res.findings.some((f) => f.flagged) ? 'Also worth a look (lower confidence)' : 'No firm conflict, but worth a look (lower confidence)'}>
                 <Stack space="space.100">
-                  <Text size="small">The wording is not clear enough to warn about, so these are not flagged anywhere else. Read both sides before deciding.</Text>
+                  <Text size="small">These are not certain enough to warn about, so these are not flagged anywhere else. Read both sides before deciding.</Text>
                   {softHints(res).map((f, i) => (
                     <Stack key={i} space="space.050">
                       <Quote>{f.decision.statement}</Quote>

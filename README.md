@@ -1,3 +1,5 @@
+<img src="docs/images/logo.png" alt="" width="72" align="left">
+
 # Stare Decisis
 
 **Change a decision once. Every Confluence page and Jira ticket that repeats it follows.**
@@ -57,7 +59,7 @@ guards for other plans, regions, audiences, exceptions and past events.
 |---|---|
 | Sentences that follow a changed decision, updated correctly | 15 of 17 on the first, blind run; 17 of 17 after two fixes |
 | Other sentences wrongly touched | **0 of 19**, both times |
-| Conflicts in everyday business wording, last blind set, scored once | 20 of 28 found, 3 false alarms in 32 |
+| Conflicts in everyday wording, hardest sealed exam, scored once | 12 of 26 found (4 with rules alone), 2 false alarms in 31 |
 | 15,154 sentences from 749 real design documents (Python PEPs) | **0** false warnings |
 | Lifecycle of 748 real proposals (accepted, rejected, superseded...) | **748** read correctly |
 | Checking a sentence against 20,000 decisions | about 2 ms |
@@ -71,14 +73,16 @@ Confluence and Jira events ─► queue ─► read the page or issue ─► ext
                                                                         │
                               Forge SQL: ledger, index, vectors, findings, audit trail
                                                                         │
-                      find candidates (keywords + bundled meaning model) ─► rules decide: conflict or not, and why
+                      find candidates (keywords + bundled meaning model) ─► rules decide ─► second reader reads what the rules left open
                                                                         │
       page byline · Jira panel · ledger · workflow gate · Rovo agent · MCP  ◄─ filtered to what you may open
 ```
 
-- **Rules decide, the model only finds.** A small language model (all-MiniLM-L6-v2, 23 MB) runs *inside* the Forge app and connects sentences that
-  share no words: "invoices will be stored in a document database" is checked against "PostgreSQL over MongoDB for billing". It never decides,
-  so every warning has a reason you can read under **Why?**, and the same text always gives the same answer.
+- **Rules decide first.** A small language model (all-MiniLM-L6-v2, 23 MB) runs *inside* the Forge app and connects sentences that
+  share no words: "invoices will be stored in a document database" is checked against "PostgreSQL over MongoDB for billing". Then rules
+  decide, with a reason you can read under **Why?**.
+- **A second reader for the rest.** We trained our own 23 MB model for one question: does this sentence contradict that decision? It reads only what
+  the rules left open. Its findings say "May contradict", never hold a ticket and never edit by themselves. See [training/](training/README.md).
 - **Both directions.** New content is checked against old decisions, and a new decision against all existing content.
 - **It learns your site.** "Both, keep them" and "Not a conflict" are remembered. After 30 answers it sets its own warning threshold.
 - **Private.** Everyone sees only what they can open in Confluence and Jira. No data leaves Atlassian.
@@ -100,7 +104,7 @@ Confluence and Jira events ─► queue ─► read the page or issue ─► ext
 - Scanning runs at about two pages a second to stay within Forge SQL limits. Deleted or archived content withdraws its decisions.
 - A change runs one page per call, so it never meets the 25-second limit. The plan is stored on the server and can be undone for 30 days.
 - The decision's own page is edited first. If you may not edit it, nothing else is touched. Pages are read again right before each write.
-- If the bundled model cannot load, the app falls back to keywords.
+- If a bundled model cannot load, the app carries on with keywords and rules.
 </details>
 
 ## Use it from a coding agent
@@ -124,12 +128,12 @@ An admin first turns the tools on ([how](docs/JUDGES.md#use-it-from-claude-code-
 source ../env.sh          # Node 24 and the Forge CLI
 npm install
 npm run build             # required before every deploy: bundles the code, model and runtime into out/
-npm test                  # about 200 tests
+npm test                  # 210 tests
 node eval/change.mjs      # the counterfactual test; other evaluations are listed in eval/RESULTS.md
 forge lint && forge deploy -e development
 ```
 
-The model and runtime in `assets/` are not committed. Copy them from the `all-MiniLM-L6-v2` model card and the `onnxruntime-web` package.
+Our own model, `assets/judge_quantized.onnx`, is in the repository. The meaning model and the runtime are not: copy them from the `all-MiniLM-L6-v2` model card and the `onnxruntime-web` package.
 The Marketplace edition for Confluence only is generated from this code by `tools/build-confluence-edition.py`.
 
 Bundled components are credited in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). See also [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md) and [TERMS.md](TERMS.md).

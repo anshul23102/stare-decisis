@@ -8,10 +8,10 @@
 //      above a threshold, always returning the quoted evidence for both sides.
 
 import { terms, stem, jaccard, FAMILIES, KNOWN_OPTIONS, quantitiesDiffer, spelled } from './text.js';
-import { stanceOf, valueClash, complementaryRanges, geographiesIn, weekdaysIn } from './stance.js';
+import { stanceOf, valueClash, complementaryRanges, geographiesIn, weekdaysIn, oppositeKinds } from './stance.js';
 import { compatibleOptions } from './concepts.js';
 import { inForce } from './facets.js';
-import { coverage, breaksProhibition, goesAroundRoute, usesRuledOut, releasesOnBlockedDay, amountsClash, boundOf, sameSubject, changesRole, dropsCondition, revokesPermission, dropsObligation, deniesRule, otherApprover, outsideDays, tooOften } from './commitments.js';
+import { coverage, breaksProhibition, goesAroundRoute, usesRuledOut, releasesOnBlockedDay, amountsClash, boundOf, sameSubject, changesRole, dropsCondition, revokesPermission, dropsObligation, deniesRule, otherApprover, outsideDays, tooOften, liftsLimit, belowTheLine } from './commitments.js';
 
 // Mutually exclusive option families: choosing two different members of the
 // same family for the same subject is a conflict even without explicit "not".
@@ -153,6 +153,7 @@ function relateCore(nu, old, sim = 0) {
     const broken = breaksProhibition(old.statement, nu.statement) || goesAroundRoute(old.statement, nu.statement, sim)
       || changesRole(old.statement, nu.statement) || dropsCondition(old.statement, nu.statement) || revokesPermission(old.statement, nu.statement)
       || dropsObligation(old.statement, nu.statement) || deniesRule(old.statement, nu.statement) || otherApprover(old.statement, nu.statement)
+      || liftsLimit(old.statement, nu.statement)
       || (sameSubject(old.statement, nu.statement) && (lexical >= 0.2 || sim >= 0.5) && (outsideDays(old.statement, nu.statement) || tooOften(old.statement, nu.statement)));
     if (broken) return { relation: 'CONFLICT', strength: 0.95, floor: 0.7, bypassOnlyFor: true, overlap, reason: broken.reason };
     const blocked = new Set([...weekdaysIn(old.statement)].filter((d) => weekdaysIn(nu.statement).has(d)));
@@ -199,13 +200,15 @@ function relateCore(nu, old, sim = 0) {
   const coincidence = sharedWords === 1 && lexical < 0.34 && sim > 0 && sim < 0.55;
   const aboutSame = !nu.statement || !old.statement || sameSubject(old.statement, nu.statement, sim);
   if (sharesTopic && !coincidence && aboutSame && (lexical >= 0.2 || sim >= SEMANTIC_STRONG_SIM || (sharedWords >= 2 && sim >= 0.5) || (sharedWords >= 1 && sim >= 0.58))) {
+    const under = belowTheLine(old.statement, old.quantities, nu.statement, nu.quantities);
+    if (under) return { relation: 'RELATED', settled: true, strength: 0.2, overlap, reason: `${say(under[1])} is below the ${say(under[0])} line in the earlier decision, so it does not apply.` };
     let depends = null;
     for (const q of nu.quantities || []) {
       const o = (old.quantities || []).find((x) => quantitiesDiffer(q, x) === true);
       // "Capped at 14 days" is respected by 7 and broken by 30; "above 20% needs approval" says nothing about 10%.
       const verdict = o ? amountsClash(old.statement || '', o, nu.statement || '', q, { first: o === old.quantities[0] }) : null;
-      if (verdict === 'FITS') return { relation: 'RELATED', strength: 0.2, overlap, reason: `${say(q)} respects the earlier decision (${say(o)}).` };
-      if (verdict === 'DEPENDS') { depends = { relation: 'RELATED', strength: 0.3, overlap, reason: `${say(q)} is past the ${say(o)} line in an earlier decision, so its condition applies.` }; continue; }
+      if (verdict === 'FITS') return { relation: 'RELATED', settled: true, strength: 0.2, overlap, reason: `${say(q)} respects the earlier decision (${say(o)}).` };
+      if (verdict === 'DEPENDS') { depends = { relation: 'RELATED', settled: true, strength: 0.3, overlap, reason: `${say(q)} is past the ${say(o)} line in an earlier decision, so its condition applies.` }; continue; }
       // "May work abroad up to 20 days" is a firm limit even though the permission itself is soft.
       if (o) return { relation: 'CONFLICT', strength: 0.8, overlap, firm: !!boundOf(old.statement || ''),
         reason: `Sets ${say(q)} where an earlier decision set ${say(o)}.` };
@@ -302,9 +305,9 @@ export function relate(nu, old, { sim = 0 } = {}) {
 
   // An explicit exception says the decision does not cover this case.
   const carved = hit(old.facets?.exceptions, nuTerms);
-  if (carved.length) return { relation: 'RELATED', strength: 0.2, overlap: base.overlap, reason: `The earlier decision explicitly excludes this case (${carved.join(', ')}).` };
+  if (carved.length) return { relation: 'RELATED', settled: true, strength: 0.2, overlap: base.overlap, reason: `The earlier decision explicitly excludes this case (${carved.join(', ')}).` };
   const carvedBack = hit(nu.facets?.exceptions, oldTerms);
-  if (carvedBack.length) return { relation: 'RELATED', strength: 0.2, overlap: base.overlap, reason: `This excludes the case the earlier decision covers (${carvedBack.join(', ')}).` };
+  if (carvedBack.length) return { relation: 'RELATED', settled: true, strength: 0.2, overlap: base.overlap, reason: `This excludes the case the earlier decision covers (${carvedBack.join(', ')}).` };
 
   const bypassAudience = !!base.bypassAudience, bypassOnlyFor = !!base.bypassOnlyFor || bypassAudience;
   // Different customer tiers or audiences ("Premium customers" versus "Free customers", employees versus partners) make
@@ -320,16 +323,20 @@ export function relate(nu, old, { sim = 0 } = {}) {
     // "Enterprise trials" and "Starter trials" share the word "trial" but are about different plans.
     if (kind === 'tier' && a.some((t) => t !== 'trial') && b.some((t) => t !== 'trial')) { a = a.filter((t) => t !== 'trial'); b = b.filter((t) => t !== 'trial'); }
     if (a.length && b.length && !a.some((t) => has(nuTerms, t))) {
-      return { relation: 'RELATED', strength: 0.2, overlap: base.overlap, reason: `These cover different ${{ tier: 'plans', audience: 'audiences', environment: 'environments', artifact: 'kinds of thing', subsystem: 'subsystems' }[kind]} (${a.join(', ')} versus ${b.join(', ')}).` };
+      return { relation: 'RELATED', settled: true, strength: 0.2, overlap: base.overlap, reason: `These cover different ${{ tier: 'plans', audience: 'audiences', environment: 'environments', artifact: 'kinds of thing', subsystem: 'subsystems' }[kind]} (${a.join(', ')} versus ${b.join(', ')}).` };
     }
   }
+
+  // "The summer party" and "the winter party" are two parties, unless a named product or a plain "not" is what clashes.
+  const kinds = !bypassOnlyFor && /^Sets /.test(base.reason) ? oppositeKinds(old.statement, nu.statement) : null;
+  if (kinds) return { relation: 'RELATED', settled: true, strength: 0.2, overlap: base.overlap, reason: `These are about different things (${kinds[0]} versus ${kinds[1]}).` };
 
   // Numbered labels name different things: "P1 tickets" and "P2 tickets", "Line 3" and "Line 4", "Tier 1" and "Tier 2".
   if (!bypassAudience) {
     const labels = (text) => { const m = new Map(); for (const x of String(text).toLowerCase().matchAll(/\b(p|sev|severity|priority|tier|line|plant|level|phase|zone|site|store|unit|ward|floor|squad|stage)[ -]?(\d+)\b/g)) m.set(x[1], x[2]); return m; };
     const la = labels(old.statement), lb = labels(nu.statement);
     for (const [kind, num] of la) if (lb.has(kind) && lb.get(kind) !== num) {
-      return { relation: 'RELATED', strength: 0.2, overlap: base.overlap, reason: `These are about different ${kind.toUpperCase()}s (${kind} ${num} versus ${kind} ${lb.get(kind)}).` };
+      return { relation: 'RELATED', settled: true, strength: 0.2, overlap: base.overlap, reason: `These are about different ${kind.toUpperCase()}s (${kind} ${num} versus ${kind} ${lb.get(kind)}).` };
     }
   }
 
@@ -337,11 +344,11 @@ export function relate(nu, old, { sim = 0 } = {}) {
   let factor = 1;
   const limited = old.facets?.onlyFor;
   if (!bypassOnlyFor && limited?.length && !hit(limited, nuTerms).length) {
-    return { relation: 'RELATED', strength: 0.2, overlap: base.overlap, reason: `The earlier decision applies only to ${limited.join(' ')}, which this does not cover.` };
+    return { relation: 'RELATED', settled: true, strength: 0.2, overlap: base.overlap, reason: `The earlier decision applies only to ${limited.join(' ')}, which this does not cover.` };
   }
   const limitedNew = nu.facets?.onlyFor;
   if (!bypassOnlyFor && limitedNew?.length && !hit(limitedNew, oldTerms).length) {
-    return { relation: 'RELATED', strength: 0.2, overlap: base.overlap, reason: `This applies only to ${limitedNew.join(' ')}, which the earlier decision does not cover.` };
+    return { relation: 'RELATED', settled: true, strength: 0.2, overlap: base.overlap, reason: `This applies only to ${limitedNew.join(' ')}, which the earlier decision does not cover.` };
   }
 
   if (base.floor) return { ...base, strength: Math.round(base.strength * 100) / 100 };
@@ -371,7 +378,49 @@ export function bar(isPlainStatement, threshold, sim = 0) {
  * @param {{threshold?:number, excludeIds?:Set, limit?:number}} opts
  * @returns {object[]} findings sorted by score desc
  */
-export function findConflicts(newDecisions, index, { threshold = 0.45, excludeIds = new Set(), limit = 10, semantic = null } = {}) {
+export function findConflicts(newDecisions, index, { threshold = 0.45, excludeIds = new Set(), limit = 10, semantic = null, opinions = null } = {}) {
+  const findings = judgeAll(newDecisions, index, { threshold, excludeIds, semantic, opinions });
+  // Keep the best finding per ledger decision.
+  const best = new Map();
+  for (const f of findings) {
+    const prev = best.get(f.decisionId);
+    if (!prev || rank(f) > rank(prev)) best.set(f.decisionId, f);
+  }
+  return [...best.values()].sort((a, b) => (b.flagged - a.flagged) || (b.score - a.score)).slice(0, limit);
+}
+
+/** A pair the second reader is sure about outranks a weak or settled one, and never a firm finding of the rules. */
+const rank = (f) => Math.max(f.score, f.opinion >= OPINION_MIN && !f.settled ? 0.5 : 0);
+
+// ---------- the second reader (optional, see semantic/judge.js)
+/** How sure the trained judge must be before its opinion is shown. Chosen on the development sets, see eval/RESULTS.md. */
+export const OPINION_MIN = 0.95;
+/** A suspicion: too weak to warn anyone, worth showing to a person who asked. */
+export const SUSPICION_MIN = 0.6;
+export const isSuspicion = (f) => !f.flagged && opinionCounts(f, SUSPICION_MIN);
+/** How many decisions it reads per sentence, and per page: enough for the closest ones, bounded so a long page stays quick. */
+const OPEN_PER_STATEMENT = 3, OPEN_MAX = 200;
+
+/** May the second reader's opinion on this finding be shown? Only where no rule fired and no rule cleared it. */
+export const opinionCounts = (f, min = OPINION_MIN) => !f.settled && !f.hedged
+  && ((f.opinion ?? 0) >= min || (!!f.toReader && FLAG_RELATIONS.has(f.relation) && (f.opinion ?? 0) >= 0.5)); // a rule fired and the model leans the same way
+
+/**
+ * Pairs worth a second look: on the same topic by meaning, not flagged by a rule and not cleared by one.
+ * @returns {{decision:string, statement:string, decisionId:string, sim:number}[]}
+ */
+export function openPairs(newDecisions, index, { threshold = 0.45, semantic = null } = {}) {
+  const out = [];
+  for (const nu of newDecisions) {
+    if (nu.hedged) continue;
+    out.push(...judgeAll([nu], index, { threshold, semantic, all: true }).filter((f) => !f.flagged && !f.settled && (f.similarity || 0) >= SEMANTIC_MIN_SIM)
+      .sort((a, b) => b.similarity - a.similarity).slice(0, OPEN_PER_STATEMENT)
+      .map((f) => ({ decision: f.existingStatement, statement: f.newStatement, decisionId: f.decisionId, sim: f.similarity })));
+  }
+  return out.sort((a, b) => b.sim - a.sim).slice(0, OPEN_MAX);
+}
+
+function judgeAll(newDecisions, index, { threshold = 0.45, excludeIds = new Set(), semantic = null, opinions = null, all = false } = {}) {
   const findings = [];
   for (const nu of newDecisions) {
     const q = LedgerIndex.docTerms(nu);
@@ -392,29 +441,28 @@ export function findConflicts(newDecisions, index, { threshold = 0.45, excludeId
       const rel = relate(nu, old, { sim });
       const relevance = Math.max(Math.min(1, c.score / top) * 0.5 + Math.min(1, rel.overlap * 2) * 0.5, semanticRelevance(sim));
       const score = rel.strength * (0.55 + 0.45 * Math.max(relevance, rel.floor || 0)) * Math.sqrt((nu.confidence ?? 0.7) * (old.confidence ?? 0.7));
-      if (rel.relation === 'NONE') continue;
+      const opinion = opinions?.get(nu.statement)?.get(c.id);
+      if (rel.relation === 'NONE' && opinion === undefined && !all) continue;
       findings.push({
         decisionId: c.id,
         relation: rel.relation,
         // Plain statements (not phrased as decisions) need stronger evidence to raise a flag.
         hedged: nu.hedged ? true : undefined,
-        flagged: !nu.hedged && FLAG_RELATIONS.has(rel.relation) && score >= bar(nu.source === 'statement', threshold, sim),
+        // A sentence that speaks to the reader ("You have 30 days …") may be a rule or a how-to, so no rule raises a firm warning on it.
+        toReader: nu.toReader || undefined,
+        flagged: !nu.hedged && !nu.toReader && FLAG_RELATIONS.has(rel.relation) && score >= bar(nu.source === 'statement', threshold, sim),
         score: Math.round(score * 100) / 100,
         reason: rel.reason.replace(/"([^"\s]+)"/g, (_, key) => spelled(key, nu.statement, old.statement)),
         newStatement: nu.statement,
         existingStatement: old.statement,
         existing: old,
         similarity: sim || undefined,
+        settled: rel.settled || rel.relation === 'DUPLICATE' ? true : undefined,
+        opinion,
       });
     }
   }
-  // Keep the best finding per ledger decision.
-  const best = new Map();
-  for (const f of findings) {
-    const prev = best.get(f.decisionId);
-    if (!prev || f.score > prev.score) best.set(f.decisionId, f);
-  }
-  return [...best.values()].sort((a, b) => (b.flagged - a.flagged) || (b.score - a.score)).slice(0, limit);
+  return findings;
 }
 
 

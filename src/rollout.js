@@ -18,6 +18,7 @@ import { extractFromSentence } from './engine/extract.js';
 import { LedgerIndex } from './engine/conflict.js';
 import { reverseEdits } from './engine/fix.js';
 import { changeOf, updateFor, wholeEdit } from './engine/change.js';
+import { followsOldOnly } from './semantic/judge.js';
 import { similarStatements, invalidateDecisionVectors, ensureVectors } from './semantic/index.js';
 import { refreshGateStatus } from './ingest/gate.js';
 import { reverseCheck } from './ingest/pipeline.js';
@@ -70,13 +71,19 @@ async function candidates(oldD, newD) {
 /** Everything that would change, worked out without writing anything. Rows the person cannot open are only counted. */
 export async function findUpdates(oldD, newD, accountId) {
   const change = changeOf(oldD.statement, newD.statement);
-  const found = [];
+  const found = [], open = [];
+  const row = (s, u) => ({ ...u, containerKey: s.containerKey, title: s.containerTitle || s.containerKey, url: s.containerUrl || '', product: s.product });
   for (const { s, sim } of await candidates(oldD, newD)) {
     // the decision's own sentence (or a clause of it) is changed as the decision itself
     if (s.containerKey === oldD.containerKey && (oldD.statement.includes(s.statement) || s.statement.includes(oldD.statement))) continue;
     const u = updateFor(s.statement, oldD, newD, { change, sim });
-    if (u) found.push({ ...u, containerKey: s.containerKey, title: s.containerTitle || s.containerKey, url: s.containerUrl || '', product: s.product });
+    if (u) found.push(row(s, u)); else if (sim) open.push({ s, sim });
   }
+  // The rules found nothing to swap. The second reader asks whether the sentence fitted the old decision and no longer fits the new
+  // one. It cannot propose an edit, so these are always left to a person.
+  open.sort((a, b) => b.sim - a.sim);
+  const follows = await followsOldOnly(open.map((x) => x.s.statement), oldD.statement, newD.statement).catch(() => []);
+  for (const i of follows) found.push(row(open[i].s, { status: 'person', before: open[i].s.statement, why: 'Fits the old decision but not the new one. Read it and reword it if needed.' }));
   // A sentence is stored whole and clause by clause: keep the longest.
   const distinct = found.filter((a) => !found.some((b) => b !== a && b.containerKey === a.containerKey && b.before.length > a.before.length && b.before.includes(a.before)));
   const visible = await filterVisible(accountId, distinct);

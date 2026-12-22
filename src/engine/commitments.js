@@ -181,11 +181,22 @@ export function perWeek(text) {
   let m = t.match(/\b(once|twice|one|two|three|four|five|six|seven|ten|\d{1,3})\s+(?:\w+\s+){0,2}?(?:a|an|per|each|every)\s+(day|week|month|quarter|year)\b/);
   if (m && !/\b(?:days?|hours?|weeks?|months?|gb|tb|%)\s+(?:a|an|per|each)\s+(?:day|week|month|quarter|year)\b/.test(m[0])) return (COUNT[m[1]] ?? Number(m[1])) * PER[m[2]];
   if (/\bevery\s+other\s+day\b/.test(t)) return 3.5;
+  if (/\bfortnightly\b|\b(?:every|each|a|per)\s+fortnight\b|\bevery\s+(?:two|2|other|second)\s+weeks?\b/.test(t)) return 0.5;
   if (/\b(?:every\s+day|each\s+day|daily)\b/.test(t)) return 7;
   m = t.match(/\b(?:every|each)\s+(week|month|quarter|year)\b/) || t.match(/\b(week|month|quarter|year)ly\b/);
   if (m) return PER[m[1]];
   if (/\bannually\b/.test(t)) return PER.year;
   return null;
+}
+/** "Trials are capped at 14 days"  /  "Trials are unlimited" */
+export function liftsLimit(oldText, newText) {
+  const o = String(oldText || ''), n = String(newText || '');
+  if (!/\b(?:capped\s+at|limited\s+to|at\s+most|no\s+more\s+than|maximum\s+of|up\s+to|must\s+not\s+exceed)\b[^.;]*?\d/i.test(o)) return null;
+  const m = n.match(/^(.*?)\b(?:(?:is|are|will\s+be)\s+(?:now\s+)?(?:unlimited|uncapped)|(?:has|have)\s+no\s+(?:end\s+date|time\s+limit|upper\s+limit|limit|cap|maximum))\s*(?:now|anymore|any\s+more)?\s*[.!]?$/i);
+  if (!m) return null;
+  const at = o.search(VERBISH), lead = roots(at > 0 ? o.slice(0, at) : ''), now = roots(m[1]);
+  // the same thing on both sides, word for word: "Enterprise trials", not "Starter trials" or "seats in an Enterprise trial"
+  return lead.size && lead.size === now.size && shared(lead, now).length === lead.size ? { reason: 'Removes a limit that an earlier decision sets.' } : null;
 }
 /** Only for rules with a stated limit ("at most twice a week"). */
 export function tooOften(oldText, newText) {
@@ -229,8 +240,10 @@ export function sameSubject(oldText, newText, sim = 0) {
 const LEAVING = /\b(?:off|away\s+from|instead\s+of|rather\s+than|replac\w+|retir\w+|remov\w+|drop\w*|leav\w+|cancel\w*|decommission\w*|sunset\w*|migrat\w+\s+from|mov\w+\s+from|switch\w*\s+from|export\w*\s+from|unlike|than)\b/i;
 const RULED_OUT = /(?:^|[;,.]\s*|\band\s+)((?:[A-Z][\w.]*)(?:\s+[A-Z][\w.]*){0,2})\s+(?:was|were|is|are|has\s+been)\s+(?:ruled\s+out|rejected|banned|prohibited|retired|discontinued|dropped)\b/g;
 
+// "The team compared Notion and Coda last year", "We looked at Mural before choosing": weighing up an option is not using it.
+const WEIGHED = /\b(?:compared|evaluated|assessed|weighed|considered|looked\s+at)\b/i;
 export function usesRuledOut(oldText, newText) {
-  if (NEGATED.test(newText) || LEAVING.test(newText)) return null;
+  if (NEGATED.test(newText) || LEAVING.test(newText) || WEIGHED.test(newText)) return null;
   for (const m of String(oldText).matchAll(RULED_OUT)) {
     const name = m[1].trim();
     if (new RegExp(`\\bfrom\\s+(?:the\\s+)?${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i').test(newText)) continue;
@@ -256,6 +269,16 @@ export function boundOf(text) {
   return TRIGGER.test(t) ? 'TRIGGER' : UPPER.test(t) ? 'UPPER' : LOWER.test(t) ? 'LOWER' : null;
 }
 const amount = (q) => q.days ?? q.value;
+/** "Orders above 10,000 euros need two signatures" says nothing about an order of 900 euros. @returns {[object, object]|null} [line, smaller amount] */
+export function belowTheLine(oldText, oldQs, newText, newQs) {
+  const m = String(oldText || '').match(TRIGGER);
+  if (!m || TRIGGER.test(String(newText || ''))) return null; // a new "above N" is a new line, not a case below it
+  const from = m.index + m[0].length - 1, lead = parseFloat(String(oldText).slice(from).replace(/,(?=\d{3})/g, ''));
+  const line = (oldQs || []).find((q) => q.value === lead || q.raw === lead) || null;
+  if (!line) return null;
+  const small = (newQs || []).find((q) => q.unit === line.unit && amount(q) <= amount(line));
+  return small ? [line, small] : null;
+}
 const APPROVER = /\b(cfo|ceo|cto|coo|vp|director|finance|legal|security|manager|lead|board|head|owner)\b/gi;
 
 /**

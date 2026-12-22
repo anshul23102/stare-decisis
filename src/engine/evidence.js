@@ -33,7 +33,7 @@ function describe(d) {
  * @param {{sim?:number|null}} [opts] similarity from the meaning layer, when it could be computed
  * @returns {{headline:string, steps:{title:string, detail:string}[], checks:{name:string, result:string, cleared:boolean}[], confidence:string}}
  */
-export function buildEvidence(finding, decision, { sim = null } = {}) {
+export function buildEvidence(finding, decision, { sim = null, opinion = null } = {}) {
   const nu = extractFromSentence(finding.statement, { native: true }) || { statement: finding.statement, chosen: [], rejected: [], polarity: 1, subjectTerms: terms(finding.statement), quantities: [], facets: {} };
   const old = decision;
   const rel = relate(nu, old, { sim: sim || 0 });
@@ -53,7 +53,9 @@ export function buildEvidence(finding, decision, { sim = null } = {}) {
       title: 'Are they about the same thing?',
       detail: `${shared.length ? `Shared topic words: ${shared.join(', ')}. ` : 'No shared topic words. '}Word overlap ${overlapPct}%.${sim ? ` Meaning similarity ${sim.toFixed(2)}, which the bundled language model reads as ${sim >= 0.65 ? 'the same subject' : sim >= 0.44 ? 'a closely related subject' : 'a loosely related subject'}.` : ' The meaning layer was not used for this view.'}`,
     },
-    { title: 'The rule that fired', detail: rel.reason || 'The statements are related but do not clearly disagree.' },
+    finding.relation === 'POSSIBLE'
+      ? { title: 'What the second reader says', detail: `No fixed rule fired. A small model trained on business rules read both sentences together and ${opinion === null ? 'judged that they contradict each other' : `is ${Math.round(opinion * 100)}% sure that they contradict each other`}. It can be wrong, so it never edits a page and never blocks a work item.` }
+      : { title: 'The rule that fired', detail: rel.reason || 'The statements are related but do not clearly disagree.' },
   ];
 
   const nuTier = [...TIER_TERMS].filter((t) => new Set(terms(finding.statement)).has(stem(t)));

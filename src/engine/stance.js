@@ -107,3 +107,14 @@ export function complementaryRanges(textA, textB) {
 const GEO = /\b(uk|eu|us|usa|apac|emea|india|canada|germany|france|japan|australia|brazil|china)\b(?!-)/g;
 /** Jurisdictions named in a statement ("UK customers", "EU data"); cloud region ids such as us-east-1 are not counted. */
 export function geographiesIn(text) { return new Set([...String(text || '').toLowerCase().matchAll(GEO)].map((m) => m[1])); }
+
+// A pair of opposites that names two different things: the summer party and the winter party, indoor courts and outdoor courts.
+const OPPOSITES = [['summer', 'winter'], ['spring', 'autumn'], ['morning', 'evening'], ['daytime', 'overnight'], ['indoor', 'outdoor'], ['domestic', 'international'], ['inbound', 'outbound'], ['incoming', 'outgoing'],
+  ['junior', 'senior'], ['paper', 'digital'], ['paper', 'electronic'], ['internal', 'external'], ['monthly', 'annual'], ['monthly', 'yearly'], ['wholesale', 'retail'], ['permanent', 'temporary'], ['full-time', 'part-time'], ['first', 'last'], ['adult', 'child'], ['adults', 'children'], ['import', 'export'], ['upload', 'download'], ['northern', 'southern'], ['old', 'new']];
+/** @returns {[string, string]|null} the opposites, when each side names one of the pair and not the other */
+export function oppositeKinds(textA, textB) {
+  const words = (t) => new Set(String(t || '').toLowerCase().match(/[a-z][a-z-]*/g) || []);
+  const a = words(textA), b = words(textB);
+  for (const [x, y] of OPPOSITES) for (const [p, q] of [[x, y], [y, x]]) if (a.has(p) && !a.has(q) && b.has(q) && !b.has(p)) return [p, q];
+  return null;
+}

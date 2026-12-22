@@ -28,7 +28,9 @@ export function explainFinding(f, { now = Date.now() } = {}) {
   const age = ageInDays(f.decision?.decidedAt, now);
   const reversal = f.relation === 'REVERSAL';
 
-  const headline = reversal
+  const headline = f.relation === 'POSSIBLE'
+    ? 'This may contradict an earlier decision. No fixed rule covers it: the second reader, a small model trained on business rules, read both sentences.'
+    : reversal
     ? 'This goes against a decision that is still in force.'
     : 'This points a different way than an earlier decision on the same topic.';
 

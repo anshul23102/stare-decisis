@@ -9,7 +9,7 @@ import { extractDecisions, checkableStatements } from '../src/engine/extract.js'
 import { findConflicts, LedgerIndex } from '../src/engine/conflict.js';
 import { readDocument } from '../src/engine/structure.js';
 
-const DIR = process.env.PEPS_DIR || '/Users/aj.ts1758/Downloads/codegeist2026/research-data/data/peps/peps';
+const DIR = process.env.PEPS_DIR || new URL('../../research-data/data/peps/peps', import.meta.url).pathname;
 const t = (text) => ({ type: 'text', text });
 const para = (text) => ({ type: 'paragraph', content: [t(text)] });
 const cell = (text) => ({ type: 'tableCell', content: [para(text)] });

@@ -8,6 +8,8 @@ import { kvs } from '@forge/kvs';
 
 export const DEFAULT_SETTINGS = { sensitivity: 'balanced', crossScope: 'down-weight', excludedScopes: [] };
 export const THRESHOLDS = { strict: 0.55, balanced: 0.45, broad: 0.35 };
+/** How sure the trained second reader must be before its opinion is shown. On "strict" only the rules speak. */
+export const OPINION_LEVELS = { strict: 2, balanced: 0.95, broad: 0.9 };
 const CROSS_SCOPE_FACTOR = { 'down-weight': 0.8, 'same-scope-only': 0, 'site-wide': 1 };
 const KEY = 'settings:v1';
 

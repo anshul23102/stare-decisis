@@ -15,32 +15,40 @@ const MAX_CHARS = 600; // 128 tokens is the model's working length; longer text 
 // In the deployed bundle __dirname is the package folder. Tests and local scripts can point elsewhere.
 const baseDir = () => process.env.STARE_DECISIS_ASSETS || (typeof __dirname !== 'undefined' ? __dirname : process.cwd());
 
-let loading = null;
-let failedAt = 0;
 const RETRY_AFTER_MS = 5 * 60 * 1000;
 
-async function load() {
-  const dir = baseDir();
-  const ort = await import(pathToFileURL(path.join(dir, 'ort.wasm.min.mjs')).href);
-  ort.env.wasm.numThreads = 1;
-  ort.env.wasm.wasmPaths = pathToFileURL(dir + path.sep).href;
-  const session = await ort.InferenceSession.create(fs.readFileSync(path.join(dir, 'model_quantized.onnx')), { executionProviders: ['wasm'] });
-  const vocab = JSON.parse(fs.readFileSync(path.join(dir, 'vocab.json'), 'utf8'));
-  return { ort, session, tok: createTokenizer(vocab, { maxLength: 128 }) };
+let runtime = null; // the WASM runtime and the vocabulary are shared by both models
+function loadRuntime() {
+  runtime ||= (async () => {
+    const dir = baseDir();
+    const ort = await import(pathToFileURL(path.join(dir, 'ort.wasm.min.mjs')).href);
+    ort.env.wasm.numThreads = 1;
+    ort.env.wasm.wasmPaths = pathToFileURL(dir + path.sep).href;
+    const vocab = JSON.parse(fs.readFileSync(path.join(dir, 'vocab.json'), 'utf8'));
+    return { ort, tok: createTokenizer(vocab, { maxLength: 128 }) };
+  })().catch((e) => { runtime = null; throw e; });
+  return runtime;
+}
+
+/** A loader for one bundled model file. It answers null, and tries again later, when that model cannot be used. */
+export function modelLoader(file, fallback) {
+  let loading = null, failedAt = 0;
+  return () => {
+    if (loading) return loading;
+    if (failedAt && Date.now() - failedAt < RETRY_AFTER_MS) return Promise.resolve(null);
+    loading = loadRuntime().then(async ({ ort, tok }) => ({ ort, tok,
+      session: await ort.InferenceSession.create(fs.readFileSync(path.join(baseDir(), file)), { executionProviders: ['wasm'] }) })).catch((e) => {
+      console.warn(`${file} unavailable, ${fallback}:`, String(e?.message || e).slice(0, 200));
+      failedAt = Date.now();
+      loading = null;
+      return null;
+    });
+    return loading;
+  };
 }
 
 /** @returns {Promise<object|null>} the loaded model, or null when it is not available */
-export function getModel() {
-  if (loading) return loading;
-  if (failedAt && Date.now() - failedAt < RETRY_AFTER_MS) return Promise.resolve(null);
-  loading = load().catch((e) => {
-    console.warn('semantic model unavailable, falling back to keyword search:', String(e?.message || e).slice(0, 200));
-    failedAt = Date.now();
-    loading = null;
-    return null;
-  });
-  return loading;
-}
+export const getModel = modelLoader('model_quantized.onnx', 'falling back to keyword search');
 
 async function run(model, text) {
   const { ids, mask, types } = model.tok.encode(String(text).slice(0, MAX_CHARS));

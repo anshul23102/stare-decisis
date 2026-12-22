@@ -183,6 +183,10 @@ function normalize(s) {
 // Help-centre and how-to text addresses the reader; team decisions don't. Skip second-person and
 // instructional sentences unless they are explicit decision items.
 export const INSTRUCTIONAL = /\b(?:you|your|yours|you're|you've|you'll|you'd)\b|\bgo\s+to\s+(?:the\s+)?[A-Z]|^\s*(?:if|when|once|click|tap|select|choose|learn|make\s+sure|note|please|by\s+\w+ing|don't|do\s+not|this\s+(?:helps|lets|is|will|acts|replaces)|it'll|it\s+will|learn\b|these\s+are|it's|here's|go\s+to|open|enter|set\s+it|then\s+go|to\s+do\s+so)\b/i;
+// "You have 30 days to hand in the report" is a rule told to the reader; "Click Save when you are done" is a step in a manual.
+const TO_READER = /\b(?:you|your|you're|you'll)\b/i;
+const STEP = /^\s*(?:if|when|once|click|tap|select|choose|learn|make\s+sure|note|by\s+\w+ing|this\s+(?:helps|lets|is|will|acts|replaces)|it'll|it\s+will|these\s+are|it's|here's|go\s+to|open|enter|set\s+it|then|to\s+do\s+so|see|use|type|add|drag|press|try)\b|\b(?:click|button|menu|tab|screen|sidebar|dropdown|checkbox|toolbar|template|cursor|panel|dialog|settings|icon|tutorial|macro|link)\b|\bgo\s+to\s+(?:the\s+)?[A-Z]|\byou\s+(?:want|see|like|wish|think|know|need\s+help)\b/i;
+export const ruleForReader = (s) => TO_READER.test(s) && !STEP.test(s);
 // Reported speech is not our decision: customer quotes, "X said ...", text in quotation marks.
 const HISTORICAL = /^\s*(?:last|in)\s+(?:year|quarter|month|20\d\d)\b|\bback\s+in\s+20\d\d\b/i;
 const REPORTED = /\b(?:vendor|customer|client|partner|they|he|she|analyst)s?\s+(?:said|says|told\s+us|mentioned|claimed)\b|^\s*(?:customer|client|user|prospect)s?\s+(?:quote|said|says|feedback|wrote)\b|^\s*["“]|\b(?:said|says|told\s+us|wrote)\s*[:,]?\s*["“]/i;
@@ -340,11 +344,13 @@ export function checkableStatements(body, { plain = false, title = '', includeHe
     for (const sent of sentences(b.text)) {
       const d = extractFromSentence(sent, { native: true, heading: b.heading });
       if (!d || seen.has(d.statement)) continue;
-      if (/\?\s*$/.test(sent) || REPORTED.test(sent) || INSTRUCTIONAL.test(sent)) continue;
+      if (/\?\s*$/.test(sent) || REPORTED.test(sent)) continue;
+      const toReader = INSTRUCTIONAL.test(sent);
+      if (toReader && !ruleForReader(sent)) continue;
       const hedged = HEDGES.test(sent);
       if (hedged && !includeHedged) continue;
       seen.add(d.statement);
-      extra.push({ ...d, source: 'statement', confidence: hedged ? 0.5 : 0.7, ...(hedged ? { hedged: true } : {}) });
+      extra.push({ ...d, source: 'statement', confidence: hedged ? 0.5 : 0.7, ...(hedged ? { hedged: true } : {}), ...(toReader ? { toReader: true } : {}) });
     }
   }
   return [...decided, ...extra];

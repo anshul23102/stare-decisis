@@ -6,9 +6,9 @@ import ForgeReconciler, {
 import { call } from './api.js';
 
 const SENSITIVITY = [
-  { label: 'Strict: only strong, explicit conflicts (fewest warnings)', value: 'strict' },
-  { label: 'Balanced (recommended)', value: 'balanced' },
-  { label: 'Broad: also weaker matches (more warnings)', value: 'broad' },
+  { label: 'Strict: only what a fixed rule can prove (fewest warnings)', value: 'strict' },
+  { label: 'Balanced: rules, plus the second reader when it is very sure (recommended)', value: 'balanced' },
+  { label: 'Broad: also weaker matches and less certain opinions (more warnings)', value: 'broad' },
 ];
 const CROSS_SCOPE = [
   { label: 'Down-weight decisions from other spaces (recommended)', value: 'down-weight' },
@@ -49,6 +49,7 @@ function Settings() {
         <Label labelFor="sensitivity">Sensitivity</Label>
         <Select inputId="sensitivity" options={SENSITIVITY} value={pick(SENSITIVITY, state.sensitivity)}
           onChange={(o) => setState((s) => ({ ...s, sensitivity: o.value }))} />
+        <Text size="small">The second reader is a small language model trained for this app that runs inside it. Its findings say “May contradict a decision”. They never block a work item.</Text>
       </Stack>
 
       <Stack space="space.100">

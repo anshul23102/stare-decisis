@@ -1,6 +1,7 @@
 // Data access for the Decision Ledger. Every query is a prepared statement (no string-built SQL
 // with user values), one statement per call as Forge SQL requires.
 
+import { isCheckable } from '../ingest/select.js';
 import { sql } from '@forge/sql';
 import { createHash, randomUUID } from 'node:crypto';
 import { LedgerIndex } from '../engine/conflict.js';
@@ -469,10 +470,7 @@ export async function stats() {
 // ------------------------------------------------------------------ statements (two-way checking)
 const STATEMENT_BATCH = 40;
 
-/** Only statements naming an option or a number can contradict a decision, so only those are stored. */
-export function isCheckable(s) {
-  return (s.chosen?.length || s.rejected?.length || s.quantities?.length) > 0;
-}
+export { isCheckable };
 
 function statementTerms(s) {
   const weights = new Map();
@@ -504,7 +502,7 @@ export async function replaceContainerStatements(meta, statements) {
     for (const { id, s, h } of chunk) {
       const payload = JSON.stringify({
         statement: s.statement, polarity: s.polarity, chosen: s.chosen, rejected: s.rejected,
-        subjectTerms: (s.subjectTerms || []).slice(0, 20), quantities: s.quantities, confidence: s.confidence, source: s.source,
+        subjectTerms: (s.subjectTerms || []).slice(0, 20), quantities: s.quantities, confidence: s.confidence, source: s.source, toReader: s.toReader,
       });
       params.push(id, meta.containerKey, meta.product, (meta.title || '').slice(0, 500), (meta.url || '').slice(0, 1000),
         meta.scopeKey || null, s.statement.slice(0, 4000), h, payload.slice(0, 60000), ts);
@@ -563,9 +561,10 @@ export async function upsertFindings(findings) {
   }
 }
 
+/** Conflicts that hold a work item back. The second reader's opinions (POSSIBLE) are shown to people but never block anything. */
 export async function openFindingCount(containerKey) {
   const res = await sql.prepare(`SELECT COUNT(*) AS n FROM findings f JOIN decisions d ON d.id = f.decision_id
-      WHERE f.container_key = ? AND f.state = 'OPEN' AND ${NOT_IN_DISPUTE}`)
+      WHERE f.container_key = ? AND f.state = 'OPEN' AND f.relation <> 'POSSIBLE' AND ${NOT_IN_DISPUTE}`)
     .bindParams(containerKey).execute();
   return Number(res.rows[0]?.n || 0);
 }

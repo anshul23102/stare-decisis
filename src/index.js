@@ -22,10 +22,11 @@ import { JIRA_ENABLED, listJiraIssues } from './jira.js';
 import { checkableStatements, extractDecisions } from './engine/extract.js';
 import { terms, spelled, KNOWN_OPTIONS } from './engine/text.js';
 import { explainFinding, explainInWords, stanceOf } from './engine/explain.js';
-import { contestedPairs } from './engine/conflict.js';
+import { contestedPairs, isSuspicion } from './engine/conflict.js';
 import { buildEvidence } from './engine/evidence.js';
 import { coverage } from './engine/coverage.js';
 import { embedTexts } from './semantic/embedder.js';
+import { judgePairs } from './semantic/judge.js';
 import { cosine } from './semantic/vectors.js';
 import { maskOptions } from './semantic/mask.js';
 import { fitSiteModel, predict, describe } from './engine/learn.js';
@@ -310,7 +311,7 @@ async function checkFreeText(accountId, text) {
   const asDecisions = extractDecisions(text, { plain: true });
   const results = await checkStatements(statements);
   const shaped = results.map((f) => ({
-    relation: f.relation, score: f.score, reason: f.reason, flagged: f.flagged, statement: f.newStatement,
+    relation: f.relation, score: f.score, reason: isSuspicion(f) ? 'The second reader suspects that these contradict each other, but is not sure.' : f.reason, flagged: f.flagged, suspicion: isSuspicion(f) || undefined, statement: f.newStatement,
     suggestedRewrite: f.flagged ? fixFor(f.newStatement, f.existingStatement)?.after || null : null,
     decision: { id: f.decisionId, statement: f.existingStatement, title: f.existing.containerTitle, url: f.existing.containerUrl,
       containerKey: f.existing.containerKey, ownerAccountId: f.existing.ownerAccountId, decidedAt: f.existing.decidedAt },
@@ -453,7 +454,8 @@ define('whyFlagged', async ({ payload, context }) => {
     const v = await embedTexts([maskOptions(f.statement), maskOptions(d.statement)], { budgetMs: 8000 });
     if (v && v[0] && v[1]) sim = Math.round(cosine(v[0], v[1]) * 100) / 100;
   } catch (e) { console.warn('why: similarity skipped', String(e?.message || e).slice(0, 100)); }
-  return buildEvidence({ statement: f.statement, relation: f.relation, score: Number(f.score) }, d, { sim });
+  const opinion = f.relation === 'POSSIBLE' ? (await judgePairs([{ decision: d.statement, statement: f.statement }]).catch(() => null))?.[0] ?? null : null;
+  return buildEvidence({ statement: f.statement, relation: f.relation, score: Number(f.score) }, d, { sim, opinion });
 });
 
 define('listConflicts', async ({ payload, context }) => {
@@ -601,8 +603,8 @@ async function actionCheckStatementImpl(payload, context) {
   if (!statement.trim()) return { error: 'Provide the statement or plan to check.' };
   const r = await checkFreeText(context.accountId, statement);
   return {
-    verdict: r.findings.some((f) => f.flagged) ? 'CONFLICTS_WITH_EXISTING_DECISIONS' : 'NO_CONFLICT_FOUND',
-    note: 'Rule-based check (precision-first). For conflicts that need world knowledge, compare the statement with searchDecisions results yourself.',
+    verdict: r.findings.some((f) => f.flagged && f.relation !== 'POSSIBLE') ? 'CONFLICTS_WITH_EXISTING_DECISIONS' : r.findings.some((f) => f.flagged) ? 'MAY_CONFLICT_READ_BOTH_SIDES' : 'NO_CONFLICT_FOUND',
+    note: 'Fixed rules decide first. POSSIBLE findings and suspicions are the opinion of a small bundled model: read both sides before relying on them. For conflicts that need world knowledge, compare the statement with searchDecisions results yourself.',
     findings: r.findings.slice(0, 10).map((f) => ({ ...f, explanation: explainInWords({ ...f, decision: { decidedAt: f.existing?.decidedAt } }) })),
   };
 }

@@ -67,5 +67,13 @@ export function createTokenizer(vocab, { maxLength = 128 } = {}) {
       const ids = [CLS, ...body.slice(0, maxLength - 2), SEP];
       return { ids, mask: ids.map(() => 1), types: ids.map(() => 0) };
     },
+    /** Two sentences read together: [CLS] a [SEP] b [SEP]. When too long, the longer side is cut first. */
+    encodePair(a, b, max = maxLength) {
+      const pieces = (t) => pretokenise(normalise(t)).flatMap(piece);
+      const x = pieces(a), y = pieces(b);
+      while (x.length + y.length > max - 3) (x.length > y.length ? x : y).pop();
+      const ids = [CLS, ...x, SEP, ...y, SEP];
+      return { ids, mask: ids.map(() => 1), types: ids.map((_, i) => (i < x.length + 2 ? 0 : 1)) };
+    },
   };
 }

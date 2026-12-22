@@ -64,5 +64,6 @@ partner portal* then cannot be closed until someone answers "Which one is right?
 
 - After a quiet period the first check takes a few extra seconds while the built-in model loads.
 - No data leaves Atlassian, and there is no generative model in the app. The Rovo agent uses Atlassian's own.
+- "May contradict a decision" comes from a small model we trained ourselves. It never holds a ticket and never edits; firm warnings come from rules.
 - Accuracy, including the weak spots: [eval/RESULTS.md](../eval/RESULTS.md).
 - **AI tools used to build it:** Claude (Anthropic) through Claude Code, for design, code, tests and documentation.

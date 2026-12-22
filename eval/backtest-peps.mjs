@@ -13,7 +13,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { extractDecisions } from '../src/engine/extract.js';
 import { readDocument, classifyStatus } from '../src/engine/structure.js';
 
-const DIR = process.env.PEPS_DIR || '/Users/aj.ts1758/Downloads/codegeist2026/research-data/data/peps/peps';
+const DIR = process.env.PEPS_DIR || new URL('../../research-data/data/peps/peps', import.meta.url).pathname;
 const EXPECTED = {
   final: 'ACTIVE', active: 'ACTIVE', accepted: 'ACTIVE', provisional: 'ACTIVE',
   draft: 'PROPOSED', deferred: 'PROPOSED',

@@ -29,9 +29,35 @@ Sales, support, HR, finance and legal sentences, run as page scanning runs them:
 | Tuning | 19 of 19 | 0 of 18 | The engine was improved on it: coverage, not accuracy |
 | Unseen 1 | 31 of 35 | 0 of 35 | Written unseen, then studied |
 | Unseen 2 | 25 of 30 | 0 of 36 | Written unseen, then studied |
-| **Unseen 3** | **20 of 28** | **3 of 32** | Scored once when written, not tuned on: the honest number |
+| Unseen 3 | 20 of 28 | 3 of 32 | Scored once when written: these are the first-look numbers |
 
-## 0c. Would a natural-language-inference model decide better?
+These are the rules before the second reader existed. The current, harder test is in 0c.
+
+## 0c. The second reader: a small model trained for this one question (`node eval/judge.mjs <sets>`)
+
+Rules cannot know every way to disagree. So the app carries a second small model (23 MB, 8-bit, about 15 ms a pair) that reads a sentence and a
+decision together and answers: different matter, agrees, or contradicts. We trained it ourselves, on a laptop, on generated business-rule pairs
+([`training/`](../training/README.md)). It only reads pairs the rules left open. Its finding says "May contradict a decision", never holds a Jira
+ticket and never edits anything by itself.
+
+Each exam was written and hashed before the training round it tests (Unseen 4 before round 1, Unseen 5 after round 1 and before round 2), and scored once:
+
+| Sealed exam | Rules alone | Rules + second reader | False alarms, rules | False alarms, both |
+|---|---|---|---|---|
+| Unseen 4 (training round 1) | 10 of 32 | **20 of 32** | 3 of 44 | 4 of 44 |
+| **Unseen 5 (final model)** | 4 of 26 | **12 of 26** | 1 of 31 | 2 of 31 |
+
+How to read it: the reader finds two to three times as many, for one more false alarm in each exam. **More than half of the conflicts in the last exam are still
+missed.** That exam was written to be hard: everyday rules (honey, bicycles, choirs) in which few sentences share a number or a product name with the decision.
+We wrote both exams ourselves. Unseen 4 was studied afterwards, so its later scores no longer count as blind.
+
+On 2,674 sentences from real documents (odd-numbered PEPs; training used only even ones) the second reader raised **0** warnings
+(`node eval/stress-judge.mjs 0.34`).
+
+**Where it does not help much:** sentences that follow a decision in completely different words, when that decision is changed
+(`node eval/change-meaning.mjs`). Rules point out 1 of 13, both together 3 of 13, with 0 of 24 others wrongly shown. These are only listed for a person, never edited.
+
+## 0d. Would a ready-made language-inference model decide better?
 
 Three small NLI models that fit in a Forge app (100 MB limit) were tried as a second judge on the business sets (112 conflicts, 121 others), against
 95 found and 3 false alarms for the rules plus the meaning model:
@@ -42,7 +68,7 @@ Three small NLI models that fit in a Forge app (100 MB limit) were tried as a se
 | nli-MiniLM2-L6-H768 (83 MB) | 98 found, 6 false alarms, up to 105 found, 35 false alarms | 58 ms a pair |
 | mobilebert-uncased-mnli (27 MB) | 99 found, 10 false alarms, up to 108 found, 50 false alarms | no licence stated |
 
-Each buys a few more finds with several times the false alarms, and cannot say why. A tool that edits pages needs the opposite trade, so the rules stay.
+Each buys a few more finds with several times the false alarms. That is why we trained a smaller one for this question only (0c), and why the rules still decide first.
 
 ## 1. Real data nobody wrote for us: 748 Python Enhancement Proposals
 

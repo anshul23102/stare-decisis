@@ -1,0 +1,21 @@
+{
+ "note": "Changing a decision when nearby sentences share no swappable value: which ones should be shown to a person (true) and which must not be (false). Written before the first run of the feature it tests.",
+ "changes": [
+  {"old": "Site photos are taken by the project architect.", "new": "Site photos are taken by the building contractor.", "cases": [
+    ["The architect brings a camera and photographs the site every Friday.", true], ["Send your site photos to the project folder.", false], ["The architect draws the floor plans.", false], ["The contractor photographs the site after each phase.", false], ["The building contractor orders the concrete.", false]]},
+  {"old": "Everyone may bring a dog to the office.", "new": "Dogs are not allowed in the office.", "cases": [
+    ["You can take your dog to work.", true], ["Dog owners are welcome to bring their pets on Fridays.", true], ["The office has a new coffee machine.", false], ["Please keep the office kitchen clean.", false], ["Guide dogs were discussed at the last meeting.", false]]},
+  {"old": "Members can cancel their membership at any time.", "new": "Members can cancel their membership only at the end of the year.", "cases": [
+    ["You are free to end your membership whenever you like.", true], ["Memberships can be cancelled any day of the year.", true], ["Members get a card with their photo.", false], ["The membership fee is paid in January.", false], ["Cancelled classes are refunded.", false]]},
+  {"old": "New recipes must be tasted by the head chef.", "new": "New recipes no longer need a tasting.", "cases": [
+    ["The head chef has to try every new recipe before it goes on the menu.", true], ["Wait for the head chef to taste a new dish before you serve it.", true], ["The head chef buys the vegetables.", false], ["New recipes are printed on cards.", false], ["We changed the menu in March.", false]]},
+  {"old": "Bids are submitted on paper.", "new": "Bids are submitted through the online portal.", "cases": [
+    ["Print your bid and hand it in at the front desk.", true], ["Suppliers mail us their bid in an envelope.", true], ["Upload your bid to the portal.", false], ["Bids are opened by two people.", false], ["Late bids are not considered.", false]]},
+  {"old": "The night shift is staffed by two nurses.", "new": "The night shift is staffed by one nurse and one doctor.", "cases": [
+    ["At night there are always two nurses on duty.", true], ["The night shift starts at ten.", false], ["Nurses get a uniform.", false], ["Two nurses work on the children's ward during the day.", false]]},
+  {"old": "Lost property is thrown away.", "new": "Lost property is given to charity.", "cases": [
+    ["Umbrellas that nobody collects go in the bin.", true], ["We throw out forgotten items at the end of the month.", true], ["Lost property is kept at the front desk.", false], ["The charity run is in June.", false]]},
+  {"old": "Speakers are paid a fee.", "new": "Speakers are not paid.", "cases": [
+    ["Every speaker receives money for their talk.", true], ["Speakers send their slides a week before.", false], ["Visitors pay at the door.", false], ["The speaker list is published in May.", false]]}
+ ]
+}

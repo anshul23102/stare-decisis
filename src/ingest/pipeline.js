@@ -7,32 +7,25 @@
 import { fetchConfluencePage } from './sources.js';
 import { fetchJiraIssue } from '../jira.js';
 import { extractDecisions, checkableStatements } from '../engine/extract.js';
-import { findConflicts, LedgerIndex, bar } from '../engine/conflict.js';
+import { findConflicts, openPairs, opinionCounts, LedgerIndex, bar } from '../engine/conflict.js';
 // Bump when indexing logic changes so every source is re-indexed once (hash changes).
-export const INDEX_VERSION = '18';
+export const INDEX_VERSION = '19';
 
 import {
   sha, reconcileContainerDecisions, candidateDecisions, replaceContainerFindings, getSource, putSource,
-  replaceContainerStatements, candidateStatements, upsertFindings, retractContainer, isCheckable, decisionsByIds, hasOpenFindings,
+  replaceContainerStatements, candidateStatements, upsertFindings, retractContainer, decisionsByIds, hasOpenFindings,
 } from '../db/repo.js';
 import { refreshGateStatus } from './gate.js';
+import { selectForCheck } from './select.js';
+export { selectForCheck };
 import { ensureVectors, semanticCandidates, similarStatements, invalidateDecisionVectors } from '../semantic/index.js';
-import { getSettings, THRESHOLDS, scopedScore, isExcluded } from '../settings.js';
+import { secondOpinions } from '../semantic/judge.js';
+import { getSettings, THRESHOLDS, OPINION_LEVELS, scopedScore, isExcluded } from '../settings.js';
 
 /** Turn fetched content into (decisions, statements) with per-comment attribution for Jira. */
 // Hard caps per page or issue: a handful of enormous documents must not dominate storage or indexing time.
 export const MAX_DECISIONS_PER_CONTAINER = 200;
 export const MAX_STATEMENTS_PER_CONTAINER = 400;
-
-/** Sentences without a named option or an amount ("We will share customer emails with our vendor") that are checked per page. */
-const MAX_PROSE_PER_CONTAINER = 60;
-
-/** What is checked and stored for a page: everything naming an option or an amount, then other statements up to a cap that bounds cost. */
-export function selectForCheck(statements) {
-  const prose = statements.filter((s) => !isCheckable(s) && (s.subjectTerms || []).length >= 2).slice(0, MAX_PROSE_PER_CONTAINER)
-    .map((s) => ({ ...s, unprompted: true })); // nobody asked about these sentences, so the engine wants a closer match
-  return [...statements.filter(isCheckable), ...prose];
-}
 
 const byStrength = (a, b) => (b.confidence ?? 0) - (a.confidence ?? 0);
 
@@ -73,9 +66,21 @@ export function applyPolicy(findings, newScope, settings) {
     const isFlagType = f.relation === 'REVERSAL' || f.relation === 'CONFLICT';
     const plainStatement = f.existing && f.newSource === 'statement';
     // Tentative wording (only ever checked on request) can be a lower-confidence hint, never a firm flag, whatever the sensitivity.
-    return { ...f, score: Math.round(score * 100) / 100, flagged: !f.hedged && isFlagType && score >= bar(!!plainStatement, threshold, f.similarity || 0) };
+    const flagged = !f.hedged && !f.toReader && isFlagType && score >= bar(!!plainStatement, threshold, f.similarity || 0);
+    // No rule spoke, for or against, and the trained second reader is sure: shown as its opinion, under its own name.
+    const level = OPINION_LEVELS[settings.sensitivity] ?? OPINION_LEVELS.balanced;
+    if (!flagged && opinionCounts(f, level) && scopedScore(1, newScope, f.existing?.scopeKey, settings) > 0) {
+      return { ...f, relation: 'POSSIBLE', score: OPINION_SCORE, flagged: true, reason: 'The two sentences read as contradicting each other, although no fixed rule covers it.' };
+    }
+    return { ...f, score: Math.round(score * 100) / 100, flagged };
   });
 }
+
+/** Below the 0.55 line of "probably a real conflict": an opinion is always presented as "worth a quick look". */
+const OPINION_SCORE = 0.5;
+/** Ask the second reader about the pairs the rules left open. Without it, or when it fails, the rules carry on alone. */
+const askSecondReader = (statements, index, semantic, settings) => (settings.sensitivity === 'strict' || !semantic ? Promise.resolve(null)
+  : secondOpinions(openPairs(statements, index, { semantic })).catch((e) => { console.warn('second reader skipped', String(e?.message || e).slice(0, 120)); return null; }));
 
 /** Check statements against active decisions outside this container. */
 export async function checkStatements(statements, { excludeContainerKey = '', scopeKey = null } = {}) {
@@ -93,9 +98,11 @@ export async function checkStatements(statements, { excludeContainerKey = '', sc
   const index = new LedgerIndex();
   for (const c of candidates) index.add(c.id, c);
   // Threshold 0 here: every relation is returned, then the admin policy decides what is flagged.
-  const raw = findConflicts(statements, index, { limit: 25, threshold: 0, semantic });
+  const settings = await getSettings();
+  const opinions = await askSecondReader(statements, index, semantic, settings);
+  const raw = findConflicts(statements, index, { limit: 25, threshold: 0, semantic, opinions });
   const bySource = new Map(statements.map((s) => [s.statement, s.source]));
-  return applyPolicy(raw.map((f) => ({ ...f, newSource: bySource.get(f.newStatement) })), scopeKey, await getSettings());
+  return applyPolicy(raw.map((f) => ({ ...f, newSource: bySource.get(f.newStatement) })), scopeKey, settings);
 }
 
 /**
@@ -119,10 +126,12 @@ export async function reverseCheck(newDecisions, { excludeContainerKey = '' } = 
       sims.set(`${st.containerKey}|${st.statement}`, sim);
     }
     const findings = [];
+    const near = new Map(candidates.map((st) => [st.statement, sims.get(`${st.containerKey}|${st.statement}`)]).filter(([, sim]) => sim).map(([s, sim]) => [s, new Map([[d.id, sim]])]));
+    const opinions = await askSecondReader(candidates.filter((st) => near.has(st.statement)), index, near, settings);
     for (const st of candidates) {
       const sim = sims.get(`${st.containerKey}|${st.statement}`);
       const semantic = sim ? new Map([[st.statement, new Map([[d.id, sim]])]]) : null;
-      const raw = findConflicts([st], index, { limit: 1, threshold: 0, semantic }).map((f) => ({ ...f, newSource: st.source }));
+      const raw = findConflicts([st], index, { limit: 1, threshold: 0, semantic, opinions }).map((f) => ({ ...f, newSource: st.source }));
       for (const f of applyPolicy(raw, st.scopeKey, settings)) {
         if (!f.flagged) continue;
         findings.push({ ...f, product: st.product, containerKey: st.containerKey, containerTitle: st.containerTitle, containerUrl: st.containerUrl });

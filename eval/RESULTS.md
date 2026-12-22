@@ -18,7 +18,7 @@ and hashed (`*.sha256`) before the version it judges, and scored once. After tha
 | [3. Does it stay quiet on real documents?](#3-real-documents-749-python-enhancement-proposals) | **0** warnings in 15,294 sentences |
 | [4. Does it see the same meaning in other words?](#4-meaning-not-keywords) | 8 of 10, keywords alone 2 of 10 |
 | [5. Is it consistent, robust and fast?](#5-consistent-robust-fast) | 4,098 of 4,098 relations hold; about 1 ms against 20,000 decisions |
-| [6. What happens on a live site?](#6-on-a-live-site) | The 5 planted conflicts in 642 pages and work items, nothing else |
+| [6. What happens on a live site?](#6-on-a-live-site) | The 5 planted conflicts in 640 pages and work items, nothing else |
 
 ## 1. Changing a decision everywhere
 
@@ -103,8 +103,10 @@ was chosen or ruled out. An earlier version recorded more, and half of it was no
 
 ## 6. On a live site
 
-Our demo site has 642 pages and work items, mostly Atlassian's own sample help centre. The background scan reports exactly the 5 conflicts planted by the sample
-content, with no false alarm and no indexing error. Three earlier false alarms on that site led to new rules, so it is no longer a blind test.
+Our demo site has 640 pages and work items, mostly Atlassian's own sample help centre. The background scan reports exactly the 5 conflicts planted by the sample
+content, with no false alarm and no indexing error. Four earlier false alarms on that site led to new rules, so it is no longer a blind test. The latest one appeared only
+after a decision was changed: *"We gave Globex a 14-day Enterprise trial in March"* was read as a new rule. One dated event in the past is now left alone, while *"We moved the billing service to
+MongoDB in March"* is still flagged.
 
 **Where the model failed.** The first live version let the second reader speak during background scans. It added 63 findings; we read 20 and nearly all were wrong. A few false alarms per
 hundred hand-picked sentences become dozens on a whole site. So background scans use rules only, and the second reader speaks when somebody asks. An admin

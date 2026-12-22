@@ -66,7 +66,7 @@ async function decisionCorpus() {
  * For each statement, the earlier decisions closest in meaning.
  * @returns {Promise<Map<string, Map<string, number>>|null>} statement -> (decisionId -> similarity)
  */
-export async function semanticCandidates(statements, { k = 5 } = {}) {
+export async function semanticCandidates(statements, { k = 5, minSim = SEMANTIC_MIN_SIM } = {}) {
   const vecs = await ensureVectors(statements);
   if (!vecs) return null;
   const corpus = await decisionCorpus();
@@ -74,7 +74,7 @@ export async function semanticCandidates(statements, { k = 5 } = {}) {
   for (const s of new Set(statements)) {
     const q = vecs.get(String(s).trim());
     if (!q || !corpus.length) continue;
-    const hits = nearest(q, corpus, { k, minSim: SEMANTIC_MIN_SIM });
+    const hits = nearest(q, corpus, { k, minSim });
     if (hits.length) out.set(s, new Map(hits.map((h) => [h.id, h.sim])));
   }
   return out;

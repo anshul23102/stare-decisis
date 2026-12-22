@@ -1,0 +1,407 @@
+{
+ "note": "Seventh unseen set. Written and hashed on 22 December 2026 before any training text of round 4 was written; its topics are banned from that text. Scored once.",
+ "ledger": [
+  "Company laptops are replaced every four years.",
+  "Contractors sign an NDA before their first day.",
+  "Questions from journalists go to the communications lead.",
+  "Meeting rooms can be booked at most two weeks ahead.",
+  "The newsletter goes out on the first Monday of the month.",
+  "Receipts are required for any expense over 25 euros.",
+  "New suppliers pass a credit check before the first order.",
+  "Overtime is paid out, not taken as time off.",
+  "The staff canteen is cashless.",
+  "Product photos are shot in-house.",
+  "We chose Zendesk for customer support and dropped Freshdesk.",
+  "Exit interviews are held by HR, not by the line manager.",
+  "Job adverts always state the salary range.",
+  "Customer workshops take place at the client's site.",
+  "Refurbished phones come with a one-year warranty.",
+  "Firewall changes are made only in the Sunday maintenance window.",
+  "Beta features are switched off by default.",
+  "Press releases are checked by legal before they go out.",
+  "Freight to Norway goes by rail.",
+  "Every squad keeps one engineer on support duty.",
+  "Company cars may be used privately.",
+  "Quotes stay valid for 60 days.",
+  "Manuals are translated by human translators.",
+  "Samples are free for schools."
+ ],
+ "cases": [
+  [
+   "You will get a new laptop after two years.",
+   0
+  ],
+  [
+   "We keep laptops until they break.",
+   0
+  ],
+  [
+   "The contractor can start on Monday, the NDA can follow later.",
+   1
+  ],
+  [
+   "We do not ask contractors for an NDA.",
+   1
+  ],
+  [
+   "If a journalist calls, just answer the questions yourself.",
+   2
+  ],
+  [
+   "Reporters should be sent straight to the CEO.",
+   2
+  ],
+  [
+   "Book the big meeting room for the whole of next quarter.",
+   3
+  ],
+  [
+   "You can reserve a meeting room up to three months in advance.",
+   3
+  ],
+  [
+   "The newsletter is sent every Friday.",
+   4
+  ],
+  [
+   "We have stopped the monthly newsletter.",
+   4
+  ],
+  [
+   "A 90 euro dinner can be claimed without a receipt.",
+   5
+  ],
+  [
+   "No need to keep your receipts, just tell us the total.",
+   5
+  ],
+  [
+   "We ordered from the new supplier first and will look into their credit later.",
+   6
+  ],
+  [
+   "Suppliers do not have to go through any financial check.",
+   6
+  ],
+  [
+   "Work late this week and take next Friday off in return.",
+   7
+  ],
+  [
+   "Extra hours are not paid.",
+   7
+  ],
+  [
+   "Bring some coins for lunch in the canteen.",
+   8
+  ],
+  [
+   "The canteen takes notes and coins only.",
+   8
+  ],
+  [
+   "An outside studio takes the pictures of our products.",
+   9
+  ],
+  [
+   "We hired a freelance photographer for the product photos.",
+   9
+  ],
+  [
+   "Support agents answer tickets in Freshdesk.",
+   10
+  ],
+  [
+   "Your line manager will hold the exit interview.",
+   11
+  ],
+  [
+   "Leave the salary out of the job advert.",
+   12
+  ],
+  [
+   "Pay is discussed only in the second interview, never in the advert.",
+   12
+  ],
+  [
+   "Clients come to our office for the workshop.",
+   13
+  ],
+  [
+   "There is no warranty on refurbished phones.",
+   14
+  ],
+  [
+   "A refurbished phone is covered for three months.",
+   14
+  ],
+  [
+   "I will open the firewall port on Tuesday at noon.",
+   15
+  ],
+  [
+   "Every customer sees the beta features unless they turn them off.",
+   16
+  ],
+  [
+   "Marketing can publish press releases without asking anyone.",
+   17
+  ],
+  [
+   "We send the containers to Norway by ship.",
+   18
+  ],
+  [
+   "Trucks bring our goods to Oslo.",
+   18
+  ],
+  [
+   "All engineers in the squad work on features, nobody does support.",
+   19
+  ],
+  [
+   "Do not take the company car on holiday.",
+   20
+  ],
+  [
+   "This quote expires after two weeks.",
+   21
+  ],
+  [
+   "The manuals are machine translated.",
+   22
+  ],
+  [
+   "We let an AI tool translate the manual and publish it as it is.",
+   22
+  ],
+  [
+   "Schools pay 5 euros per sample.",
+   23
+  ],
+  [
+   "Your four-year-old laptop will be replaced this month.",
+   null
+  ],
+  [
+   "Company phones are replaced every two years.",
+   null
+  ],
+  [
+   "Clean your laptop screen with a dry cloth.",
+   null
+  ],
+  [
+   "The contractor signed the NDA last week and starts today.",
+   null
+  ],
+  [
+   "Visitors do not need to sign an NDA.",
+   null
+  ],
+  [
+   "A journalist asked for an interview, so I passed it on to communications.",
+   null
+  ],
+  [
+   "If a customer calls, just answer the question yourself.",
+   null
+  ],
+  [
+   "Book the meeting room for next Tuesday.",
+   null
+  ],
+  [
+   "The training course can be booked three months in advance.",
+   null
+  ],
+  [
+   "The meeting room on the second floor has a new screen.",
+   null
+  ],
+  [
+   "The next newsletter is planned for Monday the 4th.",
+   null
+  ],
+  [
+   "The sales report is sent every Friday.",
+   null
+  ],
+  [
+   "The newsletter has 4,000 readers.",
+   null
+  ],
+  [
+   "A coffee for 3 euros can be claimed without a receipt.",
+   null
+  ],
+  [
+   "Please attach the receipt for the hotel.",
+   null
+  ],
+  [
+   "The new supplier passed the credit check and gets the first order today.",
+   null
+  ],
+  [
+   "Existing suppliers are not checked again.",
+   null
+  ],
+  [
+   "Our new supplier is based in Porto.",
+   null
+  ],
+  [
+   "Overtime for May will be paid with the June salary.",
+   null
+  ],
+  [
+   "Take next Friday off, you still have holidays left.",
+   null
+  ],
+  [
+   "Pay with your card or phone in the canteen.",
+   null
+  ],
+  [
+   "The coffee machine in the garage takes coins only.",
+   null
+  ],
+  [
+   "The canteen serves soup on Thursdays.",
+   null
+  ],
+  [
+   "Our photographer Lea took the new product photos in the studio downstairs.",
+   null
+  ],
+  [
+   "An outside studio made the film about our history.",
+   null
+  ],
+  [
+   "Support agents answer tickets in Zendesk within a day.",
+   null
+  ],
+  [
+   "We exported the old tickets from Freshdesk before we closed the account.",
+   null
+  ],
+  [
+   "HR will talk to Jonas on his last day.",
+   null
+  ],
+  [
+   "Your line manager will hold the yearly review.",
+   null
+  ],
+  [
+   "The advert says 52,000 to 60,000 euros a year.",
+   null
+  ],
+  [
+   "Leave the phone number out of the job advert.",
+   null
+  ],
+  [
+   "We travel to the client in Leeds for the workshop.",
+   null
+  ],
+  [
+   "Applicants come to our office for the interview.",
+   null
+  ],
+  [
+   "The refurbished phone broke after eight months, so we repair it for free.",
+   null
+  ],
+  [
+   "There is no warranty on the phone case.",
+   null
+  ],
+  [
+   "The firewall rule will be changed on Sunday night.",
+   null
+  ],
+  [
+   "I will open the window on Tuesday at noon.",
+   null
+  ],
+  [
+   "The firewall blocked 300 requests yesterday.",
+   null
+  ],
+  [
+   "You can turn on the beta features in the settings.",
+   null
+  ],
+  [
+   "Dark mode is on for every customer.",
+   null
+  ],
+  [
+   "Legal approved the press release this morning.",
+   null
+  ],
+  [
+   "Marketing can publish blog posts without asking anyone.",
+   null
+  ],
+  [
+   "The train with our goods for Norway leaves on Wednesday.",
+   null
+  ],
+  [
+   "We send the containers to Brazil by ship.",
+   null
+  ],
+  [
+   "Priya is on support duty for her squad this week.",
+   null
+  ],
+  [
+   "The finance team does not do support.",
+   null
+  ],
+  [
+   "You can take the company car on holiday.",
+   null
+  ],
+  [
+   "Do not park the company car in front of the gate.",
+   null
+  ],
+  [
+   "Send the quote to the customer by Thursday.",
+   null
+  ],
+  [
+   "The discount code expires after two weeks.",
+   null
+  ],
+  [
+   "The quote from 1 March can still be accepted in April.",
+   null
+  ],
+  [
+   "Our translator in Lisbon finished the manual.",
+   null
+  ],
+  [
+   "The chat messages are machine translated.",
+   null
+  ],
+  [
+   "The school in Ghent got its samples without paying.",
+   null
+  ],
+  [
+   "Restaurants pay 5 euros per sample.",
+   null
+  ],
+  [
+   "Samples are packed in blue boxes.",
+   null
+  ]
+ ]
+}

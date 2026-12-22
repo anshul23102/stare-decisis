@@ -5,6 +5,7 @@ import { extractFromSentence, checkableStatements } from '../src/engine/extract.
 import { createTokenizer } from '../src/engine/wordpiece.js';
 import { explainFinding } from '../src/engine/explain.js';
 import { buildEvidence } from '../src/engine/evidence.js';
+import { withoutMisreadings } from '../src/semantic/judge.js';
 
 const D = (s) => ({ ...extractFromSentence(s, { native: true }), status: 'ACTIVE' });
 const ledger = (...xs) => { const i = new LedgerIndex(); xs.forEach((x, k) => i.add(`d${k}`, D(x))); return i; };
@@ -97,4 +98,52 @@ test('steps of a guide are not read as contradictions', async () => {
   const { isStep } = await import('../src/engine/conflict.js');
   for (const t of ['Log in to your account', 'Sign up for a business account', 'Confirm the details and select Accept and pay', 'At the payment step, choose the balance', 'For any other currency you can hold:']) assert.ok(isStep(t), t);
   for (const t of ['Enterprise trials have no end date', 'Customers can order the honey online', 'We can return card payments', 'Selected partners get 20% off', 'Signed contracts are kept for 5 years']) assert.ok(!isStep(t), t);
+});
+
+test('the reader is shown decisions a little further away, but the rules ignore them', () => {
+  const idx = new LedgerIndex();
+  idx.add('0', D('Enterprise trials are capped at 14 days.'));
+  const sts = checkableStatements('Customers may keep testing for as long as they like.', { plain: true, includeHedged: true });
+  const far = new Map(sts.map((s) => [s.statement, new Map([['0', 0.41]])]));
+  assert.equal(openPairs(sts, idx, { semantic: far }).length, 1);
+  assert.equal(findConflicts(sts, idx, { semantic: far }).filter((f) => f.flagged).length, 0);
+});
+
+test('a sentence that only resembles an instruction is read when somebody asks, and never in a scan', () => {
+  const text = 'All tips go to the restaurant owner.';
+  assert.equal(checkableStatements(text, { plain: true }).length, 0);
+  const asked = checkableStatements(text, { plain: true, includeHedged: true });
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].toReader, true, 'so no rule can raise a firm warning on it');
+});
+
+test('two groups that exclude each other are two rules, so the reader is not asked', () => {
+  const open = (rule, s) => { const idx = new LedgerIndex(); idx.add('d0', D(rule)); const sts = S(s); return openPairs(sts, idx, { semantic: near(sts, 0.74) }).length; };
+  assert.equal(open('Visiting researchers get their own desk for up to six months.', 'Permanent researchers share desks in the open area.'), 0);
+  assert.equal(open('Night nurses get a free meal.', 'Day nurses pay for their meal.'), 0);
+  assert.equal(open('Visiting researchers get their own desk for up to six months.', 'Visiting researchers share desks in the open area.'), 1);
+  assert.equal(open('Night nurses get a free meal.', 'All nurses pay for their meal.'), 1, 'everyone includes the night nurses');
+});
+
+test('a finding built on matching wording is dropped when the second reader is certain there is no conflict', async () => {
+  const flagged = (rule, s, sim = 0.75) => { const sts = S(s); return findConflicts(sts, ledger(rule), { semantic: near(sts, sim) }).filter((f) => f.flagged); };
+  const sure = (p) => async (pairs) => pairs.map(() => p);
+  const films = flagged('The library lends laptops for three days.', 'The library lends films for one week.');
+  assert.equal(films.length, 1, 'the rule sees two different periods');
+  assert.equal((await withoutMisreadings(films, sure(0.015)))[0].flagged, false);
+  assert.equal((await withoutMisreadings(films, sure(0.2)))[0].flagged, true, 'a doubt is not enough');
+  assert.equal((await withoutMisreadings(films, async () => null))[0].flagged, true, 'without the model the rules decide');
+  assert.equal((await withoutMisreadings(films, async () => { throw new Error('x'); }))[0].flagged, true);
+  const lifts = flagged('Bicycles are not allowed in the lifts.', 'Bicycles are allowed in the courtyard.');
+  assert.equal((await withoutMisreadings(lifts, sure(0.013)))[0].flagged, false);
+});
+
+test('the second reader has no say over named tools and days: it does not know that one excludes the other', async () => {
+  let asked = 0; const no = async (pairs) => { asked += pairs.length; return pairs.map(() => 0.001); };
+  for (const [rule, s] of [['CI runs on GitHub Actions; Jenkins is retired.', 'The team agreed to keep Jenkins as the CI system.'], ['Webinars are held on Thursdays.', 'Webinars are held on Mondays.']]) {
+    const sts = S(s), f = findConflicts(sts, ledger(rule), { semantic: near(sts, 0.8) }).filter((x) => x.flagged);
+    assert.equal(f.length, 1, s);
+    assert.equal((await withoutMisreadings(f, no))[0].flagged, true, s);
+  }
+  assert.equal(asked, 0);
 });

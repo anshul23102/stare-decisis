@@ -7,7 +7,7 @@
 import { fetchConfluencePage } from './sources.js';
 import { fetchJiraIssue } from '../jira.js';
 import { extractDecisions, checkableStatements } from '../engine/extract.js';
-import { findConflicts, openPairs, opinionCounts, LedgerIndex, bar } from '../engine/conflict.js';
+import { findConflicts, openPairs, opinionCounts, LedgerIndex, bar, READER_MIN_SIM } from '../engine/conflict.js';
 // Bump when indexing logic changes so every source is re-indexed once (hash changes).
 export const INDEX_VERSION = '20';
 
@@ -19,7 +19,7 @@ import { refreshGateStatus } from './gate.js';
 import { selectForCheck } from './select.js';
 export { selectForCheck };
 import { ensureVectors, semanticCandidates, similarStatements, invalidateDecisionVectors } from '../semantic/index.js';
-import { secondOpinions } from '../semantic/judge.js';
+import { secondOpinions, withoutMisreadings } from '../semantic/judge.js';
 import { getSettings, THRESHOLDS, OPINION_LEVELS, scopedScore, isExcluded, readerMaySpeak } from '../settings.js';
 
 /** Turn fetched content into (decisions, statements) with per-comment attribution for Jira. */
@@ -89,7 +89,10 @@ export async function checkStatements(statements, { excludeContainerKey = '', sc
   const candidates = await candidateDecisions(queryTerms, { excludeContainerKey });
   // Decisions that mean the same thing in different words share no keywords, so keyword retrieval misses them.
   // When the semantic model is available they join the candidates; if not, this is plain keyword retrieval.
-  const semantic = await semanticCandidates(statements.map((s) => s.statement)).catch((e) => { console.warn('semantic search skipped', String(e?.message || e).slice(0, 120)); return null; });
+  // When the second reader may speak, it is also shown decisions a little further away; the rules ignore those (see judgeAll).
+  const settings = await getSettings();
+  const wider = readerMaySpeak(settings, { background }) ? { k: 6, minSim: READER_MIN_SIM } : {};
+  const semantic = await semanticCandidates(statements.map((s) => s.statement), wider).catch((e) => { console.warn('semantic search skipped', String(e?.message || e).slice(0, 120)); return null; });
   if (semantic) {
     const have = new Set(candidates.map((c) => c.id));
     const extra = [...new Set([...semantic.values()].flatMap((m) => [...m.keys()]))].filter((id) => !have.has(id));
@@ -98,11 +101,10 @@ export async function checkStatements(statements, { excludeContainerKey = '', sc
   const index = new LedgerIndex();
   for (const c of candidates) index.add(c.id, c);
   // Threshold 0 here: every relation is returned, then the admin policy decides what is flagged.
-  const settings = await getSettings();
   const opinions = await askSecondReader(statements, index, semantic, settings, { background });
   const raw = findConflicts(statements, index, { limit: 25, threshold: 0, semantic, opinions });
   const bySource = new Map(statements.map((s) => [s.statement, s.source]));
-  return applyPolicy(raw.map((f) => ({ ...f, newSource: bySource.get(f.newStatement) })), scopeKey, settings);
+  return withoutMisreadings(applyPolicy(raw.map((f) => ({ ...f, newSource: bySource.get(f.newStatement) })), scopeKey, settings));
 }
 
 /**
@@ -132,7 +134,7 @@ export async function reverseCheck(newDecisions, { excludeContainerKey = '' } = 
       const sim = sims.get(`${st.containerKey}|${st.statement}`);
       const semantic = sim ? new Map([[st.statement, new Map([[d.id, sim]])]]) : null;
       const raw = findConflicts([st], index, { limit: 1, threshold: 0, semantic, opinions }).map((f) => ({ ...f, newSource: st.source }));
-      for (const f of applyPolicy(raw, st.scopeKey, settings)) {
+      for (const f of await withoutMisreadings(applyPolicy(raw, st.scopeKey, settings))) {
         if (!f.flagged) continue;
         findings.push({ ...f, product: st.product, containerKey: st.containerKey, containerTitle: st.containerTitle, containerUrl: st.containerUrl });
         touched.add(st.containerKey);

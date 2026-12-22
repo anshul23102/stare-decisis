@@ -58,6 +58,13 @@ test('halves of a decision sentence do not add rows or fixes, and judging the co
   assert.equal(await repo.countDistinctOpenFindings(), 1);
   for (const id of ['1', '2', '3']) { const f = await repo.getFinding(id); assert.deepEqual([f.came_first, f.formal_side], [1, 1]); }
   assert.deepEqual((await repo.mirrorFindingIds('4')).sort(), ['1', '2', '3']);
+  // Undo of an answer finds the same rows again, and the decisions in dispute are the ones with an open conflict.
+  assert.deepEqual([...(await repo.disputedDecisions(['p', 't', 'x']))].sort(), ['p', 't']);
+  db.exec("UPDATE findings SET state = 'DISMISSED'");
+  assert.equal((await repo.disputedDecisions(['p', 't'])).size, 0);
+  assert.deepEqual(await repo.mirrorFindingIds('4'), []);
+  assert.deepEqual((await repo.mirrorFindingIds('4', 'DISMISSED')).sort(), ['1', '2', '3']);
+  db.exec("UPDATE findings SET state = 'OPEN'");
   // the other way round: the ticket is older, so the policy's whole sentence is the single row
   db.exec("UPDATE decisions SET decided_at = '2025-01-01 00:00:00' WHERE id = 't'");
   assert.deepEqual((await repo.listOpenFindings({})).rows.map((r) => r.id), ['3']);

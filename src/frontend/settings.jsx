@@ -21,21 +21,20 @@ function Settings() {
   const [scopes, setScopes] = useState([]);
   const [saved, setSaved] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(null);
 
   useEffect(() => {
-    (async () => {
-      const [s, sc] = await Promise.all([call('getSettings'), call('listScopes')]);
-      setState(s);
-      setScopes(sc || []);
-    })();
+    call('getSettings').then(setState).catch((e) => setFailed(String(e?.message || e)));
+    call('listScopes').then((sc) => setScopes(sc || [])).catch(() => {}); // the picker stays empty, the rest works
   }, []);
 
+  if (failed) return <SectionMessage appearance="error" title="Could not load the settings"><Text>{failed}</Text></SectionMessage>;
   if (!state) return <Spinner label="Loading settings" />;
   const pick = (opts, v) => opts.find((o) => o.value === v);
 
   const save = async () => {
     setBusy(true);
-    try { setSaved(await call('saveSettings', state)); } finally { setBusy(false); }
+    try { setSaved(await call('saveSettings', state)); } catch (e) { setSaved({ error: String(e?.message || e) }); } finally { setBusy(false); }
   };
 
   return (
@@ -49,7 +48,7 @@ function Settings() {
         <Label labelFor="sensitivity">Sensitivity</Label>
         <Select inputId="sensitivity" options={SENSITIVITY} value={pick(SENSITIVITY, state.sensitivity)}
           onChange={(o) => setState((s) => ({ ...s, sensitivity: o.value }))} />
-        <Text size="small">The second reader is a small language model trained for this app that runs inside it. Its findings say “May contradict a decision”. They never block a work item. On Balanced it speaks only when somebody checks a draft or asks an agent.</Text>
+        <Text size="small">The second reader is a small language model trained for this app that runs inside it. Its findings say “May contradict a decision”. They never block a work item. On Balanced it speaks only when somebody checks a draft or asks an agent. On every level it can clear a warning that only looks like a conflict.</Text>
       </Stack>
 
       <Stack space="space.100">

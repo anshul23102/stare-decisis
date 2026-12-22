@@ -2,7 +2,7 @@
 // Search and filter decisions, open one to see its context (Teamwork Graph), conflicts and audit history,
 // check a draft against all decisions, or load sample content on a fresh site.
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import ForgeReconciler, {
   Box, Button, CodeBlock, DynamicTable, Heading, Inline, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle,
   ModalTransition, Pressable, ProgressBar, SectionMessage, Select, Spinner, Stack, Strong, Tab, TabList, TabPanel, Tabs, Tag, TagGroup, Text,
@@ -10,18 +10,21 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { rovo } from '@forge/bridge';
 import { call } from './api.js';
-import { AGENT, CheckBox, Empty, FindingCard, Quote, RelationLozenge, formatDate } from './shared.jsx';
+import { AGENT, Answered, CheckBox, Empty, FindingCard, Quote, RelationLozenge, formatDate, isAnswer } from './shared.jsx';
 import { ChangeButton, undoEverywhere } from './change.jsx';
 
 const pad = xcss({ paddingBlock: 'space.200' });
 const bare = xcss({ backgroundColor: 'color.background.neutral.subtle', padding: 'space.0', textAlign: 'start' });
-const card = xcss({ backgroundColor: 'color.background.neutral.subtle', borderRadius: 'border.radius', padding: 'space.200' });
+const card = xcss({ backgroundColor: 'color.background.neutral', borderRadius: 'border.radius', padding: 'space.200' });
 
 const STATUS = {
   ACTIVE: { appearance: 'success', label: 'Active' },
   SUPERSEDED: { appearance: 'moved', label: 'Superseded' },
   RETRACTED: { appearance: 'removed', label: 'Removed from source' },
 };
+
+/** Sentences for the sample content: a hidden contradiction, a plain one, and one that is fine. */
+const EXAMPLES = ['Trials for Enterprise customers can go on for as long as they like.', 'We will move billing to MongoDB next sprint.', 'Enterprise trials last one week for small customers.'];
 
 function Stat({ label, value }) {
   return (
@@ -36,7 +39,9 @@ function Stat({ label, value }) {
 
 function HealthPanel({ refreshKey }) {
   const [h, setH] = useState(null);
-  useEffect(() => { call('getHealth').then(setH); }, [refreshKey]);
+  const [error, setError] = useState(null);
+  useEffect(() => { call('getHealth').then((r) => { if (r?.error) throw new Error(r.error); setH(r); setError(null); }).catch((e) => setError(String(e?.message || e))); }, [refreshKey]);
+  if (error) return <SectionMessage appearance="error" title="Could not load this"><Text>{error}</Text></SectionMessage>;
   if (!h) return <Spinner label="Checking health" />;
   const total = Object.values(h.sources).reduce((a, b) => a + b, 0);
   const rows = (h.errors || []).map((e, i) => ({
@@ -119,33 +124,39 @@ function HealthPanel({ refreshKey }) {
 }
 
 /** Site-wide inbox: every open conflict, strongest first, each with the same question. */
-function ConflictInbox({ onChanged, refreshKey }) {
+function ConflictInbox({ onChanged, refreshKey, takeFirst }) {
   const [state, setState] = useState({ loading: true, items: [], offset: 0, more: false, hidden: 0 });
   const [error, setError] = useState(null);
+  const [answer, setAnswer] = useState(null);
   const loadPage = async (offset, append) => {
     try {
-      const r = await call('listConflicts', { offset });
+      const r = await (takeFirst() || call('listConflicts', { offset }));
+      if (r?.error) throw new Error(r.error);
       setError(null);
       setState((s) => ({ loading: false, items: append ? [...s.items, ...r.conflicts] : r.conflicts, offset: offset + 25, more: r.more, hidden: (append ? s.hidden : 0) + r.hiddenByPermissions }));
     } catch (e) { setError(String(e?.message || e)); setState((s) => ({ ...s, loading: false })); }
   };
   useEffect(() => { loadPage(0, false); }, [refreshKey]);
   // A judged conflict leaves the list at once; a fix or a changed decision can settle several, so the list is read again.
-  const changed = (id) => async (how) => {
-    if (how === 'acknowledgeFinding' || how === 'dismissFinding') setState((s) => ({ ...s, items: s.items.filter((c) => c.id !== id) }));
+  const changed = (f) => async (how) => {
+    setAnswer(isAnswer(how) ? { id: f.id, how, statement: f.statement } : null);
+    if (isAnswer(how)) setState((s) => ({ ...s, items: s.items.filter((c) => c.id !== f.id) }));
     else await loadPage(0, false);
     onChanged();
   };
 
+  const undone = async () => { setAnswer(null); await loadPage(0, false); onChanged(); };
+
   if (state.loading) return <Spinner label="Loading conflicts" />;
   if (error) return <SectionMessage appearance="error" title="Could not load conflicts"><Text>{error}</Text></SectionMessage>;
   if (!state.items.length && !state.more) {
-    return <SectionMessage appearance="success" title="Everything agrees"><Text>No page or work item you can see contradicts a decision in force.{state.hidden ? ` ${state.hidden} more are hidden because you cannot open the page or the decision they involve.` : ''}</Text></SectionMessage>;
+    return <Stack space="space.200"><Answered answer={answer} onUndone={undone} /><SectionMessage appearance="success" title="Everything agrees"><Text>No page or work item you can see contradicts a decision in force.{state.hidden ? ` ${state.hidden} more are hidden because you cannot open the page or the decision they involve.` : ''}</Text></SectionMessage></Stack>;
   }
   return (
     <Stack space="space.200">
       <Text>Two places say different things. Say which one is right, and the app updates the other. Strongest first.</Text>
-      {state.items.map((c) => <FindingCard key={c.id} finding={c} inPlace={false} onChanged={changed(c.id)} />)}
+      <Answered answer={answer} onUndone={undone} />
+      {state.items.map((c) => <FindingCard key={c.id} finding={c} inPlace={false} onChanged={changed(c)} />)}
       {state.more ? <Inline><Button onClick={() => loadPage(state.offset, true)}>Show more</Button></Inline> : null}
       {state.hidden ? <Text size="small">{state.hidden} more are hidden because you cannot open the page or the decision they involve.</Text> : null}
     </Stack>
@@ -155,9 +166,13 @@ function ConflictInbox({ onChanged, refreshKey }) {
 function DecisionModal({ id, onClose, onChanged }) {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
-  const load = async () => setData(await call('getDecision', { id }));
+  const [failed, setFailed] = useState(null);
+  const load = async () => { try { setData(await call('getDecision', { id })); } catch (e) { setData({ error: String(e?.message || e) }); } };
   useEffect(() => { load(); }, [id]);
-  const change = async (name) => { setBusy(true); try { await call(name, { decisionId: id, note: 'Changed from the ledger' }); await load(); onChanged(); } finally { setBusy(false); } };
+  const change = async (name) => {
+    setBusy(true); setFailed(null);
+    try { const r = await call(name, { decisionId: id, note: 'Changed from the ledger' }); if (r?.error) throw new Error(r.error); await load(); onChanged(); } catch (e) { setFailed(String(e?.message || e)); } finally { setBusy(false); }
+  };
 
   const [undoing, setUndoing] = useState(null);
   const undo = async () => {
@@ -172,6 +187,7 @@ function DecisionModal({ id, onClose, onChanged }) {
       <ModalBody>
         {!data ? <Spinner /> : data.error ? <SectionMessage appearance="error"><Text>{data.error}</Text></SectionMessage> : (
           <Stack space="space.200">
+            {failed ? <SectionMessage appearance="error" title="Nothing was changed"><Text>{failed}</Text></SectionMessage> : null}
             <Quote>{d.statement}</Quote>
             <Inline space="space.100" alignBlock="center" shouldWrap>
               <Lozenge appearance={STATUS[d.status]?.appearance}>{STATUS[d.status]?.label || d.status}</Lozenge>
@@ -249,12 +265,28 @@ function Ledger() {
   const bumpHealth = () => setHealthKey((k) => k + 1);
   const [inboxKey, setInboxKey] = useState(0);
 
+  // The conflicts are asked for together with the ledger, so the page fills in one go. That answer is used once: later visits to the tab ask again.
+  const [prefetched] = useState(() => { const p = call('listConflicts', { offset: 0 }); p.catch(() => {}); return { p }; });
+  const takeFirst = () => { const { p } = prefetched; prefetched.p = null; return p; };
+  const [loadError, setLoadError] = useState(null);
+  const asked = useRef(0); // only the newest answer counts, so fast typing cannot show older results
   const load = async (f = filters) => {
-    const r = await call('listLedger', { ...f, offset: 0 });
-    setData(r);
-    setExtra({ rows: r.decisions, more: r.more });
+    const n = ++asked.current;
+    try {
+      const r = await call('listLedger', { ...f, offset: 0 });
+      if (n !== asked.current) return;
+      if (r?.error) throw new Error(r.error);
+      setLoadError(null); setData(r); setExtra({ rows: r.decisions, more: r.more });
+    } catch (e) { if (n === asked.current) setLoadError(String(e?.message || e)); }
   };
   useEffect(() => { load(); }, []);
+  // search as you type, a moment after the last key
+  const typed = useRef(false);
+  useEffect(() => {
+    if (!typed.current) return undefined;
+    const t = setTimeout(() => load(filters), 350);
+    return () => clearTimeout(t);
+  }, [filters.query]);
 
   const loadMore = async () => {
     setLoadingMore(true);
@@ -318,7 +350,8 @@ function Ledger() {
     }
   };
 
-  if (!data) return <Spinner label="Loading decisions" />;
+  const problem = loadError ? <SectionMessage appearance="error" title="Could not load the decisions"><Stack space="space.100"><Text>{loadError}</Text><Inline><Button onClick={() => load()}>Try again</Button></Inline></Stack></SectionMessage> : null;
+  if (!data) return problem || <Spinner label="Loading decisions" />;
   const s = data.stats || { decisions: {}, findings: {}, sources: 0 };
   const total = Object.values(s.decisions).reduce((a, b) => a + b, 0);
   const openConflicts = s.openDistinct ?? s.findings.OPEN ?? 0;
@@ -329,7 +362,7 @@ function Ledger() {
       { key: 'statement', content: <Pressable xcss={bare} onClick={() => setOpen(d.id)}><Text weight="medium">{d.statement.length > 110 ? `${d.statement.slice(0, 110)}…` : d.statement}</Text></Pressable> },
       { key: 'source', content: d.containerUrl ? <Link href={d.containerUrl} openNewTab>{d.containerTitle}</Link> : <Text>{d.containerTitle}</Text> },
       { key: 'product', content: <Lozenge appearance={d.product === 'jira' ? 'inprogress' : 'new'}>{{ jira: 'Jira', confluence: 'Confluence' }[d.product] || 'By hand'}</Lozenge> },
-      { key: 'status', content: <Lozenge appearance={STATUS[d.status]?.appearance}>{STATUS[d.status]?.label || d.status}</Lozenge> },
+      { key: 'status', content: d.disputed && d.status === 'ACTIVE' ? <Lozenge appearance="moved">Disputed</Lozenge> : <Lozenge appearance={STATUS[d.status]?.appearance}>{STATUS[d.status]?.label || d.status}</Lozenge> },
       { key: 'date', content: <Text size="small">{formatDate(d.decidedAt)}</Text> },
     ],
   }));
@@ -350,6 +383,7 @@ function Ledger() {
         <Stat label="Pages and issues checked" value={s.sources} />
       </Inline>
 
+      {problem}
       {rescan === 'started' ? (
         <SectionMessage appearance="information" title="Re-scan started">
           <Text>Every page and work item is being re-checked in the background (about two per second). This page refreshes by itself; you can also leave it.</Text>
@@ -384,7 +418,7 @@ function Ledger() {
         </TabList>
         <TabPanel>
           <Box xcss={pad}>
-            {total === 0 ? <Empty onSeed={seedDemo} busy={seed.busy} /> : <ConflictInbox refreshKey={inboxKey} onChanged={() => { load(); bumpHealth(); }} />}
+            {total === 0 ? <Empty onSeed={seedDemo} busy={seed.busy} /> : <ConflictInbox takeFirst={takeFirst} refreshKey={inboxKey} onChanged={() => { load(); bumpHealth(); }} />}
           </Box>
         </TabPanel>
         <TabPanel>
@@ -393,7 +427,7 @@ function Ledger() {
               <Stack space="space.200">
                 <Inline space="space.100" alignBlock="end">
                   <Box xcss={xcss({ width: '320px' })}>
-                    <Textfield placeholder="Search decisions" onChange={(e) => { const q = e.target.value; setFilters((f) => ({ ...f, query: q })); }} />
+                    <Textfield aria-label="Search decisions" placeholder="Search decisions" onChange={(e) => { const q = e.target.value; typed.current = true; setFilters((f) => ({ ...f, query: q })); }} />
                   </Box>
                   <Box xcss={xcss({ width: '200px' })}>
                     <Select
@@ -402,7 +436,6 @@ function Ledger() {
                       onChange={(o) => { const f = { ...filters, status: o.value }; setFilters(f); load(f); }}
                     />
                   </Box>
-                  <Button onClick={() => load()}>Search</Button>
                 </Inline>
                 <DynamicTable
                   head={{ cells: [
@@ -444,8 +477,8 @@ function Ledger() {
         <TabPanel>
           <Box xcss={pad}>
             <Stack space="space.150">
-              <Text>Paste a plan, an RFC paragraph or a ticket description. Stare Decisis checks it against every active decision you can see.</Text>
-              <CheckBox />
+              <Text>Check a text before you publish it. On a published page you can also select a sentence and choose <Strong>Check against decisions</Strong> from the menu that appears.</Text>
+              <CheckBox examples={sample.count > 0 ? EXAMPLES : []} />
             </Stack>
           </Box>
         </TabPanel>
@@ -453,7 +486,7 @@ function Ledger() {
           <Box xcss={pad}>
             <Stack space="space.150">
               <Text><Strong>1. It remembers.</Strong> Decision items (/decision) and sentences like “Trials are capped at 14 days” or “We chose Postgres over Mongo” in Confluence pages, Jira work items and comments go into the ledger by themselves, with author and date.</Text>
-              <Text><Strong>2. It notices.</Strong> Every new or edited page and work item is checked against the decisions in force, and every new decision against what is already written. Conflicts show under the page title, in the Jira panel and in “Needs attention”.</Text>
+              <Text><Strong>2. It notices.</Strong> Every new or edited page and work item is checked against the decisions in force, and every new decision against what is already written. Conflicts show under the page title, next to the details of a Jira work item, and in “Needs attention”.</Text>
               <Text><Strong>3. It asks one question: which one is right?</Strong> <Strong>The earlier decision:</Strong> see the corrected sentence and apply it. <Strong>The newer one:</Strong> change the decision, and see every other page and work item that still says the old thing, each with its exact new wording. Tick, apply, undo if needed. Sentences that report what already happened are left alone.</Text>
               <Text><Strong>4. It works where you work.</Strong> Ask the Stare Decisis agent in Rovo, or connect a coding agent through MCP: “What if we changed trials to 30 days?” In Jira, a workflow rule can stop a work item from moving on while a conflict is open.</Text>
               <Text><Strong>Meaning, not just words.</Strong> A small language model inside the app finds sentences about the same thing in different words. Rules then decide whether they really disagree, and keep different plans, teams, regions and exceptions apart. <Strong>Why?</Strong> on any conflict shows each step.</Text>

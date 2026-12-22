@@ -20,6 +20,28 @@ modules:
         function: resolver
       title: Stare Decisis
       icon: resource:icons;stare-decisis.svg
+  jira:issueContext:
+    - key: precedent-issue-context
+      resource: issue
+      render: native
+      resolver:
+        function: resolver
+      title: Stare Decisis
+      label: Earlier decisions
+      icon: resource:icons;stare-decisis.svg
+      dynamicProperties:
+        function: issue-props
+
+  # Select a sentence on a published page and check it on the spot.
+  confluence:contextMenu:
+    - key: precedent-selection
+      resource: selection
+      render: native
+      resolver:
+        function: resolver
+      title: Check against decisions
+      description: Does the selected text contradict something that was already decided?
+
   confluence:globalPage:
     - key: precedent-ledger
       resource: ledger
@@ -287,6 +309,8 @@ modules:
       handler: index.handler
     - key: byline-props
       handler: index.bylineProperties
+    - key: issue-props
+      handler: index.issueContextProperties
     - key: on-lifecycle
       handler: index.onLifecycle
     - key: on-confluence
@@ -336,6 +360,8 @@ resources:
     path: src/frontend/issue.jsx
   - key: ledger
     path: src/frontend/ledger.jsx
+  - key: selection
+    path: src/frontend/selection.jsx
   - key: settings
     path: src/frontend/settings.jsx
   - key: icons

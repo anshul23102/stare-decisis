@@ -1,0 +1,487 @@
+{
+ "note": "Sealed exam 10. Written 2026-12-22 after exam 9 was scored, before the second reader was given a say over the rules. Scored once per version.",
+ "ledger": [
+  "Scooters may not be parked in the hallway.",
+  "The clinic keeps X-ray images for ten years.",
+  "Taxi rides are reimbursed up to 40 euros.",
+  "Apprentices may not use the band saw.",
+  "The kiosk accepts coins only.",
+  "Season tickets are valid for twelve months.",
+  "The night train stops in Basel.",
+  "Each table seats six guests.",
+  "Residents may keep one cat.",
+  "Invoices are paid within 21 days.",
+  "Visitors must wear a helmet on the building site.",
+  "The hotline is staffed until 8 pm.",
+  "We chose Trello for the event team and ruled out Asana.",
+  "Cut flowers are delivered on Wednesdays.",
+  "Bus drivers take a break after four hours.",
+  "Children under six get in free.",
+  "The sauna is mixed on weekends.",
+  "Bread rolls are baked on site.",
+  "Test accounts are deleted after 14 days.",
+  "Speakers may not sell products on stage.",
+  "The company flat may be rented for five nights.",
+  "Beehives are checked every two weeks.",
+  "Late fees are 3 euros a day.",
+  "The roof terrace is closed in winter."
+ ],
+ "cases": [
+  [
+   "Park your scooter in the hallway.",
+   0
+  ],
+  [
+   "Scooters can be left in the hallway overnight.",
+   0
+  ],
+  [
+   "X-ray images are deleted after two years.",
+   1
+  ],
+  [
+   "We throw away X-ray images once the patient is healthy.",
+   1
+  ],
+  [
+   "Taxi rides are paid back up to 100 euros.",
+   2
+  ],
+  [
+   "We do not reimburse taxi rides.",
+   2
+  ],
+  [
+   "Apprentices can use the band saw.",
+   3
+  ],
+  [
+   "The apprentice will cut the boards on the band saw.",
+   3
+  ],
+  [
+   "You can pay by card at the kiosk.",
+   4
+  ],
+  [
+   "Season tickets run out after six months.",
+   5
+  ],
+  [
+   "The night train goes through Basel without stopping.",
+   6
+  ],
+  [
+   "Each table seats ten guests.",
+   7
+  ],
+  [
+   "Residents may keep three cats.",
+   8
+  ],
+  [
+   "Cats are not allowed in the flats.",
+   8
+  ],
+  [
+   "Invoices are paid after 60 days.",
+   9
+  ],
+  [
+   "We pay invoices the day they arrive, never later.",
+   null
+  ],
+  [
+   "Visitors can walk around the building site without a helmet.",
+   10
+  ],
+  [
+   "The hotline is staffed around the clock.",
+   11
+  ],
+  [
+   "The hotline closes at 5 pm.",
+   11
+  ],
+  [
+   "The event team plans its work in Asana.",
+   12
+  ],
+  [
+   "Cut flowers are delivered on Fridays.",
+   13
+  ],
+  [
+   "Bus drivers take a break after seven hours.",
+   14
+  ],
+  [
+   "Children under six pay half price.",
+   15
+  ],
+  [
+   "Everybody needs a ticket, babies included.",
+   15
+  ],
+  [
+   "On Saturdays the sauna is for women only.",
+   16
+  ],
+  [
+   "Our bread rolls come frozen from a factory.",
+   17
+  ],
+  [
+   "Test accounts are kept for a year.",
+   18
+  ],
+  [
+   "Speakers can sell their books on stage.",
+   19
+  ],
+  [
+   "The company flat may be rented for three weeks.",
+   20
+  ],
+  [
+   "Beehives are checked once a year.",
+   21
+  ],
+  [
+   "Late fees are 10 euros a day.",
+   22
+  ],
+  [
+   "There are no late fees.",
+   22
+  ],
+  [
+   "The roof terrace is open all year round.",
+   23
+  ],
+  [
+   "Join us on the roof terrace in January.",
+   23
+  ],
+  [
+   "Prams may be parked in the hallway.",
+   null
+  ],
+  [
+   "Scooters may be parked in the yard.",
+   null
+  ],
+  [
+   "The hallway gets a new carpet.",
+   null
+  ],
+  [
+   "The clinic keeps invoices for seven years.",
+   null
+  ],
+  [
+   "The clinic took forty X-ray images today.",
+   null
+  ],
+  [
+   "Dental records are kept for five years.",
+   null
+  ],
+  [
+   "Hotel rooms are reimbursed up to 120 euros.",
+   null
+  ],
+  [
+   "The taxi ride took 40 minutes.",
+   null
+  ],
+  [
+   "My taxi ride cost 25 euros.",
+   null
+  ],
+  [
+   "Apprentices may use the drill.",
+   null
+  ],
+  [
+   "Carpenters may use the band saw.",
+   null
+  ],
+  [
+   "The band saw was repaired in April.",
+   null
+  ],
+  [
+   "The canteen accepts cards.",
+   null
+  ],
+  [
+   "The kiosk sells ice cream.",
+   null
+  ],
+  [
+   "The kiosk opens at nine.",
+   null
+  ],
+  [
+   "Day tickets are valid until midnight.",
+   null
+  ],
+  [
+   "Season tickets are sold at the box office.",
+   null
+  ],
+  [
+   "The parking permit is valid for six months.",
+   null
+  ],
+  [
+   "The day train stops in Olten.",
+   null
+  ],
+  [
+   "The night train has two dining cars.",
+   null
+  ],
+  [
+   "Basel has three railway stations.",
+   null
+  ],
+  [
+   "Each bench seats three guests.",
+   null
+  ],
+  [
+   "The restaurant has twenty tables.",
+   null
+  ],
+  [
+   "The boat seats forty guests.",
+   null
+  ],
+  [
+   "Residents may keep two bicycles in the cellar.",
+   null
+  ],
+  [
+   "Residents get a parking space.",
+   null
+  ],
+  [
+   "The cat was at the vet on Monday.",
+   null
+  ],
+  [
+   "Wages are paid at the end of the month.",
+   null
+  ],
+  [
+   "This invoice was paid after ten days.",
+   null
+  ],
+  [
+   "Quotes are sent within three days.",
+   null
+  ],
+  [
+   "Visitors must sign the guest book.",
+   null
+  ],
+  [
+   "Workers wear gloves on the building site.",
+   null
+  ],
+  [
+   "Visitors can take the stairs without a helmet in the office building.",
+   null
+  ],
+  [
+   "The shop is staffed until 6 pm.",
+   null
+  ],
+  [
+   "The hotline got 90 calls yesterday.",
+   null
+  ],
+  [
+   "The marketing team plans its work in Asana.",
+   null
+  ],
+  [
+   "The event team has nine members.",
+   null
+  ],
+  [
+   "Vegetables are delivered on Fridays.",
+   null
+  ],
+  [
+   "Cut flowers need fresh water.",
+   null
+  ],
+  [
+   "The florist is closed on Sundays.",
+   null
+  ],
+  [
+   "Pilots take a break after eight hours.",
+   null
+  ],
+  [
+   "Bus drivers wear a blue uniform.",
+   null
+  ],
+  [
+   "The bus driver took his break after three hours.",
+   null
+  ],
+  [
+   "Children under twelve get a small menu.",
+   null
+  ],
+  [
+   "Children under six need an adult with them.",
+   null
+  ],
+  [
+   "Students pay half price.",
+   null
+  ],
+  [
+   "The pool is for women only on Saturdays.",
+   null
+  ],
+  [
+   "The sauna has room for twelve people.",
+   null
+  ],
+  [
+   "The cake comes frozen from a factory.",
+   null
+  ],
+  [
+   "Bread rolls cost 60 cents.",
+   null
+  ],
+  [
+   "Customer accounts are kept for ten years.",
+   null
+  ],
+  [
+   "Test accounts have a blue icon.",
+   null
+  ],
+  [
+   "Log files are deleted after 30 days.",
+   null
+  ],
+  [
+   "Exhibitors may sell products at their stand.",
+   null
+  ],
+  [
+   "Speakers may show slides on stage.",
+   null
+  ],
+  [
+   "The stage is eight metres wide.",
+   null
+  ],
+  [
+   "The company car may be rented for two weeks.",
+   null
+  ],
+  [
+   "The company flat has two bedrooms.",
+   null
+  ],
+  [
+   "I rented the company flat for four nights.",
+   null
+  ],
+  [
+   "Fire doors are checked every year.",
+   null
+  ],
+  [
+   "Beehives stand behind the barn.",
+   null
+  ],
+  [
+   "The beekeeper checked the hives ten days ago.",
+   null
+  ],
+  [
+   "Parking costs 5 euros a day.",
+   null
+  ],
+  [
+   "The late fee was paid in cash.",
+   null
+  ],
+  [
+   "Lockers cost 1 euro a day.",
+   null
+  ],
+  [
+   "The beer garden is open in winter.",
+   null
+  ],
+  [
+   "The roof was repaired in winter.",
+   null
+  ],
+  [
+   "The roof terrace has a view of the lake.",
+   null
+  ],
+  [
+   "Plants may stay in the hallway.",
+   null
+  ],
+  [
+   "Guests may keep their coats at the table.",
+   null
+  ],
+  [
+   "Teachers may use the copy machine.",
+   null
+  ],
+  [
+   "The museum shop accepts cards only.",
+   null
+  ],
+  [
+   "Trial accounts are extended by 7 days on request.",
+   null
+  ],
+  [
+   "Library fines are 1 euro a week.",
+   null
+  ],
+  [
+   "The night bus stops at the hospital.",
+   null
+  ],
+  [
+   "Balconies may be used in winter.",
+   null
+  ],
+  [
+   "The gym is staffed until 10 pm.",
+   null
+  ],
+  [
+   "Ski passes are valid for one season.",
+   null
+  ],
+  [
+   "Each room sleeps four guests.",
+   null
+  ],
+  [
+   "Tenants may keep plants on the stairs.",
+   null
+  ]
+ ]
+}

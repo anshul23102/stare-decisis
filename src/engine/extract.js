@@ -346,7 +346,9 @@ export function checkableStatements(body, { plain = false, title = '', includeHe
       if (!d || seen.has(d.statement)) continue;
       if (/\?\s*$/.test(sent) || REPORTED.test(sent)) continue;
       const toReader = INSTRUCTIONAL.test(sent);
-      if (toReader && !ruleForReader(sent)) continue;
+      // Pages are full of how-to steps, so a scan skips them. When somebody asks about a sentence, the second reader may still look at it
+      // ("All tips go to the restaurant owner" only resembles an instruction); no rule raises a firm warning on it.
+      if (toReader && !includeHedged && !ruleForReader(sent)) continue;
       const hedged = HEDGES.test(sent);
       if (hedged && !includeHedged) continue;
       seen.add(d.statement);

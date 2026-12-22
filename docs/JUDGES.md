@@ -14,7 +14,7 @@
    creates **7 pages and 4 work items** in your first space and project, as you. They hold **14 decisions** and **5 conflicts**.
    Your own site's decisions are counted too.
 2. **Needs attention.** Find the card with *"Enterprise trials are capped at 14 days"* and *"...will be extended to 30 days"*.
-   Click **The newer one**.
+   The buttons name the two values. Click **The newer one: 30 days**.
 3. **Check the wording.** The app proposes *"Enterprise trials are capped at 30 days"*. Click **Show what will change**.
 4. **See every edit first.** The decision itself, and three sentences that repeat it:
    - Sales playbook: *"Every Enterprise trial lasts 14 days"*
@@ -28,11 +28,13 @@
 
 ## More to try
 
-- **Keep the earlier decision instead.** On the MongoDB card click **The earlier decision**. It shows the corrected sentence, and warns that the
+- **Keep the earlier decision instead.** On the MongoDB card click **The earlier decision: PostgreSQL**. It shows the corrected sentence, and warns that the
   reason given in it ("because the document model fits") no longer fits. Apply it, or cancel.
 - **Where people work.** Open the page *Invoicing v2: technical design* and click *Stare Decisis: 2 conflicts* under its title. In Jira, open *Extend
-  Enterprise trial length* and look at the *Stare Decisis* panel.
-- **Meaning, not keywords.** *Check a draft* tab: `Customer invoices will be stored in a document database.` It is flagged against the PostgreSQL
+  Enterprise trial length* and expand *Stare Decisis* in the right-hand sidebar. Jira remembers that it is open, so it then shows on every work item of the project.
+- **Check a sentence where you read it.** On any published page, select a sentence and choose **Check against decisions** in the menu that appears.
+- **Change your mind.** After **Both, keep them** or **Not a conflict**, click **Undo**.
+- **Meaning, not keywords.** *Check a draft* tab: click one of the example sentences, or paste `Customer invoices will be stored in a document database.` It is flagged against the PostgreSQL
   decision although they share no words. `Customer invoices are kept in a relational database.` is not flagged against that decision; it only
   points at the *Invoicing v2* page, which says MongoDB.
 - **Why?** on any card shows which rule fired and what could have cleared it.

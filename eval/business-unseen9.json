@@ -1,0 +1,503 @@
+{
+ "note": "Sealed exam 9. Written 2026-12-22 after exam 8 was scored and its false alarms were fixed, before any further change. Scored once per version.",
+ "ledger": [
+  "Bicycles are not allowed in the lifts.",
+  "Guests may not smoke on the balconies.",
+  "The library lends laptops for three days.",
+  "Our bakery delivers only to restaurants.",
+  "Meeting notes are written in English.",
+  "Gift vouchers are valid for two years.",
+  "The pool closes at nine in the evening.",
+  "Interns work at most 30 hours a week.",
+  "Parcels are insured up to 500 euros.",
+  "We chose Zendesk for support tickets and ruled out Intercom.",
+  "Drones may not be flown over the festival area.",
+  "The choir pays for the sheet music.",
+  "Exam papers are marked by two teachers.",
+  "Employees may bring one guest to the summer party.",
+  "Old paint is taken to the recycling centre.",
+  "Our newsletter goes out on Thursdays.",
+  "Medicines are kept in a locked cupboard.",
+  "Customers can return shoes within 30 days.",
+  "The board meets once a month.",
+  "Playground equipment is inspected every six months.",
+  "Volunteers get their travel costs back.",
+  "The city archive is not open to outsiders.",
+  "Orders above 200 euros are shipped free of charge.",
+  "Photos of children are never published."
+ ],
+ "cases": [
+  [
+   "You can take your bicycle up in the lift.",
+   0
+  ],
+  [
+   "Smoking is fine on your balcony.",
+   1
+  ],
+  [
+   "Guests can light a cigarette on the balcony.",
+   1
+  ],
+  [
+   "You can keep a library laptop for two weeks.",
+   2
+  ],
+  [
+   "Library laptops have to be back the next morning.",
+   2
+  ],
+  [
+   "The bakery now delivers to private homes.",
+   3
+  ],
+  [
+   "Order our bread online and we bring it to your door.",
+   3
+  ],
+  [
+   "Please write the meeting notes in German.",
+   4
+  ],
+  [
+   "Gift vouchers expire after six months.",
+   5
+  ],
+  [
+   "Our gift vouchers never expire.",
+   5
+  ],
+  [
+   "The pool stays open until midnight.",
+   6
+  ],
+  [
+   "You can swim here at eleven at night.",
+   6
+  ],
+  [
+   "Interns work 40 hours a week.",
+   7
+  ],
+  [
+   "Our interns have a full-time week.",
+   7
+  ],
+  [
+   "Parcels are not insured.",
+   8
+  ],
+  [
+   "We cover lost parcels up to 2,000 euros.",
+   8
+  ],
+  [
+   "Support tickets are handled in Intercom.",
+   9
+  ],
+  [
+   "You may fly your drone over the festival.",
+   10
+  ],
+  [
+   "Singers buy their own sheet music.",
+   11
+  ],
+  [
+   "One teacher marks the exam papers.",
+   12
+  ],
+  [
+   "Exam papers are marked by a computer.",
+   12
+  ],
+  [
+   "Bring your whole family to the summer party.",
+   13
+  ],
+  [
+   "The summer party is for employees only, without guests.",
+   13
+  ],
+  [
+   "Old paint can go in the normal rubbish.",
+   14
+  ],
+  [
+   "We pour leftover paint down the drain.",
+   14
+  ],
+  [
+   "The newsletter goes out on Mondays.",
+   15
+  ],
+  [
+   "The medicines are on an open shelf in the kitchen.",
+   16
+  ],
+  [
+   "Shoes cannot be returned.",
+   17
+  ],
+  [
+   "Customers have a full year to send shoes back.",
+   17
+  ],
+  [
+   "The board meets twice a year.",
+   18
+  ],
+  [
+   "The playground equipment is inspected every three years.",
+   19
+  ],
+  [
+   "Volunteers pay for their own train tickets.",
+   20
+  ],
+  [
+   "We do not refund travel costs to volunteers.",
+   20
+  ],
+  [
+   "Anyone can walk into the archive.",
+   21
+  ],
+  [
+   "Visitors are welcome in the archive.",
+   21
+  ],
+  [
+   "Customers pay for shipping on every order.",
+   22
+  ],
+  [
+   "We put photos of the children on our website.",
+   23
+  ],
+  [
+   "Pictures of the kids appear in the yearbook we sell.",
+   23
+  ],
+  [
+   "Dogs are allowed in the lifts.",
+   null
+  ],
+  [
+   "Bicycles are allowed in the courtyard.",
+   null
+  ],
+  [
+   "The lift is inspected every year.",
+   null
+  ],
+  [
+   "There are bicycles in front of the lift.",
+   null
+  ],
+  [
+   "Guests may eat on the balconies.",
+   null
+  ],
+  [
+   "Guests may smoke in the garden.",
+   null
+  ],
+  [
+   "The balconies were painted last spring.",
+   null
+  ],
+  [
+   "The library lends films for one week.",
+   null
+  ],
+  [
+   "The library bought ten laptops.",
+   null
+  ],
+  [
+   "My library laptop was due back after three days.",
+   null
+  ],
+  [
+   "Our bakery delivers before six in the morning.",
+   null
+  ],
+  [
+   "The butcher delivers to private homes.",
+   null
+  ],
+  [
+   "Restaurants order bread by phone.",
+   null
+  ],
+  [
+   "The meeting lasted two hours.",
+   null
+  ],
+  [
+   "The wine list is written in French.",
+   null
+  ],
+  [
+   "Please send the meeting notes to everyone.",
+   null
+  ],
+  [
+   "Gift vouchers are sold at the front desk.",
+   null
+  ],
+  [
+   "The passport is valid for ten years.",
+   null
+  ],
+  [
+   "She bought a gift voucher for 50 euros.",
+   null
+  ],
+  [
+   "The sauna closes at eleven in the evening.",
+   null
+  ],
+  [
+   "The pool has six lanes.",
+   null
+  ],
+  [
+   "The pool closed for repairs in March.",
+   null
+  ],
+  [
+   "Interns get a mentor.",
+   null
+  ],
+  [
+   "Our managers often work 45 hours a week.",
+   null
+  ],
+  [
+   "The intern worked 25 hours last week.",
+   null
+  ],
+  [
+   "Parcels are collected at four in the afternoon.",
+   null
+  ],
+  [
+   "The building is insured up to two million euros.",
+   null
+  ],
+  [
+   "This parcel is worth 90 euros.",
+   null
+  ],
+  [
+   "We answer support tickets within a day.",
+   null
+  ],
+  [
+   "The hotel uses Intercom at the front door.",
+   null
+  ],
+  [
+   "Kites may be flown over the festival area.",
+   null
+  ],
+  [
+   "Drones may be flown over the lake.",
+   null
+  ],
+  [
+   "The festival area opens at noon.",
+   null
+  ],
+  [
+   "The choir sings in the town hall.",
+   null
+  ],
+  [
+   "The orchestra rents its instruments.",
+   null
+  ],
+  [
+   "Singers buy their own black clothes.",
+   null
+  ],
+  [
+   "Homework is marked by one teacher.",
+   null
+  ],
+  [
+   "The exam papers are printed on Monday.",
+   null
+  ],
+  [
+   "Two teachers marked the exam papers in June.",
+   null
+  ],
+  [
+   "Employees may bring their own lunch.",
+   null
+  ],
+  [
+   "The summer party starts at five.",
+   null
+  ],
+  [
+   "Tom brought his sister to the summer party.",
+   null
+  ],
+  [
+   "Old furniture is given away.",
+   null
+  ],
+  [
+   "The recycling centre is open on Saturdays.",
+   null
+  ],
+  [
+   "Buy new paint for the hallway.",
+   null
+  ],
+  [
+   "The staff meeting is on Mondays.",
+   null
+  ],
+  [
+   "The newsletter has a new layout.",
+   null
+  ],
+  [
+   "Cleaning products are on an open shelf.",
+   null
+  ],
+  [
+   "The nurse has the key to the medicine cupboard.",
+   null
+  ],
+  [
+   "The cupboard is made of steel.",
+   null
+  ],
+  [
+   "Customers can return books within 14 days.",
+   null
+  ],
+  [
+   "Shoes are on the second floor.",
+   null
+  ],
+  [
+   "A customer returned her shoes after ten days.",
+   null
+  ],
+  [
+   "The works council meets twice a year.",
+   null
+  ],
+  [
+   "The board has seven members.",
+   null
+  ],
+  [
+   "Last month the board met on the 12th.",
+   null
+  ],
+  [
+   "The playground opens at eight.",
+   null
+  ],
+  [
+   "Fire extinguishers are inspected every two years.",
+   null
+  ],
+  [
+   "The playground equipment was inspected in May.",
+   null
+  ],
+  [
+   "Volunteers get a free lunch.",
+   null
+  ],
+  [
+   "Consultants pay for their own train tickets.",
+   null
+  ],
+  [
+   "Volunteers sign up on the website.",
+   null
+  ],
+  [
+   "The museum is open to the public.",
+   null
+  ],
+  [
+   "The archive holds old maps.",
+   null
+  ],
+  [
+   "The archive is on the ground floor.",
+   null
+  ],
+  [
+   "Orders are packed within one hour.",
+   null
+  ],
+  [
+   "Your order comes to 250 euros.",
+   null
+  ],
+  [
+   "Orders are shipped from Hamburg.",
+   null
+  ],
+  [
+   "Photos of the building are on our website.",
+   null
+  ],
+  [
+   "Children may take photos.",
+   null
+  ],
+  [
+   "We publish photos of the staff.",
+   null
+  ],
+  [
+   "Teachers may use the lifts.",
+   null
+  ],
+  [
+   "Visitors may take photos of the garden.",
+   null
+  ],
+  [
+   "The pool opens at seven in the morning.",
+   null
+  ],
+  [
+   "Shoes must be taken off in the gym.",
+   null
+  ],
+  [
+   "Interns may use the canteen.",
+   null
+  ],
+  [
+   "The bakery closes at six in the evening.",
+   null
+  ],
+  [
+   "Voucher codes are entered at checkout.",
+   null
+  ],
+  [
+   "The drone needs a new battery.",
+   null
+  ],
+  [
+   "The choir rehearses on Thursdays.",
+   null
+  ]
+ ]
+}

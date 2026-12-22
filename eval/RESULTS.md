@@ -54,6 +54,25 @@ alarms (one) it finds 13 against 12, so on this small exam part of the gain come
 missed.** The exams were written to be hard: everyday rules in which few sentences share a number or a product name with the decision.
 They were written by us, with the help of an AI assistant.
 
+### Fewer false alarms: the second reader also checks the rules (`node eval/exams.mjs`)
+
+Four more exams (7 to 10) were sealed and scored once for the version shipped before (5.29.0) and once for the version of that moment:
+
+| Sealed exam | 5.29.0: found | 5.29.0: false alarms | New version: found | New version: false alarms | What the new version was |
+|---|---|---|---|---|---|
+| Unseen 7 | 20 of 38 | 5 of 56 | 18 of 38 | 6 of 56 | two newly trained models that had to agree: **dropped** |
+| Unseen 8 | 19 of 38 | 3 of 60 | 18 of 38 | 3 of 60 | old model, corrected rules: a tie |
+| Unseen 9 | 27 of 38 | 7 of 80 | 28 of 38 | 7 of 80 | more corrected rules: a tie |
+| **Unseen 10** | 27 of 33 | 7 of 81 | **26 of 33** | **6 of 81** | the second reader may clear a rule's warning |
+
+Exam 9 showed why correcting rules one by one did not carry over: 5 of its 7 false alarms came from rules that saw matching wording about different things
+("lends films for one week", "lends laptops for three days"). So a warning that rests on an amount or a permission is now dropped when the second reader is
+at least 97% certain that nothing contradicts. Named tools, days and regions stay with the rules, because the model does not know that choosing one tool excludes another: with
+a say over those it would have hidden 7 real conflicts in our other sets, two of them in our own demo.
+
+On unseen text the gain is small: one false alarm fewer and one conflict fewer. Over all ten exams the current version finds 239 conflicts with 13 false alarms, against
+238 with 25 for 5.29.0, but most of those sentences were studied while improving it, so read that as progress and not as accuracy.
+
 A larger check, on 39 rule families held back from training (200 contradictions, 1,350 look-alikes that do not contradict), the model alone:
 
 | | Contradictions found | Look-alikes wrongly flagged |

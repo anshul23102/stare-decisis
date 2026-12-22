@@ -48,7 +48,9 @@ pkg = (out / 'package.json').read_text().replace('"name": "stare-decisis"', '"na
 # 2. manifest
 m = (root / 'manifest.yml').read_text()
 m = m.replace('ari:cloud:ecosystem::app/381760a4-be77-4c7b-97ba-4db29d17040d', app_id)
-m = re.sub(r'  jira:issuePanel:\n(?:    .*\n)+?(?=  confluence:globalPage:)', '', m)
+m = re.sub(r'  jira:issuePanel:\n(?:    .*\n|\n)+?(?=  jira:issueContext:)', '', m)
+m = re.sub(r'  jira:issueContext:\n(?:    .*\n|\n)+?(?=  # Select a sentence)', '', m)
+m = m.replace('    - key: issue-props\n      handler: index.issueContextProperties\n', '')
 m = re.sub(r'  jira:workflowValidator:\n(?:    .*\n|      .*\n)+?(?=  scheduledTrigger:)', '', m)
 m = re.sub(r'    - key: precedent-jira-events\n      function: on-jira\n      events:\n(?:        - .*\n)+', '', m)
 m = m.replace('        - avi:jira:deleted:issue\n', '')

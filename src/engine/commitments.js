@@ -45,6 +45,7 @@ export function breaksProhibition(oldText, newText) {
   const m = String(oldText).match(FORBID);
   // "only" and "without" rules set conditions rather than forbid the action outright.
   if (!m || /\b(?:unless|except|without|only)\b/i.test(oldText) || NEGATED.test(newText)) return null;
+  if (otherObject(oldText, newText)) return null; // painting the fence is not painting the walls
   let act = root(m[1]);
   if (LIGHT_VERB.has(m[1].toLowerCase())) { const noun = words(m[2]).find((w) => !SMALL.has(w)); if (!noun) return null; act = root(noun); }
   const have = roots(newText);
@@ -70,7 +71,7 @@ export function breaksProhibition(oldText, newText) {
   // "open the HR system to contractors" and "contractors have access to the HR system" put the words the other way round
   const wayRound = act === root('access');
   if (oldTo?.size && !shared(oldTo, (!wayRound && newTo) || have).length) return null;
-  return { reason: 'Does something an earlier decision rules out.', shared: common };
+  return { reason: 'Does something an earlier decision rules out.', shared: common, wording: true };
 }
 
 // ---- 2. going around the only route
@@ -221,6 +222,40 @@ export function otherActor(oldText, newText, sim = 0) {
   const a = one(oldText), b = one(newText);
   return !!a && !!b && root(a[2]) === root(b[2]) && root(a[1]) !== root(b[1]) && sim < 0.85;
 }
+// Qualifiers that exclude each other when they stand before the same noun: nobody is a visiting and a permanent researcher at once.
+const EXCLUSIVE = [['visiting', 'permanent', 'resident'], ['permanent', 'temporary', 'seasonal'], ['full-time', 'part-time'], ['adult', 'child', 'youth'], ['indoor', 'outdoor'], ['domestic', 'international'],
+  ['inbound', 'outbound'], ['incoming', 'outgoing'], ['junior', 'senior'], ['private', 'public'], ['day', 'night'], ['front', 'back', 'side'], ['new', 'used', 'second-hand'], ['summer', 'winter'], ['frozen', 'fresh'], ['red', 'white', 'black', 'blue', 'green', 'yellow']];
+const KIND = new Map(); EXCLUSIVE.forEach((g, i) => g.forEach((q) => KIND.set(q, [...(KIND.get(q) || []), i])));
+/** "Visiting researchers" and "permanent researchers" at the start of both sentences: two groups, two rules. */
+export function otherGroup(oldText, newText) {
+  const subject = (t) => String(t).toLowerCase().match(/^\s*(?:the\s+|our\s+|all\s+|every\s+|each\s+|an?\s+)?([a-z][a-z-]*)\s+([a-z]+)\b/);
+  const a = subject(oldText), b = subject(newText);
+  if (!a || !b || a[1] === b[1] || root(a[2]) !== root(b[2])) return false;
+  if (new RegExp(`\\b${a[1]}\\b`, 'i').test(newText) || new RegExp(`\\b${b[1]}\\b`, 'i').test(oldText)) return false; // one side names both
+  return (KIND.get(a[1]) || []).some((i) => (KIND.get(b[1]) || []).includes(i));
+}
+const ALLOWED = /^\s*(?:(?:the|our|all|any|no)\s+)?([a-z][a-z-]*(?:\s+[a-z][a-z-]*){0,2}?)\s+(?:is|are)\s+(?:(?:not|never|always|only|now|no\s+longer)\s+)*(?:allowed|permitted|welcome|banned|prohibited|forbidden)\b/i;
+const MAY_DO = /\b(?:may|can|must|cannot|can't)\s+(?:(?:not|never|only|now|also)\s+)*([a-z]+)\s+((?:[a-z][a-z-]*\s*)+)/i;
+const PHRASE_END = /^(?:in|on|at|for|with|without|during|after|before|to|from|until|if|when|while|unless|and|or|by|of|as|than|over|under|inside|outside|per|every|again|themselves|freely)$/;
+/** The word a phrase is about: "the walls in any colour" -> wall. */
+const headOf = (phrase) => { const w = String(phrase).toLowerCase().trim().split(/\s+/), end = w.findIndex((x) => PHRASE_END.test(x)); const np = end < 0 ? w : w.slice(0, end); return np.length ? root(np[np.length - 1]) : null; };
+/**
+ * "Candles are not allowed in the rooms" and "Pets are allowed in the rooms", "may not paint the walls" and "can paint their fence":
+ * a permission for one thing says nothing about another. The words may still be synonyms, so the rules stay out and the second reader decides.
+ */
+export function otherObject(oldText, newText) {
+  const pair = (a, b) => !!a && !!b && a !== b && !roots(newText).has(a) && !roots(oldText).has(b);
+  const a = String(oldText).match(ALLOWED), b = String(newText).match(ALLOWED);
+  if (a && b) return pair(headOf(a[1]), headOf(b[1]));
+  const c = String(oldText).match(MAY_DO), d = String(newText).match(MAY_DO);
+  return !!c && !!d && root(c[1]) === root(d[1]) && pair(headOf(c[2]), headOf(d[2]));
+}
+const teamsIn = (t) => new Set([...String(t).toLowerCase().matchAll(/\b([a-z]+)\s+team\b/g)].map((m) => m[1]).filter((w) => !SMALL.has(w) && !/^(?:whole|entire|new|own|same|every|each|other)$/.test(w)));
+/** A choice made "for the event team" does not bind the marketing team. */
+export function otherTeam(oldText, newText) {
+  const made = teamsIn((String(oldText).match(/\bfor\s+(?:the|our)\s+[a-z]+\s+team\b/i) || [''])[0]), now = teamsIn(newText);
+  return made.size > 0 && now.size > 0 && !shared(made, now).length;
+}
 /** Plainly another thing: one ticket against a whole budget, "exit interviews" and "job interviews", "lost badges" and "lost keys". */
 export function otherThing(oldText, newText) {
   // "The summer party budget is 6,000 euros" is not about what one ticket costs
@@ -322,6 +357,20 @@ export function belowTheLine(oldText, oldQs, newText, newQs) {
   return small ? [line, small] : null;
 }
 const APPROVER = /\b(cfo|ceo|cto|coo|vp|director|finance|legal|security|manager|lead|board|head|owner)\b/gi;
+
+const NUM = '(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|sixty|ninety)', TIME_UNIT = '(?:second|minute|hour|day|week|month|year)s?';
+const RHYTHM = new RegExp(`\\b(?:every|each)\\s+(?:${NUM}\\s+)?${TIME_UNIT}\\b`, 'i');
+const SPAN = new RegExp(`\\bfor\\s+(?:up\\s+to\\s+|at\\s+least\\s+|only\\s+)?${NUM}\\s+${TIME_UNIT}\\b|\\b(?:lasts?|warranty|guarantee|valid)\\b`, 'i');
+const HAPPENED = /\b(?:broke|failed|died|crashed|stopped\s+working|resigned|quit)\b[^.;]*\bafter\b/i;
+/**
+ * "Backups run every 6 days" is how often, "kept for 30 days" is how long: two measures of time, so different numbers prove nothing.
+ * The same goes for something that simply happened ("the phone broke after eight months") next to a one-year warranty.
+ */
+export function otherMeasure(oldText, newText) {
+  const a = String(oldText || ''), b = String(newText || '');
+  if (RHYTHM.test(a) !== RHYTHM.test(b) && SPAN.test(a) !== SPAN.test(b)) return true;
+  return HAPPENED.test(b) && !HAPPENED.test(a);
+}
 
 const REFUSES = /\b(?:declin|refus|reject|return|den(?:y|ied|ies)|turn(?:ed|s)?\s+down|not\s+(?:be\s+)?accept)\w*/i, ACCEPTS = /(?<!\bnot\s)(?<!\bnot\s+be\s)\b(?:accept|allow|approv|kept|took)\w*/i;
 /**

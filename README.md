@@ -59,7 +59,7 @@ guards for other plans, regions, audiences, exceptions and past events.
 |---|---|
 | Sentences that follow a changed decision, updated correctly | 15 of 17 on the first, blind run; 17 of 17 after two fixes |
 | Other sentences wrongly touched | **0 of 19**, both times |
-| Conflicts in everyday wording, latest sealed exam, scored once, when somebody asks | 15 of 32 found (4 with rules alone), 3 false alarms in 46 |
+| Conflicts in everyday wording, latest sealed exam, scored once, when somebody asks | 26 of 33 found, 6 false alarms in 81 |
 | Background scan of our demo site, 642 pages and work items | the 5 planted conflicts, 0 false alarms (rules only) |
 | 15,154 sentences from 749 real design documents (Python PEPs) | **0** false warnings |
 | Lifecycle of 748 real proposals (accepted, rejected, superseded...) | **748** read correctly |
@@ -83,7 +83,7 @@ Confluence and Jira events ─► queue ─► read the page or issue ─► ext
   share no words: "invoices will be stored in a document database" is checked against "PostgreSQL over MongoDB for billing". Then rules
   decide, with a reason you can read under **Why?**.
 - **A second reader for the rest.** We trained our own 34 MB model for one question: does this sentence contradict that decision? It reads only what
-  the rules left open, and only when somebody asks (*Check a draft*, Rovo, MCP): scanning a whole site by itself, it raised too many false alarms.
+  the rules left open, and clears a rule's warning when it is certain that two similar sentences are about different things. It raises its own doubts only when somebody asks (*Check a draft*, Rovo, MCP): scanning a whole site by itself, it raised too many false alarms.
   Its findings say "May contradict", never hold a ticket and never edit by themselves. See [training/](training/README.md).
 - **Both directions.** New content is checked against old decisions, and a new decision against all existing content.
 - **It learns your site.** "Both, keep them" and "Not a conflict" are remembered. After 30 answers it sets its own warning threshold.
@@ -93,7 +93,8 @@ Confluence and Jira events ─► queue ─► read the page or issue ─► ext
 
 | Forge building block | Used for |
 |---|---|
-| `confluence:contentBylineItem`, `jira:issuePanel` | The warning where people work |
+| `confluence:contentBylineItem`, `jira:issueContext`, `jira:issuePanel` | The warning where people work: under the page title, in the work item's sidebar, or in its main column |
+| `confluence:contextMenu` | Select a sentence on a published page and choose **Check against decisions** |
 | `confluence:globalPage`, `confluence:globalSettings` | The ledger; sensitivity and excluded spaces |
 | `jira:workflowValidator` | Optional: hold a ticket until its conflict is settled |
 | `rovo:agent`, ten `action`s, `rovo:mcp` | Ask in Rovo or from any MCP client |

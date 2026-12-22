@@ -383,6 +383,16 @@ export async function labelledFindings(limit = 2000) {
   }));
 }
 
+/** Which of these decisions does something else currently contradict? */
+export async function disputedDecisions(ids) {
+  if (!ids.length) return new Set();
+  const res = await sql
+    .prepare(`SELECT DISTINCT decision_id FROM findings WHERE state = 'OPEN' AND decision_id IN (${ids.map(() => '?').join(', ')})`)
+    .bindParams(...ids)
+    .execute();
+  return new Set(res.rows.map((r) => r.decision_id));
+}
+
 /** Number of distinct open disagreements (mirrored findings count once). */
 export async function countDistinctOpenFindings() {
   const res = await sql
@@ -402,18 +412,18 @@ export async function countFindingsByStateDistinct() {
 }
 
 /** Ids of the open findings that mirror this one (the same disagreement seen from the other page). */
-export async function mirrorFindingIds(findingId) {
+export async function mirrorFindingIds(findingId, state = 'OPEN') {
   const res = await sql
     .prepare(`SELECT DISTINCT m.id FROM findings f
               JOIN decisions d ON d.id = f.decision_id
-              JOIN findings m ON m.id <> f.id AND m.state = 'OPEN'
+              JOIN findings m ON m.id <> f.id AND m.state = ?
               JOIN decisions md ON md.id = m.decision_id
               WHERE f.id = ? AND (
                 (m.container_key = d.container_key AND INSTR(d.statement, m.statement) > 0
                   AND md.container_key = f.container_key AND (INSTR(md.statement, f.statement) > 0 OR INSTR(f.statement, md.statement) > 0))
                 OR (m.decision_id = f.decision_id AND m.container_key = f.container_key
                   AND (INSTR(m.statement, f.statement) > 0 OR INSTR(f.statement, m.statement) > 0)))`)
-    .bindParams(findingId)
+    .bindParams(state, findingId)
     .execute();
   return res.rows.map((x) => x.id);
 }
@@ -429,7 +439,7 @@ export async function findingsForDecision(decisionId) {
 export async function setFindingState(id, state, { actorAccountId, actorKind = 'user', note = '' } = {}) {
   await sql
     .prepare(`UPDATE findings SET state = ?, resolved_by = ?, updated_at = ? WHERE id = ?`)
-    .bindParams(state, actorAccountId, nowSql(), id)
+    .bindParams(state, state === 'OPEN' ? null : actorAccountId, nowSql(), id)
     .execute();
   await audit({ actorAccountId, actorKind, action: `FINDING_${state}`, targetId: id, detail: { note } });
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { relate } from '../src/engine/conflict.js';
-import { extractFromSentence } from '../src/engine/extract.js';
+import { relate, findConflicts, LedgerIndex } from '../src/engine/conflict.js';
+import { extractFromSentence, checkableStatements } from '../src/engine/extract.js';
 import { quantities } from '../src/engine/text.js';
 
 const D = (t) => extractFromSentence(t, { native: true });
@@ -134,4 +134,44 @@ test('a sentence that stays inside a limit is settled by the rules, and one that
   for (const [d, s] of outside) assert.equal(respectsLimit(d, s), null, `${d} / ${s}`);
   assert.ok(otherThing('Exit interviews are run by the People team.', 'Job interviews are run by the hiring manager.'));
   assert.ok(!otherThing('Exit interviews are run by the People team.', 'Exit interviews are run by the line manager.'));
+});
+
+test('how often and how long are two measures, so different numbers are not a clash', () => {
+  const flags = (rule, s) => { const idx = new LedgerIndex(); idx.add('0', { ...extractFromSentence(rule, { native: true }), status: 'ACTIVE' }); const sts = checkableStatements(s, { plain: true });
+    return findConflicts(sts, idx, { semantic: new Map(sts.map((x) => [x.statement, new Map([['0', 0.75]])])) }).some((f) => f.flagged); };
+  assert.equal(flags('Backups are kept for 30 days.', 'Backups run every 6 days.'), false);
+  assert.equal(flags('Refurbished phones come with a one-year warranty.', 'Company phones are replaced every two years.'), false);
+  assert.equal(flags('Refurbished phones come with a one-year warranty.', 'The refurbished phone broke after eight months, so we repair it for free.'), false);
+  assert.equal(flags('Refurbished phones come with a one-year warranty.', 'Refurbished phones have a two-year warranty.'), true);
+  assert.equal(flags('Laptops are replaced every four years.', 'Laptops are replaced after two years.'), true);
+  assert.equal(flags('Backups are kept for 30 days.', 'Backups are kept for 6 days.'), true);
+});
+
+test('allowing one thing does not break a rule about another thing', () => {
+  const flags = (rule, s) => { const idx = new LedgerIndex(); idx.add('0', { ...extractFromSentence(rule, { native: true }), status: 'ACTIVE' }); const sts = checkableStatements(s, { plain: true });
+    return findConflicts(sts, idx, { semantic: new Map(sts.map((x) => [x.statement, new Map([['0', 0.75]])])) }).some((f) => f.flagged); };
+  assert.equal(flags('Candles are not allowed in the hotel rooms.', 'Pets are allowed in the hotel rooms.'), false);
+  assert.equal(flags('Tenants may not paint the walls.', 'Tenants can paint their garden fence.'), false);
+  assert.equal(flags('Candles are not allowed in the hotel rooms.', 'Candles are allowed in the hotel rooms.'), true);
+  assert.equal(flags('Tenants may not paint the walls.', 'Tenants can paint the walls in any colour they like.'), true);
+  assert.equal(flags('Contractors may not access the production database.', 'Contractors can access the production database.'), true);
+});
+
+test('a repeated ordinary word is not the same choice, so the second reader may still speak', () => {
+  const settled = (rule, s) => { const idx = new LedgerIndex(); idx.add('0', { ...extractFromSentence(rule, { native: true }), status: 'ACTIVE' }); const sts = checkableStatements(s, { plain: true });
+    return !!findConflicts(sts, idx, { semantic: new Map(sts.map((x) => [x.statement, new Map([['0', 0.79]])])), threshold: 0 })[0]?.settled; };
+  assert.equal(settled('Investors get the quarterly report by post.', 'Investors receive the quarterly report as a PDF by email.'), false);
+  assert.equal(settled('We use Slack for team chat.', 'We use Slack for all team chat.'), true);
+});
+
+test('a clash of days names the new day first, in full', () => {
+  const [o, n] = ['Webinars are held on Thursdays.', 'Webinars are held on Mondays.'].map((s) => extractFromSentence(s, { native: true }));
+  assert.equal(relate(n, o, { sim: 0.9 }).reason, 'Says Monday where an earlier decision says Thursday.');
+});
+
+test('a tool ruled out for one team is not ruled out for another', () => {
+  const flags = (s) => { const idx = new LedgerIndex(); idx.add('0', { ...extractFromSentence('We chose Trello for the event team and ruled out Asana.', { native: true }), status: 'ACTIVE' }); const sts = checkableStatements(s, { plain: true });
+    return findConflicts(sts, idx, { semantic: new Map(sts.map((x) => [x.statement, new Map([['0', 0.7]])])) }).some((f) => f.flagged); };
+  assert.equal(flags('The marketing team plans its work in Asana.'), false);
+  assert.equal(flags('The event team plans its work in Asana.'), true);
 });

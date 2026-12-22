@@ -33,4 +33,5 @@ python3 export.py <bge-small folder> n2.pt ../assets/judge_quantized.onnx
 ```
 
 What was tried and dropped: the 6-layer MiniLM with more of our own sentences (caught fewer), the same 12-layer model without MultiNLI, and one more round after
-this one (better on the exams we had studied, not on held-back rules).
+this one (better on the exams we had studied, not on held-back rules). In December 2026 we also trained on 228 more rule families, 60 of them near-misses, and tried
+blends and pairs of models that had to agree. None beat the current model on a sealed exam, so it stayed.

@@ -237,6 +237,25 @@ export async function bylineProperties(payload) {
   }
 }
 
+/** Jira: the label next to "Stare Decisis" in the work item's sidebar. Jira asks for it when the panel is first opened and each time it is closed. */
+export async function issueContextProperties(payload) {
+  const label = (text, type) => ({ status: { type: 'lozenge', value: { label: text, type } } });
+  try {
+    const issue = payload?.extension?.issue?.key;
+    if (!issue) return {};
+    await ensureSchema();
+    const key = `jira:issue:${issue}`;
+    const [findings, decisions] = await Promise.all([repo.findingsForContainer(key), repo.decisionsForContainer(key)]);
+    const open = findings.filter((f) => f.state === 'OPEN').length;
+    const active = decisions.filter((d) => d.status === 'ACTIVE').length;
+    if (open) return label(`${open} conflict${open > 1 ? 's' : ''}`, 'removed');
+    if (active) return label(`${active} decision${active > 1 ? 's' : ''}`, 'success');
+    return label('No conflicts', 'default');
+  } catch {
+    return {};
+  }
+}
+
 // ============================================================ helpers shared by UI and Rovo
 function containerFromContext(context) {
   const ext = context?.extension || {};
@@ -245,7 +264,18 @@ function containerFromContext(context) {
   return null;
 }
 
+const VALUE_MAX = 28;
+/** The two values in dispute, when the whole disagreement is one short difference; otherwise null. */
+function valuesOf(fix) {
+  if (fix?.changes?.length !== 1) return null;
+  const { from, to } = fix.changes[0];
+  const ok = (v) => v && v.trim().length > 1 && v.trim().length <= VALUE_MAX;
+  return ok(from) && ok(to) ? { earlier: to.trim(), newer: from.trim() } : null;
+}
+
 function shapeFinding(f) {
+  const settleable = !Number(f.came_first) && ['OPEN', 'ACKNOWLEDGED'].includes(f.state) && f.decision_status === 'ACTIVE';
+  const fix = settleable ? fixFor(f.statement, f.decision_statement) : null;
   return {
     id: f.id,
     relation: f.relation,
@@ -266,8 +296,10 @@ function shapeFinding(f) {
     },
     cameFirst: !!Number(f.came_first),
     // the newer side can become the decision, unless this row is the older side of the pair
-    changeable: !Number(f.came_first) && ['OPEN', 'ACKNOWLEDGED'].includes(f.state) && f.decision_status === 'ACTIVE',
-    fixable: !Number(f.came_first) && !Number(f.formal_side) && ['OPEN', 'ACKNOWLEDGED'].includes(f.state) && f.decision_status === 'ACTIVE' && !!fixFor(f.statement, f.decision_statement),
+    changeable: settleable,
+    fixable: settleable && !Number(f.formal_side) && !!fix,
+    // "14 days" against "30 days": shown on the buttons, so nobody has to read both sentences to know what they are choosing
+    values: valuesOf(fix),
     containerKey: f.container_key,
     containerTitle: f.container_title || null,
     containerUrl: f.container_url || null,
@@ -317,7 +349,7 @@ async function checkFreeText(accountId, text) {
       containerKey: f.existing.containerKey, ownerAccountId: f.existing.ownerAccountId, decidedAt: f.existing.decidedAt },
   }));
   const visible = await filterVisible(accountId, shaped, (x) => x.decision.containerKey);
-  return { isDecision: asDecisions.length > 0, parsed: asDecisions.map((d) => ({ chosen: d.chosen, rejected: d.rejected, polarity: d.polarity })), findings: visible };
+  return { isDecision: asDecisions.length > 0, parsed: asDecisions.map((d) => ({ chosen: d.chosen, rejected: d.rejected, polarity: d.polarity })), findings: visible, sentences: statements.length };
 }
 
 // ============================================================ UI resolvers
@@ -377,11 +409,20 @@ define('listLedger', async ({ payload, context }) => {
     status: payload?.status || 'ACTIVE', query: payload?.query || '', product: payload?.product || null,
     limit: 50, offset: Number(payload?.offset) || 0,
   });
-  const [visible, totals] = await Promise.all([filterVisible(context.accountId, rows), repo.stats()]);
-  return { decisions: visible, more: rows.more, stats: totals };
+  const [visible, totals, disputed] = await Promise.all([filterVisible(context.accountId, rows), repo.stats(), repo.disputedDecisions(rows.map((d) => d.id))]);
+  return { decisions: visible.map((d) => ({ ...d, disputed: disputed.has(d.id) })), more: rows.more, stats: totals };
 });
 
-define('checkText', async ({ payload, context }) => checkFreeText(context.accountId, String(payload?.text || '').slice(0, 5000)));
+define('checkText', async ({ payload, context }) => {
+  const [result, totals] = await Promise.all([checkFreeText(context.accountId, String(payload?.text || '').slice(0, 5000)), repo.stats().catch(() => null)]);
+  return { ...result, decisionsInForce: totals?.decisions?.ACTIVE ?? null };
+});
+
+/** Loads both models while the person is still typing, so the first check after a quiet period does not make them wait. */
+define('warmUp', async () => {
+  await Promise.all([embedTexts(['ready'], { budgetMs: 8000 }), judgePairs([{ decision: 'Doors are locked.', statement: 'Doors are never locked.' }])]).catch(() => null);
+  return { ok: true };
+}, { db: false });
 
 /**
  * Judge a conflict:
@@ -394,8 +435,10 @@ async function judgeFinding(id, state, context, note) {
   if (!f) return { error: 'Not found' };
   const [ok] = await filterVisible(context.accountId, [f], (x) => x.container_key);
   if (!ok) return { error: 'No access' };
+  // Only an answer a person gave can be taken back; a conflict that was settled by an edit stays settled.
+  if (state === 'OPEN' && !['ACKNOWLEDGED', 'DISMISSED'].includes(f.state)) return { error: 'This conflict has changed since. Re-check the page to see where it stands.' };
   // The same disagreement seen from the other page is judged together with this one.
-  const mirrors = await repo.mirrorFindingIds(f.id);
+  const mirrors = await repo.mirrorFindingIds(f.id, state === 'OPEN' ? f.state : 'OPEN'); // taking an answer back undoes it on both pages
   for (const id of [f.id, ...mirrors]) {
     await repo.setFindingState(id, state, { actorAccountId: context.accountId, note: id === f.id ? (note || '') : 'mirror of a judged conflict' });
   }
@@ -406,6 +449,8 @@ async function judgeFinding(id, state, context, note) {
 }
 define('acknowledgeFinding', async ({ payload, context }) => judgeFinding(payload.id, 'ACKNOWLEDGED', context, payload.note));
 define('dismissFinding', async ({ payload, context }) => judgeFinding(payload.id, 'DISMISSED', context, payload.note));
+/** Undo of either answer: the conflict is open again, and no longer counts as a review. */
+define('reopenFinding', async ({ payload, context }) => judgeFinding(payload.id, 'OPEN', context, 'answer taken back'));
 
 /** "Suggest a fix": the person sees the exact change first, applies it as themselves, and can undo it. */
 define('previewFix', async ({ payload, context }) => previewFix(payload?.id, context));

@@ -62,3 +62,19 @@ export async function followsOldOnly(statements, oldText, newText, { budgetMs = 
   const before = await judgePairs(hit.map((i) => ({ decision: oldText, statement: some[i] })), { budgetMs: half });
   return hit.filter((_, k) => before && before[k] !== null && before[k] <= oldMax);
 }
+
+/** Below this the model is certain that two sentences do not contradict each other. Real conflicts of this kind scored 0.037 and up. */
+export const CERTAINLY_FINE = 0.03;
+/**
+ * The rules see that "The library lends films for one week" and "The library lends laptops for three days" differ in the number, not that
+ * they are about different things. So a warning that rests on matching wording needs the second reader not to rule it out. Named tools,
+ * days and regions are left to the rules, which know that one choice excludes the other. Without the model nothing changes.
+ */
+export async function withoutMisreadings(findings, judge = judgePairs) {
+  const ask = findings.filter((f) => f.flagged && f.wording);
+  if (!ask.length) return findings;
+  const ps = await Promise.resolve(judge(ask.map((f) => ({ decision: f.existingStatement, statement: f.newStatement })))).catch(() => null);
+  if (!ps) return findings;
+  const fine = new Set(ask.filter((_, i) => ps[i] !== null && ps[i] < CERTAINLY_FINE));
+  return findings.map((f) => (fine.has(f) ? { ...f, flagged: false, relation: 'RELATED', settled: true, reason: 'Similar wording, but about something else.' } : f));
+}

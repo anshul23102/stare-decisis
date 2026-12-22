@@ -1,0 +1,423 @@
+{
+ "note": "Sealed exam 8. Written 2026-12-22 after exam 7 was scored and before any further change to rules or models. Scored once per version.",
+ "ledger": [
+  "Cars may stay at a charging point for two hours at most.",
+  "Investors get the quarterly report by post.",
+  "The customer magazine comes out twice a year.",
+  "Project folders are deleted when the project ends.",
+  "Water samples are taken by the lab, never by plant staff.",
+  "Birthday parties at the climbing hall are limited to 12 children.",
+  "We chose Stripe for online payments and ruled out PayPal.",
+  "Candles are not allowed in the hotel rooms.",
+  "The agenda is sent out five days before the general assembly.",
+  "Vegetables come from farms within 50 kilometres.",
+  "Team leads approve business trips.",
+  "The night shift is paid 25 percent extra.",
+  "Tenants may not paint the walls.",
+  "New features are announced inside the app, not by email.",
+  "The changing rooms are cleaned before opening time.",
+  "Every training ends with a short test.",
+  "Chat messages are deleted after 90 days.",
+  "Fire drills are announced in advance.",
+  "Phone screenings last 20 minutes at most.",
+  "Spare tyres are stored in hall 3.",
+  "Suppliers are paid in euros only.",
+  "Each apartment gets two keys.",
+  "Our maps are based on OpenStreetMap; Google Maps was ruled out.",
+  "Rainwater is used to flush the toilets."
+ ],
+ "cases": [
+  [
+   "You can leave your car on the charger overnight.",
+   0
+  ],
+  [
+   "Feel free to charge your car for the whole working day.",
+   0
+  ],
+  [
+   "Investors receive the quarterly report as a PDF by email.",
+   1
+  ],
+  [
+   "We stopped mailing the quarterly report and put it on the website.",
+   1
+  ],
+  [
+   "The customer magazine is published every month.",
+   2
+  ],
+  [
+   "We keep project folders for ten years after the end of a project.",
+   3
+  ],
+  [
+   "Project folders stay where they are, even when the work is done.",
+   3
+  ],
+  [
+   "Plant staff fill the bottles for the water samples.",
+   4
+  ],
+  [
+   "The shift supervisor at the plant takes the water samples.",
+   4
+  ],
+  [
+   "You can invite 20 children to your party at the climbing hall.",
+   5
+  ],
+  [
+   "There is no limit on the number of kids at a birthday party in the climbing hall.",
+   5
+  ],
+  [
+   "Customers will be able to pay with PayPal from March.",
+   6
+  ],
+  [
+   "Light a candle in your hotel room and relax.",
+   7
+  ],
+  [
+   "Guests may burn candles in their room.",
+   7
+  ],
+  [
+   "Members get the agenda on the day of the general assembly.",
+   8
+  ],
+  [
+   "The agenda goes out the evening before the general assembly.",
+   8
+  ],
+  [
+   "Our tomatoes are flown in from Kenya.",
+   9
+  ],
+  [
+   "We buy our vegetables wherever they are cheapest.",
+   9
+  ],
+  [
+   "Employees book business trips without asking anyone.",
+   10
+  ],
+  [
+   "Only the managing director can approve a business trip.",
+   10
+  ],
+  [
+   "Night workers earn the same hourly rate as everybody else.",
+   11
+  ],
+  [
+   "There is no bonus for working at night.",
+   11
+  ],
+  [
+   "Tenants can paint the walls in any colour they like.",
+   12
+  ],
+  [
+   "Go ahead and paint your living room blue.",
+   12
+  ],
+  [
+   "We will email all users about the new feature.",
+   13
+  ],
+  [
+   "The changing rooms are cleaned after closing time.",
+   14
+  ],
+  [
+   "Trainings end without any test.",
+   15
+  ],
+  [
+   "Nobody checks what people learned in a training.",
+   15
+  ],
+  [
+   "Chat messages are stored for good.",
+   16
+  ],
+  [
+   "You can search chat messages from three years ago.",
+   16
+  ],
+  [
+   "Nobody is told beforehand about the fire drill.",
+   17
+  ],
+  [
+   "The next fire drill will be a surprise.",
+   17
+  ],
+  [
+   "Plan an hour for each phone screening.",
+   18
+  ],
+  [
+   "The spare tyres are in the basement.",
+   19
+  ],
+  [
+   "We pay our supplier in Boston in dollars.",
+   20
+  ],
+  [
+   "Tenants get one key per apartment.",
+   21
+  ],
+  [
+   "The store finder will use Google Maps.",
+   22
+  ],
+  [
+   "The toilets are flushed with drinking water.",
+   23
+  ],
+  [
+   "My car was at the charging point for 90 minutes.",
+   null
+  ],
+  [
+   "Bikes can be charged overnight in the garage.",
+   null
+  ],
+  [
+   "Visitors may park for the whole day.",
+   null
+  ],
+  [
+   "The charging point is next to the entrance.",
+   null
+  ],
+  [
+   "The quarterly report has 40 pages.",
+   null
+  ],
+  [
+   "Customers get their invoices by email.",
+   null
+  ],
+  [
+   "Investors are invited to the summer meeting by email.",
+   null
+  ],
+  [
+   "The staff newsletter comes out every month.",
+   null
+  ],
+  [
+   "The spring issue of the customer magazine is at the printer.",
+   null
+  ],
+  [
+   "The website is updated every month.",
+   null
+  ],
+  [
+   "The project ended in May, so its folder is gone.",
+   null
+  ],
+  [
+   "Contracts are kept for ten years.",
+   null
+  ],
+  [
+   "Create a folder when a new project starts.",
+   null
+  ],
+  [
+   "Plant staff check the pumps every morning.",
+   null
+  ],
+  [
+   "The lab took three water samples today.",
+   null
+  ],
+  [
+   "Plant staff take the air samples.",
+   null
+  ],
+  [
+   "The party at the climbing hall had eleven children.",
+   null
+  ],
+  [
+   "Birthday parties at the bowling alley have no guest limit.",
+   null
+  ],
+  [
+   "School groups at the climbing hall may have 25 children.",
+   null
+  ],
+  [
+   "Stripe charges a small fee per payment.",
+   null
+  ],
+  [
+   "Donations to the football club can be made with PayPal.",
+   null
+  ],
+  [
+   "Customers can pay by credit card.",
+   null
+  ],
+  [
+   "Candles are on the tables in the restaurant.",
+   null
+  ],
+  [
+   "Pets are allowed in the hotel rooms.",
+   null
+  ],
+  [
+   "Turn off the lights when you leave the hotel room.",
+   null
+  ],
+  [
+   "The general assembly takes place in May.",
+   null
+  ],
+  [
+   "The minutes are sent out the day after the general assembly.",
+   null
+  ],
+  [
+   "The agenda was posted a week before the general assembly.",
+   null
+  ],
+  [
+   "Our coffee comes from Kenya.",
+   null
+  ],
+  [
+   "The potatoes are from a farm in the next village.",
+   null
+  ],
+  [
+   "Vegetables are washed twice.",
+   null
+  ],
+  [
+   "Your team lead has approved the trip to Rome.",
+   null
+  ],
+  [
+   "Employees book their holidays without asking anyone.",
+   null
+  ],
+  [
+   "Business trips are booked by the travel desk.",
+   null
+  ],
+  [
+   "The night shift starts at ten.",
+   null
+  ],
+  [
+   "There is no bonus for working on a bridge day.",
+   null
+  ],
+  [
+   "The late shift is paid 10 percent extra.",
+   null
+  ],
+  [
+   "Tenants may hang pictures on the walls.",
+   null
+  ],
+  [
+   "The landlord paints the walls every ten years.",
+   null
+  ],
+  [
+   "Tenants can paint their garden fence.",
+   null
+  ],
+  [
+   "We announce price changes by email.",
+   null
+  ],
+  [
+   "The app shows a message about the new export feature.",
+   null
+  ],
+  [
+   "The sauna is cleaned after closing time.",
+   null
+  ],
+  [
+   "The changing rooms have 40 lockers.",
+   null
+  ],
+  [
+   "The cleaners arrive two hours before we open.",
+   null
+  ],
+  [
+   "The course ended with ten questions.",
+   null
+  ],
+  [
+   "The guided tour ends without a test.",
+   null
+  ],
+  [
+   "Trainings take place in the large hall.",
+   null
+  ],
+  [
+   "Emails are stored for good.",
+   null
+  ],
+  [
+   "Old chat messages from last year are gone.",
+   null
+  ],
+  [
+   "You can edit a chat message for ten minutes.",
+   null
+  ],
+  [
+   "The fire drill on 4 June was announced last week.",
+   null
+  ],
+  [
+   "The guest of the evening will be a surprise.",
+   null
+  ],
+  [
+   "The phone screening was over after a quarter of an hour.",
+   null
+  ],
+  [
+   "Plan an hour for the interview on site.",
+   null
+  ],
+  [
+   "Winter coats are stored in the basement.",
+   null
+  ],
+  [
+   "Hall 3 has a new roof.",
+   null
+  ],
+  [
+   "Our American customers pay in dollars.",
+   null
+  ],
+  [
+   "Tenants get one parking space per apartment.",
+   null
+  ],
+  [
+   "Rainwater is collected in a tank behind the house.",
+   null
+  ]
+ ]
+}

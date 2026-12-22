@@ -3,7 +3,7 @@
 
 import React, { useEffect, useState } from 'react';
 import {
-  Box, Button, ButtonGroup, Heading, Inline, Link, LinkButton, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition,
+  Box, Button, ButtonGroup, Heading, Inline, Link, LinkButton, LoadingButton, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition,
   SectionMessage, Spinner,
   Stack, Strong, Em, Text, User, EmptyState, TextArea, xcss,
 } from '@forge/react';
@@ -155,15 +155,16 @@ export function Resolve({ finding: f, onChanged }) {
   const askRovo = () => rovo.open({ ...AGENT,
     prompt: `This content says: "${f.statement}". An earlier decision (${f.decision.id}) says: "${f.decision.statement}". Explain the conflict, who decided it, and what I should do.` });
   const later = f.cameFirst ? f.decision.url : f.containerUrl;
+  const named = (text, value) => (value ? `${text}: ${value}` : text);
   return (
     <Stack space="space.100">
       {f.cameFirst
         ? <Text>The other side is newer. {later ? <Link href={later} openNewTab>Open it</Link> : 'Open it'} to settle this there.</Text>
         : <Text><Strong>Which one is right?</Strong></Text>}
       <Inline space="space.100" shouldWrap alignBlock="center">
-        {f.fixable ? <FixButton id={f.id} appearance="default" label="The earlier decision" onDone={onChanged} /> : null}
+        {f.fixable ? <FixButton id={f.id} appearance="default" label={named('The earlier decision', f.values?.earlier)} onDone={onChanged} /> : null}
         {!f.fixable && !f.cameFirst && later ? <LinkButton href={later} target="_blank">The earlier decision (edit by hand)</LinkButton> : null}
-        {f.changeable ? <ChangeButton findingId={f.id} label="The newer one" onDone={onChanged} /> : null}
+        {f.changeable ? <ChangeButton findingId={f.id} label={named('The newer one', f.values?.newer)} onDone={onChanged} /> : null}
         {f.state === 'OPEN' ? <Button onClick={() => act('acknowledgeFinding')} isDisabled={!!busy}>{busy === 'acknowledgeFinding' ? 'Saving…' : 'Both, keep them'}</Button> : null}
         {f.state === 'OPEN' ? <Button appearance="subtle" onClick={() => act('dismissFinding')} isDisabled={!!busy}>{busy === 'dismissFinding' ? 'Saving…' : 'Not a conflict'}</Button> : null}
         <WhyButton id={f.id} />
@@ -220,6 +221,28 @@ export function DecisionList({ decisions }) {
   );
 }
 
+const ANSWERS = { acknowledgeFinding: 'Kept both. This no longer counts as open.', dismissFinding: 'Marked as not a conflict. It will not be raised again.' };
+export const isAnswer = (how) => how in ANSWERS;
+
+/** After "Both, keep them" or "Not a conflict": says what happened, with a way back. */
+export function Answered({ answer, onUndone }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  if (!answer) return null;
+  const undo = async () => {
+    setBusy(true); setError(null);
+    try { const r = await call('reopenFinding', { id: answer.id }); if (r?.error) setError(r.error); else await onUndone(); } catch (e) { setError(String(e?.message || e)); } finally { setBusy(false); }
+  };
+  return (
+    <SectionMessage appearance={error ? 'error' : 'success'} title={error ? 'Could not undo that' : ANSWERS[answer.how]}>
+      <Stack space="space.100">
+        <Text>{error || `“${answer.statement}”`}</Text>
+        <Inline><Button onClick={undo} isDisabled={busy}>{busy ? 'Undoing…' : 'Undo'}</Button></Inline>
+      </Stack>
+    </SectionMessage>
+  );
+}
+
 /** Full view used by both the byline popup and the issue panel. */
 export function ContainerView() {
   const [state, setState] = useState({ loading: true });
@@ -227,7 +250,12 @@ export function ContainerView() {
     try { setState({ loading: false, data: await call('getContainerView') }); }
     catch (e) { setState({ loading: false, error: String(e?.message || e) }); }
   };
-  const recheck = async () => { setState((s) => ({ ...s, rechecking: true })); await call('reindex'); await load(); };
+  const [answer, setAnswer] = useState(null);
+  const recheck = async () => {
+    setState((s) => ({ ...s, rechecking: true, recheckError: null }));
+    try { const r = await call('reindex'); if (r?.error) throw new Error(r.error); await load(); } catch (e) { setState((s) => ({ ...s, rechecking: false, recheckError: String(e?.message || e) })); }
+  };
+  const changed = (f) => async (how) => { setAnswer(isAnswer(how) ? { id: f.id, how, statement: f.statement } : null); await load(); };
   useEffect(() => { load(); }, []);
 
   if (state.loading) return <Spinner label="Checking decisions" />;
@@ -237,10 +265,11 @@ export function ContainerView() {
   const open = findings.filter((f) => f.state === 'OPEN');
   return (
     <Stack space="space.200">
+      <Answered answer={answer} onUndone={async () => { setAnswer(null); await load(); }} />
       {findings.length ? (
         <Stack space="space.150">
           <Heading size="small">{open.length ? `${open.length} possible conflict${open.length > 1 ? 's' : ''}` : 'Conflicts (acknowledged)'}</Heading>
-          {findings.map((f) => <FindingCard key={f.id} finding={f} onChanged={load} />)}
+          {findings.map((f) => <FindingCard key={f.id} finding={f} onChanged={changed(f)} />)}
         </Stack>
       ) : (
         <SectionMessage appearance="success" title="Consistent with earlier decisions">
@@ -251,6 +280,7 @@ export function ContainerView() {
         <Heading size="small">Decisions recorded here ({decisions.length})</Heading>
         <DecisionList decisions={decisions} />
       </Stack>
+      {state.recheckError ? <SectionMessage appearance="error" title="Could not re-check"><Text>{state.recheckError}</Text></SectionMessage> : null}
       <Inline space="space.100" alignBlock="center" spread="space-between">
         <Text size="small">{indexedAt ? `Checked ${formatDate(indexedAt)}` : 'Not checked yet'}</Text>
         <ButtonGroup>
@@ -262,52 +292,101 @@ export function ContainerView() {
   );
 }
 
-/** "Check before you write": paste a plan or a sentence and see which decisions it would contradict. */
 /** Findings that were understood but are not strong enough to flag: shown only when someone asks, never as a warning. */
 const softHints = (res) => (res.findings || [])
   .filter((f) => !f.flagged && (f.suspicion || ((f.relation === 'CONFLICT' || f.relation === 'REVERSAL') && f.score >= 0.15)))
   .slice(0, 3);
 
-export function CheckBox() {
-  const [text, setText] = useState('');
-  const [res, setRes] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const run = async () => { setBusy(true); try { setRes(await call('checkText', { text })); } finally { setBusy(false); } };
+const Source = ({ decision: d }) => (
+  <Text size="small">{d.url ? <Link href={d.url} openNewTab>{d.title}</Link> : d.title}{d.decidedAt ? `, ${formatDate(d.decidedAt)}` : ''}</Text>
+);
+
+/** What a check found: firm conflicts first, then weaker hints, or a clear "nothing". onUse is given where the text can be edited. */
+export function CheckResult({ res, onUse }) {
+  const flagged = res.findings.filter((f) => f.flagged);
+  const hints = softHints(res);
+  const n = res.sentences;
+  const scope = `${n} sentence${n === 1 ? '' : 's'} checked${res.decisionsInForce ? ` against ${res.decisionsInForce} decision${res.decisionsInForce === 1 ? '' : 's'} in force` : ''}.`;
+  if (n === 0) {
+    return <SectionMessage appearance="information" title="Nothing to check yet"><Text>This does not read as a plan or a rule. Write it as a full sentence, for example “Enterprise trials run for 30 days”.</Text></SectionMessage>;
+  }
   return (
     <Stack space="space.150">
-      <TextArea placeholder="Paste a plan, a proposal or a sentence, e.g. “We will move billing to MongoDB next sprint.”" onChange={(e) => { const v = e.target.value; setText(v); }} />
-      <Inline><Button appearance="primary" onClick={run} isDisabled={busy || text.trim().length < 8}>{busy ? 'Checking…' : 'Check against decisions'}</Button></Inline>
-      {res ? (
-        res.findings.filter((f) => f.flagged).length || softHints(res).length ? (
+      {flagged.map((f, i) => (
+        <SectionMessage key={i} appearance="warning" title={f.relation === 'POSSIBLE' ? 'May contradict an earlier decision' : 'Conflicts with an earlier decision'}>
           <Stack space="space.100">
-            {res.findings.filter((f) => f.flagged).map((f, i) => (
-              <SectionMessage key={i} appearance="warning" title={f.relation === 'POSSIBLE' ? 'May contradict an earlier decision' : 'Conflicts with an earlier decision'}>
-                <Stack space="space.100">
-                  <RelationLozenge relation={f.relation} />
-                  <Quote>{f.decision.statement}</Quote>
-                  {f.suggestedRewrite ? <Text><Strong>Write instead:</Strong> {f.suggestedRewrite}</Text> : null}
-                  <Text size="small">{f.reason} {f.decision.url ? <Link href={f.decision.url} openNewTab>{f.decision.title}</Link> : f.decision.title}</Text>
-                </Stack>
-              </SectionMessage>
-            ))}
-            {softHints(res).length ? (
-              <SectionMessage appearance="information" title={res.findings.some((f) => f.flagged) ? 'Also worth a look (lower confidence)' : 'No firm conflict, but worth a look (lower confidence)'}>
-                <Stack space="space.100">
-                  <Text size="small">These are not certain enough to warn about, so these are not flagged anywhere else. Read both sides before deciding.</Text>
-                  {softHints(res).map((f, i) => (
-                    <Stack key={i} space="space.050">
-                      <Quote>{f.decision.statement}</Quote>
-                      <Text size="small">{f.reason} {f.decision.url ? <Link href={f.decision.url} openNewTab>{f.decision.title}</Link> : f.decision.title}</Text>
-                    </Stack>
-                  ))}
-                </Stack>
-              </SectionMessage>
+            {n > 1 ? <Text>You wrote: “{f.statement}”</Text> : null}
+            <Text><Strong>Already decided:</Strong></Text>
+            <Quote>{f.decision.statement}</Quote>
+            <Source decision={f.decision} />
+            <Text>{f.reason}</Text>
+            {f.suggestedRewrite ? (
+              <Stack space="space.100">
+                <Text><Strong>Write instead:</Strong> {f.suggestedRewrite}</Text>
+                {onUse ? <Inline><Button onClick={() => onUse(f)}>Use this wording</Button></Inline> : null}
+              </Stack>
             ) : null}
           </Stack>
-        ) : <SectionMessage appearance="success" title="No conflict found"><Text>No active decision you can see contradicts this. For subtle cases, ask the Stare Decisis agent.</Text></SectionMessage>
+        </SectionMessage>
+      ))}
+      {hints.length ? (
+        <SectionMessage appearance="information" title={flagged.length ? 'Also worth a look (less certain)' : 'No firm conflict, but worth a look'}>
+          <Stack space="space.100">
+            {hints.map((f, i) => (
+              <Stack key={i} space="space.050"><Quote>{f.decision.statement}</Quote><Source decision={f.decision} /><Text size="small">{f.reason}</Text></Stack>
+            ))}
+          </Stack>
+        </SectionMessage>
       ) : null}
+      {!flagged.length && !hints.length ? <SectionMessage appearance="success" title="No conflict found"><Text>No decision in force that you can see contradicts this.</Text></SectionMessage> : null}
+      <Text size="small">{scope}</Text>
     </Stack>
   );
+}
+
+/** "Check before you write": paste a plan or a sentence and see which decisions it would contradict. */
+export function CheckBox({ examples = [] }) {
+  const [text, setText] = useState('');
+  const [box, setBox] = useState({ n: 0, start: '' }); // a new n remounts the field with new text
+  const [res, setRes] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  useEffect(() => { call('warmUp').catch(() => {}); }, []);
+  const run = async (value = text) => {
+    setBusy(true); setError(null); setRes(null);
+    try { const r = await call('checkText', { text: value }); if (r?.error) setError(r.error); else setRes(r); } catch (e) { setError(String(e?.message || e)); } finally { setBusy(false); }
+  };
+  const fill = (value) => { setText(value); setBox((b) => ({ n: b.n + 1, start: value })); run(value); };
+  return (
+    <Stack space="space.200">
+      <TextArea key={box.n} defaultValue={box.start} minimumRows={3} aria-label="Text to check" placeholder="Paste a plan, a proposal or a ticket description" onChange={(e) => { const v = e.target.value; setText(v); }} />
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        <LoadingButton appearance="primary" onClick={() => run()} isLoading={busy} isDisabled={text.trim().length < 8}>Check against decisions</LoadingButton>
+        {busy ? <Text size="small">Reading it against every decision…</Text> : null}
+      </Inline>
+      {examples.length ? (
+        <Stack space="space.050">
+          <Text size="small">Or try one of these:</Text>
+          {examples.map((x) => <Inline key={x}><Button appearance="subtle" spacing="compact" onClick={() => fill(x)} isDisabled={busy}>{x}</Button></Inline>)}
+        </Stack>
+      ) : null}
+      {error ? <SectionMessage appearance="error" title="Could not check this"><Text>{error}</Text></SectionMessage> : null}
+      {res ? <CheckResult res={res} onUse={(f) => fill(text.includes(f.statement) ? text.replace(f.statement, () => f.suggestedRewrite) : f.suggestedRewrite)} /> : null}
+    </Stack>
+  );
+}
+
+/** The popup for text selected on a page: checks at once, nothing to fill in. */
+export function SelectionCheck({ text }) {
+  const [state, setState] = useState({ busy: true });
+  const run = async () => {
+    setState({ busy: true });
+    try { const r = await call('checkText', { text }); setState(r?.error ? { error: r.error } : { res: r }); } catch (e) { setState({ error: String(e?.message || e) }); }
+  };
+  useEffect(() => { if (text.trim()) run(); else setState({ res: { sentences: 0, findings: [] } }); }, [text]);
+  if (state.busy) return <Spinner label="Checking the selected text against decisions" />;
+  if (state.error) return <SectionMessage appearance="error" title="Could not check this"><Stack space="space.100"><Text>{state.error}</Text><Inline><Button onClick={run}>Try again</Button></Inline></Stack></SectionMessage>;
+  return <CheckResult res={state.res} />;
 }
 
 export function Empty({ onSeed, busy }) {

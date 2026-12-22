@@ -1,0 +1,14 @@
+// Sealed exams through the app's own path, as "Check a draft" runs it: extraction, meaning search, rules, second reader, policy, double check.
+// Run: node eval/exams.mjs [exam numbers, default all] [--all: also list the missed conflicts]
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+const R = new URL('../', import.meta.url).href, X = fileURLToPath(new URL('./', import.meta.url));
+const exams = process.argv[2] && /^\d/.test(process.argv[2]) ? process.argv[2].split(',').map(Number) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+process.env.STARE_DECISIS_ASSETS = fileURLToPath(new URL('../assets/', import.meta.url));
+const { extractFromSentence, checkableStatements } = await import(R+'src/engine/extract.js'); const C = await import(R+'src/engine/conflict.js'); const { embedTexts } = await import(R+'src/semantic/embedder.js'); const { nearest } = await import(R+'src/semantic/vectors.js'); const { maskOptions } = await import(R+'src/semantic/mask.js'); const J = await import(R+'src/semantic/judge.js'); const { applyPolicy } = await import(R+'src/ingest/pipeline.js'); const { DEFAULT_SETTINGS } = await import(R+'src/settings.js');
+const veto=J.withoutMisreadings; const T=[0,0]; const lines=[];
+for (const n of exams) { const set=JSON.parse(fs.readFileSync(`${X}business-unseen${n===1?'':n}.json`)); const idx=new C.LedgerIndex(); const parsed=set.ledger.map((t,i)=>{const d=extractFromSentence(t,{native:true}); if(d) idx.add(String(i),{...d,status:'ACTIVE'}); return d;}); const v=await embedTexts(set.ledger.map(maskOptions),{budgetMs:1e6}); const items=v.map((vec,i)=>({id:String(i),vec})).filter(x=>x.vec&&parsed[x.id]); const r=[0,0,0,0];
+ for (const [t,want] of set.cases) { const sts=checkableStatements(t,{plain:true,includeHedged:true}); const q=await embedTexts(sts.map(s=>maskOptions(s.statement)),{budgetMs:1e6}); const semantic=new Map(sts.map((s,i)=>[s.statement,new Map(nearest(q[i],items,{k:6,minSim:C.READER_MIN_SIM}).map(h=>[h.id,h.sim]))])); const opinions=await J.secondOpinions(C.openPairs(sts,idx,{semantic}),{budgetMs:1e6}); const by=new Map(sts.map(s=>[s.statement,s.source])); const f=(await veto(applyPolicy(C.findConflicts(sts,idx,{limit:25,threshold:0,semantic,opinions}).map(f=>({...f,newSource:by.get(f.newStatement)})),null,DEFAULT_SETTINGS))).filter(x=>x.flagged); const got=f.length?Number(f[0].decisionId):null;
+  if (want===null) { r[3]++; if (f.length) { r[2]++; lines.push(`  FALSE ${n} ${f[0].relation==='POSSIBLE'?'model '+f[0].opinion:'RULE'} | ${t} | ${set.ledger[got]}`); } } else { r[1]++; if (f.some(x=>Number(x.decisionId)===want)) r[0]++; else lines.push(`  MISS ${n} | ${t} | ${set.ledger[want]}`); } }
+ T[0]+=r[0]; T[1]+=r[2]; console.log(`exam ${n}: found ${r[0]}/${r[1]}, false ${r[2]}/${r[3]}`); }
+console.log(`total found ${T[0]}, false ${T[1]}`); console.log(lines.filter(l=>process.argv.includes('--all')||l.includes('FALSE')).join('\n'));

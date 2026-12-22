@@ -11,7 +11,7 @@ import { terms, stem, jaccard, FAMILIES, KNOWN_OPTIONS, quantitiesDiffer, spelle
 import { stanceOf, valueClash, complementaryRanges, geographiesIn, weekdaysIn, oppositeKinds } from './stance.js';
 import { compatibleOptions } from './concepts.js';
 import { inForce } from './facets.js';
-import { coverage, breaksProhibition, goesAroundRoute, usesRuledOut, releasesOnBlockedDay, amountsClash, boundOf, sameSubject, otherThing, otherActor, respectsLimit, WEIGHED, changesRole, dropsCondition, revokesPermission, dropsObligation, deniesRule, otherApprover, outsideDays, tooOften, liftsLimit, belowTheLine } from './commitments.js';
+import { coverage, breaksProhibition, goesAroundRoute, usesRuledOut, releasesOnBlockedDay, amountsClash, boundOf, sameSubject, otherGroup, otherMeasure, otherObject, otherTeam, otherThing, otherActor, respectsLimit, WEIGHED, changesRole, dropsCondition, revokesPermission, dropsObligation, deniesRule, otherApprover, outsideDays, tooOften, liftsLimit, belowTheLine } from './commitments.js';
 
 // Mutually exclusive option families: choosing two different members of the
 // same family for the same subject is a conflict even without explicit "not".
@@ -115,11 +115,20 @@ export class LedgerIndex {
 // about the same thing but worded differently share no words, so word overlap says 0. Measured on real model output,
 // conflicting restatements score a median 0.48 and look-alike distractors at most 0.42, so 0.44 is the line.
 export const SEMANTIC_MIN_SIM = 0.44;
+/** The second reader reads both sentences, so it may be shown pairs that are further apart than the rules may rely on. */
+export const READER_MIN_SIM = 0.4;
 export const SEMANTIC_STRONG_SIM = 0.65; // needed when a number clash rests on meaning alone
 export function semanticOverlap(sim) {
   return sim >= SEMANTIC_MIN_SIM ? Math.min(0.6, 0.2 + (sim - SEMANTIC_MIN_SIM) * 1.2) : 0;
 }
 const semanticRelevance = (sim) => (sim >= SEMANTIC_MIN_SIM ? Math.min(1, 0.4 + (sim - SEMANTIC_MIN_SIM) * 1.2) : 0);
+
+// Two sentences about a quarterly report share a rhythm, not a choice.
+const CADENCE = new Set(['weekly', 'fortnightly', 'monthly', 'daily', 'quarterly']);
+
+const DAY = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
+/** The clashing values as a person would write them: "Tuesday and Thursday", "eu-central-1". */
+const named = (kind, xs) => xs.map((x) => (kind === 'days' ? DAY[x] || x : x)).join(', ').replace(/, ([^,]+)$/, ' and $1');
 
 /** An amount as a person would write it: "14 days", "20%", "3 weeks". */
 const say = (q) => (q.unit === '%' ? `${q.value}%` : q.unit === 'gb' ? `${q.value} GB` : q.unit === 'money' ? `an amount of ${q.value}` : `${q.value} ${q.unit}${Number(q.value) === 1 || q.unit.endsWith('s') ? '' : 's'}`);
@@ -155,7 +164,7 @@ function relateCore(nu, old, sim = 0) {
       || dropsObligation(old.statement, nu.statement) || deniesRule(old.statement, nu.statement) || otherApprover(old.statement, nu.statement)
       || liftsLimit(old.statement, nu.statement)
       || (sameSubject(old.statement, nu.statement) && (lexical >= 0.2 || sim >= 0.5) && (outsideDays(old.statement, nu.statement) || tooOften(old.statement, nu.statement)));
-    if (broken) return { relation: 'CONFLICT', strength: 0.95, floor: 0.7, bypassOnlyFor: true, overlap, reason: broken.reason };
+    if (broken) return { relation: 'CONFLICT', strength: 0.95, floor: 0.7, bypassOnlyFor: true, overlap, wording: broken.wording, reason: broken.reason };
     const blocked = new Set([...weekdaysIn(old.statement)].filter((d) => weekdaysIn(nu.statement).has(d)));
     if (releasesOnBlockedDay(old.statement, nu.statement, blocked)) return { relation: 'CONFLICT', strength: 0.95, floor: 0.7, overlap, reason: 'Releases on a day when an earlier decision allows no releases.' };
   }
@@ -206,11 +215,12 @@ function relateCore(nu, old, sim = 0) {
     for (const q of nu.quantities || []) {
       const o = (old.quantities || []).find((x) => quantitiesDiffer(q, x) === true);
       // "Capped at 14 days" is respected by 7 and broken by 30; "above 20% needs approval" says nothing about 10%.
+      if (o?.days !== undefined && otherMeasure(old.statement, nu.statement)) continue; // left to the second reader
       const verdict = o ? amountsClash(old.statement || '', o, nu.statement || '', q, { first: o === old.quantities[0] }) : null;
       if (verdict === 'FITS') return { relation: 'RELATED', settled: true, strength: 0.2, overlap, reason: `${say(q)} respects the earlier decision (${say(o)}).` };
       if (verdict === 'DEPENDS') { depends = { relation: 'RELATED', settled: true, strength: 0.3, overlap, reason: `${say(q)} is past the ${say(o)} line in an earlier decision, so its condition applies.` }; continue; }
       // "May work abroad up to 20 days" is a firm limit even though the permission itself is soft.
-      if (o) return { relation: 'CONFLICT', strength: 0.8, overlap, firm: !!boundOf(old.statement || ''),
+      if (o) return { relation: 'CONFLICT', strength: 0.8, overlap, wording: true, firm: !!boundOf(old.statement || ''),
         reason: `Sets ${say(q)} where an earlier decision set ${say(o)}.` };
     }
     if (depends) return depends;
@@ -236,8 +246,7 @@ function relateCore(nu, old, sim = 0) {
       const alike = nu.polarity === old.polarity || (stanceOf(nu.statement) && stanceOf(nu.statement) === stanceOf(old.statement));
       const clash = alike && aboutSame && !otherActor(old.statement, nu.statement, sim) ? valueClash(nu.statement, old.statement) : null;
       if (clash) {
-        const label = { days: 'days', regions: 'regions', licences: 'licences' }[clash.kind];
-        return { relation: 'CONFLICT', strength: 0.95, floor: 0.7, bypassOnlyFor: true, overlap, reason: `Names ${label} ${clash.b.join(', ')} where an earlier decision named ${clash.a.join(', ')}.` };
+        return { relation: 'CONFLICT', strength: 0.95, floor: 0.7, bypassOnlyFor: true, overlap, reason: `Says ${named(clash.kind, clash.a)} where an earlier decision says ${named(clash.kind, clash.b)}.` };
       }
       const before = stanceOf(old.statement), now = stanceOf(nu.statement);
       // A permission on some days does not contradict a restriction on other days ("allowed on Tuesdays" versus "no deploys on Fridays").
@@ -245,11 +254,11 @@ function relateCore(nu, old, sim = 0) {
       const otherDays = dOld.size && dNew.size && [...dOld].every((d) => !dNew.has(d));
       // Ordinary prose is full of "can" and "only", so outside a decision it must share a good part of the earlier decision's words.
       const sameThing = nu.source !== 'statement' || coverage(old.statement, nu.statement) >= (nu.unprompted ? 0.51 : 0.3);
-      if (before && now && before !== now && sameThing && !otherDays && !complementaryRanges(old.statement, nu.statement)) {
+      if (before && now && before !== now && sameThing && !otherDays && !otherObject(old.statement, nu.statement) && !complementaryRanges(old.statement, nu.statement)) {
         // An exclusive rule ("only for internal staff", "stored only in eu-central-1") is broken by anyone else being let in, so the
         // scope guards in relate() must not clear it.
         const exclusive = before === 'RESTRICT' && /\bonly\s+(?:for|to|by|available|enabled|allowed|open)\b/i.test(old.statement);
-        return { relation: 'CONFLICT', strength: 0.95, floor: 0.7, bypassOnlyFor: exclusive, bypassAudience: exclusive, overlap,
+        return { relation: 'CONFLICT', strength: 0.95, floor: 0.7, bypassOnlyFor: exclusive, bypassAudience: exclusive, overlap, wording: true,
           reason: before === 'RESTRICT' ? 'Loosens a rule that an earlier decision set (it permits what that decision restricted).' : 'Restricts something that an earlier decision allowed.' };
       }
     }
@@ -258,7 +267,7 @@ function relateCore(nu, old, sim = 0) {
   // Same choice, same stance: a re-decision / duplicate (useful to link, not flag).
   hit = anySame(nChosen, oChosen) || anySame(nRej, oRej);
   if (hit && nu.polarity === old.polarity) {
-    return { relation: 'DUPLICATE', strength: 0.5, overlap, reason: `Restates the decision on "${hit[0]}".` };
+    return { relation: 'DUPLICATE', settled: hit.some((o) => KNOWN_OPTIONS.has(o) && !CADENCE.has(o)), strength: 0.5, overlap, reason: `Restates the decision on "${hit[0]}".` };
   }
 
   if (overlap >= 0.25) return { relation: 'RELATED', strength: 0.3, overlap, reason: 'Covers the same topic.' };
@@ -290,6 +299,8 @@ export function relate(nu, old, { sim = 0 } = {}) {
   const oldTerms = new Set([...(old.subjectTerms || []), ...terms(old.statement)]);
   const hit = (list, set) => (list || []).filter((t) => set.has(t));
 
+  if (otherTeam(old.statement, nu.statement)) return { relation: 'RELATED', settled: true, strength: 0.2, overlap: 0, reason: 'The earlier decision was made for another team.' };
+
   // Dependencies: ruling out something an earlier decision depends on (or depending on something it ruled out).
   const base = relateCore(nu, old, sim);
   const rule = anySame(heads(nu.rejected), heads(old.facets?.requires));
@@ -305,7 +316,7 @@ export function relate(nu, old, { sim = 0 } = {}) {
     // Settled by a rule, so the second reader is not asked: another thing, or well inside the limit.
     if (!base.settled && nu.statement && old.statement) {
       const fits = respectsLimit(old.statement, nu.statement);
-      if (fits || (sim < 0.85 && (otherThing(old.statement, nu.statement) || otherActor(old.statement, nu.statement, sim)))) return { ...base, relation: base.relation === 'NONE' ? 'NONE' : 'RELATED', settled: true, strength: 0.2, reason: fits || 'These are about different things.' };
+      if (fits || otherGroup(old.statement, nu.statement) || (sim < 0.85 && (otherThing(old.statement, nu.statement) || otherActor(old.statement, nu.statement, sim)))) return { ...base, relation: base.relation === 'NONE' ? 'NONE' : 'RELATED', settled: true, strength: 0.2, reason: fits || 'These are about different things.' };
     }
     return base;
   }
@@ -401,12 +412,13 @@ const rank = (f) => Math.max(f.score, f.opinion >= OPINION_MIN && !f.settled ? 0
 
 // ---------- the second reader (optional, see semantic/judge.js)
 /** How sure the trained judge must be before its opinion is shown. Chosen on the development sets, see eval/RESULTS.md. */
-export const OPINION_MIN = 0.93;
+export const OPINION_MIN = 0.94;
 /** A suspicion: too weak to warn anyone, worth showing to a person who asked. */
 export const SUSPICION_MIN = 0.6;
 export const isSuspicion = (f) => !f.flagged && opinionCounts(f, SUSPICION_MIN);
 /** How many decisions it reads per sentence, and per page: enough for the closest ones, bounded so a long page stays quick. */
-const OPEN_PER_STATEMENT = 3, OPEN_MAX = 200;
+export const OPEN_PER_STATEMENT = 4;
+const OPEN_MAX = 200;
 
 /** May the second reader's opinion on this finding be shown? Only where no rule fired and no rule cleared it. */
 export const opinionCounts = (f, min = OPINION_MIN) => !f.settled && !f.hedged
@@ -420,12 +432,12 @@ export const isStep = (text) => STEP.test(String(text || ''));
  * Pairs worth a second look: on the same topic by meaning, not flagged by a rule and not cleared by one.
  * @returns {{decision:string, statement:string, decisionId:string, sim:number}[]}
  */
-export function openPairs(newDecisions, index, { threshold = 0.45, semantic = null } = {}) {
+export function openPairs(newDecisions, index, { threshold = 0.45, semantic = null, minSim = READER_MIN_SIM, perStatement = OPEN_PER_STATEMENT } = {}) {
   const out = [];
   for (const nu of newDecisions) {
     if (nu.hedged || isStep(nu.statement)) continue;
-    out.push(...judgeAll([nu], index, { threshold, semantic, all: true }).filter((f) => !f.flagged && !f.settled && (f.similarity || 0) >= SEMANTIC_MIN_SIM)
-      .sort((a, b) => b.similarity - a.similarity).slice(0, OPEN_PER_STATEMENT)
+    out.push(...judgeAll([nu], index, { threshold, semantic, all: true }).filter((f) => !f.flagged && !f.settled && (f.similarity || 0) >= minSim)
+      .sort((a, b) => b.similarity - a.similarity).slice(0, perStatement)
       .map((f) => ({ decision: f.existingStatement, statement: f.newStatement, decisionId: f.decisionId, sim: f.similarity })));
   }
   return out.sort((a, b) => b.sim - a.sim).slice(0, OPEN_MAX);
@@ -448,7 +460,8 @@ function judgeAll(newDecisions, index, { threshold = 0.45, excludeIds = new Set(
       const old = c.decision;
       if (old.status && old.status !== 'ACTIVE') continue;
       if (!inForce(old.facets)) continue; // expired: it no longer binds anyone
-      const sim = sims?.get(c.id) || 0;
+      const near = sims?.get(c.id) || 0;
+      const sim = near >= SEMANTIC_MIN_SIM ? near : 0; // the rules only ever see what is clearly the same topic
       const rel = relate(nu, old, { sim });
       const relevance = Math.max(Math.min(1, c.score / top) * 0.5 + Math.min(1, rel.overlap * 2) * 0.5, semanticRelevance(sim));
       const score = rel.strength * (0.55 + 0.45 * Math.max(relevance, rel.floor || 0)) * Math.sqrt((nu.confidence ?? 0.7) * (old.confidence ?? 0.7));
@@ -467,8 +480,10 @@ function judgeAll(newDecisions, index, { threshold = 0.45, excludeIds = new Set(
         newStatement: nu.statement,
         existingStatement: old.statement,
         existing: old,
-        similarity: sim || undefined,
-        settled: rel.settled || rel.relation === 'DUPLICATE' ? true : undefined,
+        similarity: near || undefined,
+        settled: rel.settled ? true : undefined,
+        // Rests on matching wording (an amount, a permission), not on a named tool or day: the second reader may veto it.
+        wording: rel.wording || undefined,
         opinion,
       });
     }

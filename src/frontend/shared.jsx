@@ -212,10 +212,11 @@ export function DecisionList({ decisions }) {
   return (
     <Stack space="space.100">
       {decisions.map((d) => (
-        <Inline key={d.id} space="space.100" alignBlock="start">
-          <Lozenge appearance={d.source === 'native' ? 'success' : 'inprogress'}>{d.source === 'native' ? 'Decision' : 'Detected'}</Lozenge>
+        // the label goes below: next to a long sentence in the narrow Jira sidebar it was cut off
+        <Stack key={d.id}>
           <Text>{d.statement}</Text>
-        </Inline>
+          <Text size="small">{d.source === 'native' ? 'Confluence decision item' : 'Found in the text'}</Text>
+        </Stack>
       ))}
     </Stack>
   );

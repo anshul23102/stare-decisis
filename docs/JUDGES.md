@@ -3,11 +3,13 @@
 **Change a decision once, and every Confluence page and Jira ticket that repeats it follows.**
 
 **Watch first:** [the demo video, 3:48](https://www.youtube.com/watch?v=dVWnLXnZBFc)
-**You need:** an Atlassian Cloud site with Confluence, Jira and Rovo, and a site admin.
+**You need:** an Atlassian Cloud site with Confluence and Jira, and a site admin. It needs at least one Confluence space and one Jira project that is not a service desk.
+Rovo is only needed for the Rovo agent and the MCP tools.
 **Install:** [installation link](https://developer.atlassian.com/console/install/381760a4-be77-4c7b-97ba-4db29d17040d?signature=AYABeNAarBhbi2RNN0F1qAEamCwAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBQfXg1d%2FeK1ZR2hNBHn2qIAAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDF1IZhIqLPO1UW6C5QIBEIA77rN7tUJrJ9vOQ7K%2Fq97qeUCerMoaSTtDa7bStINErQDmrzt3E%2FVxcjvmV%2FhFbxyaEz%2FrHI9wFXnMjCgAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgENcxGqnt%2FeYJ2XgxYe3NHuAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMBgblo5hZvVkNLZ1eAgEQgDtqYAppa2LlQoRGh1Qs2vQ9BbHcpW2hlchHOtef4lOUpIsQacv4yrOxL29Xe8JigyrgR%2BEb4cUWxutmdwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAWi7n6KbaZZN9l8gzSw9U4YAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAz9gx65aSgNnj%2FAXDACARCAOwkMhgJ%2BNxBOeuhruQgoepjy97sx1y1h%2Ff2BdFBLIaIGVF%2FAVJk5dKc51CcLJ7VfJDTmOZld8waC8JEPAgAAAAAMAAAQAAAAAAAAAAAAAAAAACorGFXPecF5mn6qg4Xyvpb%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADLHB%2FjJ5%2F6TKy80vSOouhJBHwF1wJAU4i%2F5fhGUn2hNsjXjfK%2FCBIp48QF%2FJ3uDc6fPAThTR1Y3P8LRlNw4RUyNV2g%3D&product=confluence&product=jira). Choose Confluence and Jira on the same site.
 **Category:** Apps for Business Teams. **App ID:** `381760a4-be77-4c7b-97ba-4db29d17040d`
 
-> After installing, the app scans your site in the background, about two pages a second. You do not have to wait: start with step 1.
+> After installing, the app scans your site in the background, about two pages a second. You do not have to wait for the scan: start with step 1.
+> The very first open sets up the app's database, which can take a few minutes. If the page asks you to reload, do. If Atlassian asks you to allow access, accept.
 
 ## The main journey (five minutes)
 
@@ -34,7 +36,7 @@
 Nothing above is a fixed path. Create a Jira ticket in any project that is not a service desk, with a sentence of your own that breaks one of the sample rules, for example
 `We will give Hooli a 40% discount because they are a new customer.` or `Enterprise trials will run for six weeks.`
 
-In about ten seconds (longer the first time) the app leaves **one comment on the ticket**, for its reporter: *"This ticket says something different from a decision that was already made. Which one is
+Within about 20 seconds (longer the first time) the app leaves **one comment on the ticket**, for its reporter: *"This ticket says something different from a decision that was already made. Which one is
 right?"* Nobody had to open a chat or a dashboard. Settle it from *Stare Decisis* in the ticket's right-hand sidebar (it starts collapsed), and the comment changes to *"Settled"*.
 
 ## More to try

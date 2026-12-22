@@ -2,10 +2,11 @@
   "name": "stare-decisis",
   "version": "1.0.0",
   "private": true,
-  "description": "Stare Decisis: decision memory and guardrails for Confluence and Jira (Codegeist 2026)",
+  "description": "Change a decision once, and every Confluence page and Jira ticket that repeats it follows. Atlassian Forge app, Codegeist 2026.",
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test test/*.test.js",
+    "eval": "node --no-warnings eval/change.mjs && node --no-warnings eval/exams.mjs 10 && node --no-warnings eval/semantic-heldout.mjs && node --no-warnings eval/metamorphic.js",
     "lint": "forge lint"
   },
   "dependencies": {
@@ -23,5 +24,8 @@
   },
   "overrides": {
     "prosemirror-view": "^1.42.3"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

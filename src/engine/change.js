@@ -11,7 +11,7 @@
 import { extractFromSentence } from './extract.js';
 import { findConflicts, LedgerIndex } from './conflict.js';
 import { quantitiesDiffer, KNOWN_OPTIONS } from './text.js';
-import { suggestFix, optionSpans, amountSpans, applyEdits, likeThis, REPORTS_PAST, ANY_CHANGE } from './fix.js';
+import { suggestFix, optionSpans, amountSpans, applyEdits, likeThis, withArticle, REPORTS_PAST, ANY_CHANGE } from './fix.js';
 
 const DAYS = /\b(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day(s?)\b/gi;
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -85,7 +85,7 @@ const tellsAStory = (text) => ANY_CHANGE.test(text) || /\bfrom\b[^.;]*\bto\b/i.t
 export function updateFor(text, oldD, newD, { change = changeOf(oldD.statement, newD.statement), sim = 0 } = {}) {
   const st = parse(text);
   if (!st) return null;
-  const edits = change ? change.spans(text) : [];
+  const edits = change ? change.spans(text).map((e) => withArticle(text, e)) : [];
   const flags = { checkReason: /\b(?:because|since|due\s+to|so\s+that|as\s+it)\b/i.test(text), checkApproval: /\b(?:approved|agreed|signed\s+off|confirmed|voted)\b/i.test(text) };
   if (edits.length) {
     const after = applyEdits(text, edits);

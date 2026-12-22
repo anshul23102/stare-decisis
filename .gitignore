@@ -1,9 +1,5 @@
 node_modules/
 .idea/
-
+.DS_Store
 /.forge/
-
 out/
-assets/*.onnx
-!assets/judge_quantized.onnx
-assets/*.wasm

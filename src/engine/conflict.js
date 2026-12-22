@@ -476,7 +476,7 @@ function judgeAll(newDecisions, index, { threshold = 0.45, excludeIds = new Set(
         toReader: nu.toReader || undefined,
         flagged: !nu.hedged && !nu.toReader && FLAG_RELATIONS.has(rel.relation) && score >= bar(nu.source === 'statement', threshold, sim),
         score: Math.round(score * 100) / 100,
-        reason: rel.reason.replace(/"([^"\s]+)"/g, (_, key) => spelled(key, nu.statement, old.statement)),
+        reason: rel.reason.replace(/"([^"\s]+)"/g, (_, key) => { const name = spelled(key, nu.statement, old.statement); return /^[a-z]+ (?:database|store|warehouse|queue)$/.test(name) ? `a ${name}` : name; }),
         newStatement: nu.statement,
         existingStatement: old.statement,
         existing: old,

@@ -1,4 +1,4 @@
-// Shared UI Kit pieces for the Confluence byline popup, the Jira issue panel and the ledger page.
+// Shared UI Kit pieces for the Confluence byline popup, the Jira sidebar and the ledger page.
 // UI Kit renders natively with Atlassian Design System components, so the app looks like Jira/Confluence.
 
 import React, { useEffect, useState } from 'react';
@@ -243,7 +243,7 @@ export function Answered({ answer, onUndone }) {
   );
 }
 
-/** Full view used by both the byline popup and the issue panel. */
+/** Full view used by both the byline popup and the Jira sidebar. */
 export function ContainerView() {
   const [state, setState] = useState({ loading: true });
   const load = async () => {

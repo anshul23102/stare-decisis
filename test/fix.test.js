@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { suggestFix, applyToAdf, applyToText, reverseEdits } from '../src/engine/fix.js';
+import { suggestFix, applyEdits, applyToAdf, applyToText, reverseEdits, withArticle } from '../src/engine/fix.js';
 import { extractFromSentence } from '../src/engine/extract.js';
 import { adf } from '../src/engine/adf.js';
 
@@ -87,4 +87,22 @@ test('nothing changes when the sentence was edited, is in code, or the words are
 
 test('a fix names the two bare values, also when the sentence has to be reworded', () => {
   assert.deepEqual(suggestFix('Sales leadership approved this: Enterprise trials will be extended to 30 days starting next month', D(TRIAL)).values, { from: '30 days', to: '14 days' });
+});
+
+test('the article in front of a swapped value fits the new value', () => {
+  const db = 'We will use PostgreSQL over MongoDB for the billing service';
+  assert.equal(fix('Customer invoices will be stored in a document database', db), 'Customer invoices will be stored in PostgreSQL');
+  assert.equal(withArticle('Set up an Azure AD tenant', { start: 10, end: 18, to: 'Okta' }).to, 'Okta');
+  const swap = (t, from, to) => { const start = t.indexOf(from); return applyEdits(t, [withArticle(t, { start, end: start + from.length, to })]); };
+  assert.equal(swap('Set up a MongoDB cluster for billing', 'MongoDB', 'Oracle'), 'Set up an Oracle cluster for billing');
+  assert.equal(swap('Acme gets a 14-day trial', '14-day', '8-day'), 'Acme gets an 8-day trial');
+  assert.equal(swap('Acme gets an 8-day trial', '8-day', '30-day'), 'Acme gets a 30-day trial');
+  assert.equal(swap('Acme gets a 14-day trial', '14-day', '110-day'), 'Acme gets a 110-day trial');
+  assert.equal(swap('An 11-day trial is offered', '11-day', '14-day'), 'A 14-day trial is offered');
+  assert.equal(swap('Every trial lasts 14 days', '14 days', '8 days'), 'Every trial lasts 8 days');
+});
+
+test('a reworded article is put back exactly by undo', () => {
+  const s = 'Customer invoices will be stored in a document database', f = suggestFix(s, D('We will use PostgreSQL over MongoDB for the billing service'));
+  assert.equal(applyEdits(f.after, reverseEdits(s, f.edits)), s);
 });

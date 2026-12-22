@@ -12,14 +12,6 @@ modules:
       dynamicProperties:
         function: byline-props
       viewportSize: large
-  jira:issuePanel:
-    - key: precedent-issue-panel
-      resource: issue
-      render: native
-      resolver:
-        function: resolver
-      title: Stare Decisis
-      icon: resource:icons;stare-decisis.svg
   jira:issueContext:
     - key: precedent-issue-context
       resource: issue
@@ -284,7 +276,7 @@ modules:
       name: No open decision conflicts (Stare Decisis)
       description: Blocks the transition while Stare Decisis reports an unacknowledged conflict between this work item and an earlier decision.
       expression: "issue.properties['stare-decisis-status'] == null || issue.properties['stare-decisis-status'].open == 0"
-      errorMessage: "This work item contradicts an earlier decision. Open the Stare Decisis panel and acknowledge the conflict, or mark the old decision superseded, then try again."
+      errorMessage: "This work item contradicts an earlier decision. Open Stare Decisis in the sidebar, say which one is right, then try again."
       evaluationContext: app
   scheduledTrigger:
     - key: precedent-hourly

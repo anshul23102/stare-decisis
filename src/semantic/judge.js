@@ -52,9 +52,10 @@ export async function secondOpinions(open, opts) {
 
 /** The counterfactual question: which sentences agreed with the old decision and contradict the new one? */
 export const FOLLOWS_NEW_MIN = 0.9, FOLLOWS_OLD_MAX = 0.3;
-const FOLLOWS_MAX = 40;
+// Best candidates first, and only the closest: in eval/change-unseen.json every sentence it finds is the nearest one, and a person is waiting.
+const FOLLOWS_MAX = 12;
 /** @returns {Promise<number[]>} indexes into `statements` (best candidates first, a bounded number is read) */
-export async function followsOldOnly(statements, oldText, newText, { budgetMs = 6000, newMin = FOLLOWS_NEW_MIN, oldMax = FOLLOWS_OLD_MAX } = {}) {
+export async function followsOldOnly(statements, oldText, newText, { budgetMs = 5000, newMin = FOLLOWS_NEW_MIN, oldMax = FOLLOWS_OLD_MAX } = {}) {
   const some = statements.slice(0, FOLLOWS_MAX), half = budgetMs / 2;
   const now = await judgePairs(some.map((statement) => ({ decision: newText, statement })), { budgetMs: half });
   if (!now) return [];

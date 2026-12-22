@@ -72,7 +72,8 @@ test('agent actions and MCP tools are real actions, and every action is exposed 
 test('every resource path exists', () => {
   const paths = [...manifest.matchAll(/^\s+path: (\S+)/gm)].map((m) => m[1]);
   assert.ok(paths.length >= 5);
-  for (const p of paths) assert.ok(existsSync(p), `resource path missing: ${p}`);
+  // `out` is what `npm run build` makes, so a fresh clone does not have it yet
+  for (const p of paths.filter((x) => x !== 'out')) assert.ok(existsSync(p), `resource path missing: ${p}`);
 });
 
 test('manifest keys stay within Forge limits', () => {

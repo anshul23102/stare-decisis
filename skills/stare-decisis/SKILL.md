@@ -33,9 +33,11 @@ Use it **before** you:
 2. **Read the verdict.**
    - `CONFLICTS_WITH_EXISTING_DECISIONS`: **stop.** Tell the person what you were about to do, quote the earlier decision,
      give its source link, date and owner, and ask whether to change the plan or supersede the decision. Do not proceed.
-   - `NO_CONFLICT_FOUND`: the rules found nothing. That is not proof. Do step 3 for anything that matters.
+   - `MAY_CONFLICT_READ_BOTH_SIDES`: no fixed rule applies, but a small model thinks the two sentences contradict each other. Read
+     both, say what you think, and ask before you go on if you agree.
+   - `NO_CONFLICT_FOUND`: nothing was found. That is not proof. Do step 3 for anything that matters.
 3. **Look wider.** Call `search-decisions` on the one or two main topics, or `decision-brief` for "where do we stand on X".
-   The check is rule-based and quiet by design, so compare the results yourself and say so when you spot a clash it
+   The check is quiet by design, so compare the results yourself and say so when you spot a clash it
    missed. Label that as your own assessment.
 4. **Understand consequences.** `impact-of-decision` lists pages and tickets that still rely on what a decision ruled out.
    `list-open-conflicts` shows what already disagrees across the site.

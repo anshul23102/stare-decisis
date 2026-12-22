@@ -279,7 +279,8 @@ function Ledger() {
       setLoadError(null); setData(r); setExtra({ rows: r.decisions, more: r.more });
     } catch (e) { if (n === asked.current) setLoadError(String(e?.message || e)); }
   };
-  useEffect(() => { load(); }, []);
+  // The models load once the page is filled, so the first preview or check does not have to wait for them.
+  useEffect(() => { load().then(() => call('warmUp')).catch(() => {}); }, []);
   // search as you type, a moment after the last key
   const typed = useRef(false);
   useEffect(() => {
@@ -315,10 +316,10 @@ function Ledger() {
     }
   };
 
-  const rescanAll = async () => { setRescan('starting'); await call('rescanAll'); setRescan('started'); };
+  const rescanAll = async () => { setRescan('starting'); const r = await call('rescanAll'); setRescan(r?.already ? 'already' : 'started'); };
   // While a re-scan runs, the numbers and the list refresh by themselves for ten minutes.
   useEffect(() => {
-    if (rescan !== 'started') return undefined;
+    if (rescan !== 'started' && rescan !== 'already') return undefined;
     let n = 0;
     const t = setInterval(() => { if (++n > 20) { clearInterval(t); setRescan(null); return; } load(); setInboxKey((k) => k + 1); }, 30000);
     return () => clearInterval(t);
@@ -384,8 +385,8 @@ function Ledger() {
       </Inline>
 
       {problem}
-      {rescan === 'started' ? (
-        <SectionMessage appearance="information" title="Re-scan started">
+      {rescan === 'started' || rescan === 'already' ? (
+        <SectionMessage appearance="information" title={rescan === 'already' ? 'A re-scan started a moment ago' : 'Re-scan started'}>
           <Text>Every page and work item is being re-checked in the background (about two per second). This page refreshes by itself; you can also leave it.</Text>
         </SectionMessage>
       ) : null}
@@ -467,7 +468,7 @@ function Ledger() {
                       {sample.removing ? 'Removing…' : sample.confirm ? `Click again to remove ${sample.count} sample items` : 'Remove sample content'}
                     </Button>
                   ) : null}
-                  <Button appearance="subtle" onClick={rescanAll} isDisabled={rescan !== null}>{rescan === 'started' ? 'Re-scan started' : rescan ? 'Starting…' : 'Re-scan site'}</Button>
+                  <Button appearance="subtle" onClick={rescanAll} isDisabled={rescan !== null}>{rescan === 'started' || rescan === 'already' ? 'Re-scan started' : rescan ? 'Starting…' : 'Re-scan site'}</Button>
                   <Button appearance="subtle" onClick={exportMd} isDisabled={!!exp?.busy}>{exp?.busy ? 'Preparing…' : 'Export as Markdown'}</Button>
                 </Inline>
               </Stack>
@@ -490,7 +491,8 @@ function Ledger() {
               <Text><Strong>3. It asks one question: which one is right?</Strong> <Strong>The earlier decision:</Strong> see the corrected sentence and apply it. <Strong>The newer one:</Strong> change the decision, and see every other page and work item that still says the old thing, each with its exact new wording. Tick, apply, undo if needed. Sentences that report what already happened are left alone.</Text>
               <Text><Strong>4. It works where you work.</Strong> Ask the Stare Decisis agent in Rovo, or connect a coding agent through MCP: “What if we changed trials to 30 days?” In Jira, a workflow rule can stop a work item from moving on while a conflict is open.</Text>
               <Text><Strong>Meaning, not just words.</Strong> A small language model inside the app finds sentences about the same thing in different words. Rules then decide whether they really disagree, and keep different plans, teams, regions and exceptions apart. <Strong>Why?</Strong> on any conflict shows each step.</Text>
-              <Text size="small">Nothing leaves Atlassian: detection runs on Forge using deterministic rules plus the bundled model, with no calls to outside services and nothing trained on your data. Chat answers use Rovo.</Text>
+              <Text><Strong>A second reader, when you ask.</Strong> When you check a text yourself or ask the agent, a second small model that we trained for this app reads what the rules left open. It only ever says “May contradict”: you decide, and it never edits.</Text>
+              <Text size="small">Nothing leaves Atlassian: detection runs on Forge using fixed rules and two small bundled models, with no calls to outside services and nothing trained on your data. Chat answers use Rovo.</Text>
             </Stack>
           </Box>
         </TabPanel>

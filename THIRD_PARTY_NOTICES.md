@@ -1,23 +1,24 @@
 # Third-party notices
 
-Stare Decisis bundles two open-source components. Both ship inside the app package so nothing is fetched at run time.
+Stare Decisis bundles three open-source components. They are in this repository and inside the app package, so nothing is downloaded at run time.
+The full licence texts are in [`LICENSES/`](LICENSES/).
 
-## all-MiniLM-L6-v2 (sentence embedding model)
+| Component | Used for | Files | Licence |
+|---|---|---|---|
+| **all-MiniLM-L6-v2**, by the Sentence-Transformers project, based on Microsoft's MiniLM | Finding sentences about the same thing in different words | `assets/model_quantized.onnx` (published 8-bit ONNX conversion, unchanged), `assets/vocab.json` | [Apache 2.0](LICENSES/all-MiniLM-L6-v2.Apache-2.0.txt) |
+| **bge-small-en**, by the Beijing Academy of Artificial Intelligence (FlagEmbedding) | Starting point of our second reader, `assets/judge_quantized.onnx`. **Changed by us:** turned into a cross-encoder, trained further, and converted to 8 bits ([`training/`](training/README.md)) | `assets/judge_quantized.onnx` | [MIT](LICENSES/bge-small-en.MIT.txt) |
+| **ONNX Runtime Web**, by Microsoft Corporation and contributors | Running both models inside the Forge function | `assets/ort.wasm.min.mjs`, `assets/ort-wasm-simd-threaded.mjs`, `assets/ort-wasm-simd-threaded.wasm` | [MIT](LICENSES/onnxruntime.MIT.txt) |
 
-- Used for: finding restatements of a decision that share no keywords with it. Files: `assets/model_quantized.onnx` (8-bit quantized ONNX export) and `assets/vocab.json` (its WordPiece vocabulary).
-- Author: the Sentence-Transformers project (UKP Lab / Hugging Face), based on Microsoft's MiniLM.
-- License: Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
-- Changes: none to the weights beyond the published 8-bit quantized ONNX conversion. Product names are masked in the text before embedding (our code, `src/semantic/mask.js`).
+## Training data of the second reader
 
-- Derived work: `assets/judge_quantized.onnx`, the second reader, starts from these weights and was trained further by us (see `training/`).
+- [MultiNLI](https://cims.nyu.edu/~sbowman/multinli/) (Williams, Nangia and Bowman, 2018), a public set of sentence pairs labelled by people. Most of it is
+  under the OANC's permissive licence; parts of the fiction section are under CC BY 3.0 and CC BY-SA 3.0. The data itself is not included here.
+- Even-numbered [Python Enhancement Proposals](https://github.com/python/peps) (public domain).
+- Business rules we wrote with the help of Claude, an AI assistant ([`training/`](training/README.md)).
 
-## ONNX Runtime Web (WebAssembly runtime)
-
-- Used for: running the model above inside the Forge function. Files: `assets/ort.wasm.min.mjs`, `assets/ort-wasm-simd-threaded.mjs`, `assets/ort-wasm-simd-threaded.wasm`.
-- Author: Microsoft Corporation and contributors.
-- License: MIT License, https://github.com/microsoft/onnxruntime/blob/main/LICENSE
-- Copyright (c) Microsoft Corporation.
+No customer data was used.
 
 ## Everything else
 
-The engine, the Forge app, the evaluation scripts and the documentation in this repository are original work written for Codegeist 2026. npm dependencies are listed in `package.json` and are used under their own licenses.
+The engine, the Forge app, the evaluations and the documentation are original work written for Codegeist 2026, with Claude (Anthropic) as a coding assistant.
+npm dependencies are listed in `package.json` and used under their own licences.

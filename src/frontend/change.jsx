@@ -103,7 +103,8 @@ export function ChangeButton({ decisionId, findingId, current, label = 'Change t
                       <TextArea defaultValue={text} onChange={(e) => { const v = e.target.value; setText(v); }} />
                       <Text size="small">{base.newer && !base.exact ? 'This is a starting point. Reword it so it says exactly what was decided.' : 'Change only what is different, so the app can tell what to look for.'}</Text>
                     </Stack>
-                    <Text size="small">Nothing changes yet. Next you see every page and work item that still says the old thing.</Text>
+                    {busy ? <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text size="small">Reading every page and work item that may repeat it…</Text></Inline>
+                      : <Text size="small">Nothing changes yet. Next you see every page and work item that still says the old thing.</Text>}
                   </>
                 ) : null}
 

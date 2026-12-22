@@ -36,6 +36,20 @@ export function amountSpans(text) {
 // "a 30-day trial" keeps its hyphen: "14 days" becomes "14-day"
 export const likeThis = (replacement, original) => (/\w-[a-z]/i.test(original) ? replacement.replace(/\s+/, '-').replace(/s$/, '') : replacement.replace(/^(\d+|\w+)-(\w+?)s?$/, (_, n, u) => (/^\d|^[a-z]+$/i.test(n) ? `${n} ${u}s` : `${n} ${u}`)));
 
+// "an 8-day trial" but "a 14-day trial"; "in a document database" but "in PostgreSQL"
+const VOWEL_START = /^(?:8|1[18](?!\d)|[aeio]|u(?!ni|s[aei]|ti))/i, ACRONYM = /^[A-Z]{2,}\b/;
+const NO_NOUN_NEXT = /^\s*(?:$|[.,;:!?)]|(?:for|in|on|to|with|and|or|but|by|from|as|at|of|because|since|so|instead|when|if|before|after|starting|until|unless|is|are|was|will|that|which)\b)/i;
+/** Widen an edit to the "a" or "an" in front of it when the new words need another one, or none. */
+export function withArticle(text, edit) {
+  const m = text.slice(0, edit.start).match(/\b(an?)\s+$/i);
+  if (!m || /^(?:an?|the)\s/i.test(edit.to)) return edit;
+  const at = m.index, named = optionSpans(edit.to);
+  if (named.length === 1 && named[0].start === 0 && named[0].end === edit.to.length && /^[A-Z]/.test(edit.to) && at > 0 && NO_NOUN_NEXT.test(text.slice(edit.end))) return { ...edit, start: at };
+  if (ACRONYM.test(edit.to)) return edit;
+  const right = VOWEL_START.test(edit.to) ? 'an' : 'a';
+  return right === m[1].toLowerCase() ? edit : { ...edit, start: at, to: `${m[1][0] === 'A' ? right[0].toUpperCase() + right.slice(1) : right} ${edit.to}` };
+}
+
 const DAY = /\b(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day(s?)\b/gi;
 
 function candidate(text, decision) {
@@ -141,8 +155,9 @@ export function suggestFix(statement, decision) {
   // "Sales approved this: trials will be extended": the part after the colon is what the sentence says
   if (REPORTS_PAST.test(text.replace(/^[^:]{1,60}:\s+/, ''))) return null;
   const found = candidate(text, decision);
-  const c = found && asNoChange(text, found);
-  if (!c) return null;
+  const plain = found && asNoChange(text, found);
+  if (!plain) return null;
+  const c = { ...plain, edits: plain.edits.map((e) => withArticle(text, e)) };
   const after = applyEdits(text, c.edits);
   if (after === text) return null;
   const nu = extractFromSentence(after, { native: true });

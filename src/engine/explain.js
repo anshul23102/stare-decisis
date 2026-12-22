@@ -1,6 +1,6 @@
 // Turns a finding into something a person can act on: how sure we are, why it matters, and what to do next.
 //
-// Pure and deterministic. The same words are used by the Confluence panel, the Jira panel, the ledger inbox,
+// Pure and deterministic. The same words are used by the Confluence popup, the Jira sidebar, the ledger inbox,
 // the Rovo agent and the MCP tools, so every surface gives the same advice.
 
 const DAY = 86400000;

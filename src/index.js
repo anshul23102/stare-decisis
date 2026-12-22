@@ -5,7 +5,7 @@
 //                                               ▼
 //                                     index consumer (900 s): fetch ADF → extract → reconcile → check → store
 //
-//   UI (byline popup, issue panel, ledger page) ──► resolvers (as the user, permission-filtered)
+//   UI (byline popup, Jira sidebar, ledger page) ──► resolvers (as the user, permission-filtered)
 //   Rovo agent / MCP tools ──► actions (GET reads; writes are two-step: propose → confirm, always audited)
 
 import Resolver from '@forge/resolver';
@@ -418,7 +418,7 @@ define('checkText', async ({ payload, context }) => {
   return { ...result, decisionsInForce: totals?.decisions?.ACTIVE ?? null };
 });
 
-/** Loads both models while the person is still typing, so the first check after a quiet period does not make them wait. */
+/** Loads both models as soon as the ledger or a check box is on screen, so the first check or preview after a quiet period does not make people wait. */
 define('warmUp', async () => {
   await Promise.all([embedTexts(['ready'], { budgetMs: 8000 }), judgePairs([{ decision: 'Doors are locked.', statement: 'Doors are never locked.' }])]).catch(() => null);
   return { ok: true };
@@ -544,6 +544,7 @@ define('getHealth', async ({ context }) => {
   const [health, model, stale] = await Promise.all([repo.health(), siteModel().catch(() => null), repo.staleDecisions(STALE_DAYS, 10)]);
   return {
     ...health,
+    errors: await filterVisible(context.accountId, health.errors), // a failed page may be one this person cannot open
     stale: { days: STALE_DAYS, items: await filterVisible(context.accountId, stale) },
     learning: model ? {
       labels: model.labels, real: model.real, valid: model.valid, needed: MIN_LABELS, summary: describe(model),
@@ -580,7 +581,12 @@ define('listScopes', async () => {
   return out;
 }, { db: false });
 
+const RESCAN_PAUSE_MS = 15 * 60 * 1000;
 define('rescanAll', async ({ context }) => {
+  // Anyone may ask for a re-scan, but a site only needs one at a time.
+  const last = await kvs.get('rescan:last').catch(() => null);
+  if (last && Date.now() - Number(last) < RESCAN_PAUSE_MS) return { started: true, already: true };
+  await kvs.set('rescan:last', Date.now(), { ttl: { unit: 'HOURS', value: 1 } });
   // Re-index every page and issue (rate-limited by the backfill consumer). Used after engine updates.
   await backfillQueue.push(backfillJobs(2, 5));
   await kvs.set(`backfill:started:v${INDEX_VERSION}`, { at: new Date().toISOString(), by: context.accountId });
@@ -649,7 +655,7 @@ async function actionCheckStatementImpl(payload, context) {
   const r = await checkFreeText(context.accountId, statement);
   return {
     verdict: r.findings.some((f) => f.flagged && f.relation !== 'POSSIBLE') ? 'CONFLICTS_WITH_EXISTING_DECISIONS' : r.findings.some((f) => f.flagged) ? 'MAY_CONFLICT_READ_BOTH_SIDES' : 'NO_CONFLICT_FOUND',
-    note: 'Fixed rules decide first. POSSIBLE findings and suspicions are the opinion of a small bundled model: read both sides before relying on them. For conflicts that need world knowledge, compare the statement with searchDecisions results yourself.',
+    note: 'Fixed rules decide first. POSSIBLE findings and suspicions are the opinion of a small bundled model: read both sides before relying on them. For conflicts that need world knowledge, compare the statement with search-decisions results yourself.',
     findings: r.findings.slice(0, 10).map((f) => ({ ...f, explanation: explainInWords({ ...f, decision: { decidedAt: f.existing?.decidedAt } }) })),
   };
 }
@@ -671,12 +677,15 @@ async function actionListOpenConflictsImpl(payload, context) {
   };
 }
 
+/** Counts given to an agent only include pages and work items this person can open. */
+const openFindingsYouSee = async (id, context) => filterVisible(context.accountId, await repo.findingsForDecision(id), (f) => f.container_key);
+
 async function actionGetDecisionImpl(payload, context) {
   const d = await repo.getDecision(String(payload?.decisionId || ''));
   if (!d) return { error: 'Decision not found' };
   const [visible] = await filterVisible(context.accountId, [d]);
   if (!visible) return { error: 'You do not have access to the source of this decision' };
-  const [history, findings] = await Promise.all([repo.auditFor(d.id, 10), repo.findingsForDecision(d.id)]);
+  const [history, findings] = await Promise.all([repo.auditFor(d.id, 10), openFindingsYouSee(d.id, context)]);
   return { decision: brief(d), openConflicts: findings.length, history: history.map((h) => ({ action: h.action, at: h.created_at, by: h.actor_account_id })) };
 }
 
@@ -693,7 +702,7 @@ async function actionDecisionBriefImpl(payload, context) {
   const cov = coverage(topic, visible);
   const conflicts = contestedPairs(visible.filter((d) => d.status === 'ACTIVE'));
   const stance = stanceOf(visible, { conflicts });
-  const open = stance.current ? (await repo.findingsForDecision(stance.current.id)).length : 0;
+  const open = stance.current ? (await openFindingsYouSee(stance.current.id, context)).length : 0;
   const timeline = [...visible].sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt))).slice(0, 12)
     .map((d) => ({ ...brief(d), status: d.status }));
   return {
@@ -718,7 +727,7 @@ async function actionImpactImpl(payload, context) {
   const [visible] = await filterVisible(context.accountId, [d]);
   if (!visible) return { error: 'You do not have access to the source of this decision' };
   const ruledOut = (d.rejected || []).map((o) => String(o).split(' ')[0]).filter(Boolean);
-  const flagged = (await repo.findingsForDecision(d.id)).length;
+  const flagged = (await openFindingsYouSee(d.id, context)).length;
   if (!ruledOut.length) return { decision: brief(d), flaggedAlready: flagged, atRisk: [], note: 'This decision does not rule anything out, so nothing is at risk of using a banned option.' };
   const cands = await repo.candidateStatements(ruledOut, { excludeContainerKey: d.containerKey, limit: 80 });
   const hits = cands.filter((st) => { const toks = new Set(terms(st.statement)); return ruledOut.some((o) => toks.has(o)); });

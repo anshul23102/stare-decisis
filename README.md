@@ -4,6 +4,8 @@
 
 **Change a decision once. Every Confluence page and Jira ticket that repeats it follows.**
 
+[![Tests](https://github.com/anshul23102/stare-decisis/actions/workflows/test.yml/badge.svg)](https://github.com/anshul23102/stare-decisis/actions/workflows/test.yml)
+
 > Atlassian Codegeist 2026 · Category: **Apps for Business Teams** · Built on Forge, eligible for **Runs on Atlassian** (no external services, no generative model inside)
 
 [Install it](https://developer.atlassian.com/console/install/381760a4-be77-4c7b-97ba-4db29d17040d?signature=AYABeNAarBhbi2RNN0F1qAEamCwAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBQfXg1d%2FeK1ZR2hNBHn2qIAAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDF1IZhIqLPO1UW6C5QIBEIA77rN7tUJrJ9vOQ7K%2Fq97qeUCerMoaSTtDa7bStINErQDmrzt3E%2FVxcjvmV%2FhFbxyaEz%2FrHI9wFXnMjCgAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgENcxGqnt%2FeYJ2XgxYe3NHuAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMBgblo5hZvVkNLZ1eAgEQgDtqYAppa2LlQoRGh1Qs2vQ9BbHcpW2hlchHOtef4lOUpIsQacv4yrOxL29Xe8JigyrgR%2BEb4cUWxutmdwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAWi7n6KbaZZN9l8gzSw9U4YAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAz9gx65aSgNnj%2FAXDACARCAOwkMhgJ%2BNxBOeuhruQgoepjy97sx1y1h%2Ff2BdFBLIaIGVF%2FAVJk5dKc51CcLJ7VfJDTmOZld8waC8JEPAgAAAAAMAAAQAAAAAAAAAAAAAAAAACorGFXPecF5mn6qg4Xyvpb%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADLHB%2FjJ5%2F6TKy80vSOouhJBHwF1wJAU4i%2F5fhGUn2hNsjXjfK%2FCBIp48QF%2FJ3uDc6fPAThTR1Y3P8LRlNw4RUyNV2g%3D&product=confluence&product=jira) · [Ten-minute guide for judges](docs/JUDGES.md) · [Evidence](eval/RESULTS.md)
@@ -23,7 +25,7 @@ This happens to business teams every week, with prices, response times, approval
 **1. It remembers.** It reads the decisions your teams already write in Confluence and Jira: decision items, "Decisions" sections,
 decision tables, and plain sentences. No new habit, no labels, no template.
 
-**2. It speaks up.** When a page or work item says something else, it tells you there: under the page title, in the Jira panel, and in one
+**2. It speaks up.** When a page or work item says something else, it tells you there: under the page title, in the Jira sidebar, and in one
 "Needs attention" list. It shows both sides and asks one question: **Which one is right?**
 
 ![The Needs attention list asks which one is right](docs/images/1-needs-attention.jpg)
@@ -61,9 +63,9 @@ guards for other plans, regions, audiences, exceptions and past events.
 | Other sentences wrongly touched | **0 of 19**, both times |
 | Conflicts in everyday wording, latest sealed exam, scored once, when somebody asks | 26 of 33 found, 6 false alarms in 81 (three harder ones just before it: 18 to 28 of 38 found, 3 to 7 false alarms) |
 | Background scan of our demo site, 642 pages and work items | the 5 planted conflicts, 0 false alarms (rules only) |
-| 15,154 sentences from 749 real design documents (Python PEPs) | **0** false warnings |
+| 15,294 sentences from 749 real design documents (Python PEPs), rules only | **0** false warnings |
 | Lifecycle of 748 real proposals (accepted, rejected, superseded...) | **748** read correctly |
-| Checking a sentence against 20,000 decisions | about 2 ms |
+| Checking a sentence against 20,000 decisions | about 1 ms on a laptop (rules only) |
 
 Except for the Python documents, we wrote the test sets ourselves. When the app is not sure, it says "a person should look at this" instead of editing.
 
@@ -76,7 +78,7 @@ Confluence and Jira events ─► queue ─► read the page or issue ─► ext
                                                                         │
                       find candidates (keywords + bundled meaning model) ─► rules decide ─► second reader reads what the rules left open
                                                                         │
-      page byline · Jira panel · ledger · workflow gate · Rovo agent · MCP  ◄─ filtered to what you may open
+      page byline · Jira sidebar · ledger · workflow gate · Rovo agent · MCP  ◄─ filtered to what you may open
 ```
 
 - **Rules decide first.** A small language model (all-MiniLM-L6-v2, 23 MB) runs *inside* the Forge app and connects sentences that
@@ -93,7 +95,7 @@ Confluence and Jira events ─► queue ─► read the page or issue ─► ext
 
 | Forge building block | Used for |
 |---|---|
-| `confluence:contentBylineItem`, `jira:issueContext`, `jira:issuePanel` | The warning where people work: under the page title, in the work item's sidebar, or in its main column |
+| `confluence:contentBylineItem`, `jira:issueContext` | The warning where people work: under the page title and in the work item's sidebar |
 | `confluence:contextMenu` | Select a sentence on a published page and choose **Check against decisions** |
 | `confluence:globalPage`, `confluence:globalSettings` | The ledger; sensitivity and excluded spaces |
 | `jira:workflowValidator` | Optional: hold a ticket until its conflict is settled |
@@ -127,16 +129,26 @@ An admin first turns the tools on ([how](docs/JUDGES.md#use-it-from-claude-code-
 
 ## Development
 
+Needs Node 24. Everything the app runs on, models included, is in this repository.
+
 ```bash
-source ../env.sh          # Node 24 and the Forge CLI
-npm install
-npm run build             # required before every deploy: bundles the code, model and runtime into out/
-npm test                  # 213 tests
-node eval/change.mjs      # the counterfactual test; other evaluations are listed in eval/RESULTS.md
-forge lint && forge deploy -e development
+npm ci
+npm test                  # unit tests
+npm run eval              # the main evaluations, under a minute
+npm run build             # bundles the code, both models and the runtime into out/; required before every deploy
 ```
 
-Our own model, `assets/judge_quantized.onnx`, is in the repository. It starts from [bge-small-en](https://huggingface.co/BAAI/bge-small-en) (MIT) and learned general reasoning from [MultiNLI](https://cims.nyu.edu/~sbowman/multinli/) (Williams, Nangia and Bowman, 2018). The meaning model and the runtime are not: copy them from the `all-MiniLM-L6-v2` model card and the `onnxruntime-web` package.
+To run it on your own site, install the [Forge CLI](https://developer.atlassian.com/platform/forge/getting-started/), then `forge register`,
+`forge deploy` and `forge install`.
+
+| Folder | What is in it |
+|---|---|
+| `src/engine/` | Extraction, conflict rules, the counterfactual test and the edits. Pure functions, no Forge calls |
+| `src/semantic/` | The two models: finding candidates, and the second reader |
+| `src/index.js`, `src/rollout.js`, `src/db/` | Resolvers, events, agent actions; changing a decision everywhere; Forge SQL |
+| `src/frontend/` | UI Kit screens |
+| `eval/`, `test/`, `training/` | Evidence, unit tests, and how the second reader was trained |
+
 The Marketplace edition for Confluence only is generated from this code by `tools/build-confluence-edition.py`.
 
 Bundled components are credited in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). See also [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md) and [TERMS.md](TERMS.md).

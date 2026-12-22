@@ -10,7 +10,8 @@
 
 ## The main journey (five minutes)
 
-1. **Load the sample.** Confluence → Apps → **Decision Ledger** → *Decisions* tab → **Add sample content** (at the bottom). In about a minute it
+1. **Load the sample.** Confluence → Apps → **Decision Ledger** → **Load sample decisions**. If your site already has decisions, that button is not there:
+   use *Decisions* tab → **Add sample content** at the bottom. In about a minute it
    creates **7 pages and 4 work items** in your first space and project, as you. They hold **14 decisions** and **5 conflicts**.
    Your own site's decisions are counted too.
 2. **Needs attention.** Find the card with *"Enterprise trials are capped at 14 days"* and *"...will be extended to 30 days"*.

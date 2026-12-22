@@ -31,10 +31,10 @@ if not target_manifest.exists():
 app_id = re.search(r'^\s*id: (ari:cloud:ecosystem::app/[\w-]+)', target_manifest.read_text(), re.M).group(1)
 
 # 1. code, tests, evaluation data and docs
-for name in ('src', 'resources', 'test', 'eval'):
+for name in ('src', 'resources', 'test', 'eval', 'LICENSES'):
     shutil.rmtree(out / name, ignore_errors=True)
     shutil.copytree(root / name, out / name, ignore=shutil.ignore_patterns('node_modules'))
-for name in ('package.json', 'package-lock.json', 'README.md', 'EVAL.md', 'PRIVACY.md', 'TERMS.md', 'SECURITY.md', '.gitignore', 'build.mjs'):
+for name in ('package.json', 'package-lock.json', 'README.md', 'THIRD_PARTY_NOTICES.md', 'PRIVACY.md', 'TERMS.md', 'SECURITY.md', '.gitignore', 'build.mjs'):
     if (root / name).exists():
         shutil.copy2(root / name, out / name)
 # the bundled embedding model and runtime (the app uses manual packaging; `npm run build` assembles ./out from these)
@@ -48,7 +48,6 @@ pkg = (out / 'package.json').read_text().replace('"name": "stare-decisis"', '"na
 # 2. manifest
 m = (root / 'manifest.yml').read_text()
 m = m.replace('ari:cloud:ecosystem::app/381760a4-be77-4c7b-97ba-4db29d17040d', app_id)
-m = re.sub(r'  jira:issuePanel:\n(?:    .*\n|\n)+?(?=  jira:issueContext:)', '', m)
 m = re.sub(r'  jira:issueContext:\n(?:    .*\n|\n)+?(?=  # Select a sentence)', '', m)
 m = m.replace('    - key: issue-props\n      handler: index.issueContextProperties\n', '')
 m = re.sub(r'  jira:workflowValidator:\n(?:    .*\n|      .*\n)+?(?=  scheduledTrigger:)', '', m)

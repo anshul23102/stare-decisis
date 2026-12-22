@@ -116,12 +116,16 @@ export const planRollout = (decisionId, text, context) => guarded(async () => {
   const { d } = got;
   const next = readNewDecision(d, text);
   if (next.error) return next;
-  const { items: all, hidden } = await findUpdates(d, next.decision, context.accountId);
-  const items = all.slice(0, MAX_ITEMS);
   const edit = wholeEdit(d.statement, next.decision.statement);
   const own = isManual(d.containerKey) ? null : { containerKey: d.containerKey, title: d.containerTitle, url: d.containerUrl, before: d.statement, edits: [edit] };
+  // The decision's page is read while the rest of the site is searched: a person is waiting for this preview.
+  const reading = own ? readContent(own.containerKey).then((content) => ({ content }), (error) => ({ error })) : null;
+  const { items: all, hidden } = await findUpdates(d, next.decision, context.accountId);
+  const items = all.slice(0, MAX_ITEMS);
   if (own) {
-    const c = changeSentence(await readContent(own.containerKey), own.before, own.edits);
+    const read = await reading;
+    if (read.error) throw read.error;
+    const c = changeSentence(read.content, own.before, own.edits);
     if (c.count !== 1) return { error: `The decision itself could not be changed on “${own.title}”. ${whyNot(c.count)}`, url: own.url };
   }
   await precheck(items);

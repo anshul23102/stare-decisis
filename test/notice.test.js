@@ -13,7 +13,7 @@ const STUBS = {
   '../settings.js': stub(`export const getSettings = async () => ({ comments: w.on });`),
 };
 registerHooks({ resolve: (s, c, n) => (STUBS[s] && /ingest\/notice\.js/.test(c.parentURL || '') ? { url: STUBS[s], shortCircuit: true, format: 'module' } : n(s, c)) });
-const { headsUp, syncNotice } = await import('../src/ingest/notice.js');
+const { headsUp, isNews, syncNotice, NEW_FOR_MS } = await import('../src/ingest/notice.js');
 
 const ticket = { product: 'jira', issueKey: 'ABC-1', containerKey: 'jira:issue:ABC-1', ownerAccountId: 'ann' };
 const firm = { state: 'OPEN', relation: 'CONFLICT', score: 0.7, came_first: 0, statement: 'Trials run 30 days', decision_statement: 'SECRET: trials are capped at 14 days', decision_title: 'SECRET page' };
@@ -63,4 +63,15 @@ test('when Jira refuses, nothing is remembered, so a later edit can try again', 
   assert.equal(await headsUp(ticket), false);
   w.refuse = false;
   assert.equal(await headsUp(ticket), true);
+});
+
+test('a new ticket opened at once, so that the panel read it first, still gets its comment; an old one does not', () => {
+  const now = 1_800_000_000_000, fresh = { ...ticket, createdMs: now - 5000 }, old = { ...ticket, createdMs: now - NEW_FOR_MS - 1 };
+  assert.equal(isNews(fresh, { live: true, unchanged: true }, now), true, 'the panel stored it a moment ago');
+  assert.equal(isNews(fresh, { live: true, knewAlready: true }, now), true, 'the panel is storing it right now');
+  assert.equal(isNews(old, { live: true, unchanged: true }, now), false);
+  assert.equal(isNews(old, { live: true, knewAlready: true }, now), false);
+  assert.equal(isNews(old, { live: true }, now), true, 'an edit that brings a new conflict');
+  assert.equal(isNews(fresh, { live: false }, now), false, 'never during a site scan');
+  assert.equal(isNews({ ...fresh, product: 'confluence' }, { live: true }, now), false);
 });

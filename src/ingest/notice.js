@@ -16,6 +16,19 @@ const keyFor = (issueKey) => `notice:${issueKey}`;
 /** "Probably a real conflict" or better. */
 export const MIN_SCORE = 0.55;
 
+/** How long a ticket counts as just written. */
+export const NEW_FOR_MS = 10 * 60 * 1000;
+/**
+ * Is this the moment to tell somebody? Only while a person is working on the ticket (`live`), and only when the conflict is new.
+ * A ticket opened right after it was created is read by the panel first, so the background job finds the conflict already
+ * stored, or the text unchanged. On a ticket that is minutes old that is still news; on an older one it is not.
+ */
+export const isNews = (src, { live, unchanged = false, knewAlready = false }, now = Date.now()) => {
+  if (!live || src.product !== 'jira') return false;
+  const age = now - (src.createdMs || 0);
+  return age < NEW_FOR_MS || (!unchanged && !knewAlready);
+};
+
 const text = (t, strong) => ({ type: 'text', text: t, ...(strong ? { marks: [{ type: 'strong' }] } : {}) });
 const doc = (...content) => ({ type: 'doc', version: 1, content: [{ type: 'paragraph', content }] });
 const mention = (accountId) => (accountId ? [{ type: 'mention', attrs: { id: accountId } }, text(' ')] : []);

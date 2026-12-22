@@ -21,7 +21,7 @@ import {
   replaceContainerStatements, candidateStatements, upsertFindings, retractContainer, decisionsByIds, hasOpenFindings, openFindingCount,
 } from '../db/repo.js';
 import { refreshGateStatus } from './gate.js';
-import { headsUp, readNotice } from './notice.js';
+import { headsUp, isNews, readNotice } from './notice.js';
 import { selectForCheck } from './select.js';
 export { selectForCheck };
 import { ensureVectors, semanticCandidates, similarStatements, invalidateDecisionVectors } from '../semantic/index.js';
@@ -182,10 +182,12 @@ export async function indexContainer({ product, id, force = false, live = false 
     const mine = (await readNotice(src.issueKey))?.commentId;
     if (mine) src.comments = src.comments.filter((c) => c.id !== mine);
   }
+  const tell = () => headsUp(src).catch((e) => console.warn('comment skipped', String(e?.message || e).slice(0, 120)));
   const { decisions, statements, hashInput } = analyse(src);
   const contentHash = fingerprint(hashInput, settings);
   const prev = await getSource(src.containerKey);
   if (!force && prev && prev.content_hash === contentHash) {
+    if (isNews(src, { live, unchanged: true })) await tell();
     return { skipped: 'unchanged', containerKey: src.containerKey };
   }
 
@@ -213,7 +215,7 @@ export async function indexContainer({ product, id, force = false, live = false 
   const touched = fresh.length ? await reverseCheck(fresh, { excludeContainerKey: src.containerKey }) : [];
   await refreshGateStatus([src.containerKey, ...touched]);
   // Only for a person who is working on this ticket right now, and only when the conflict is new.
-  if (live && !knewAlready) await headsUp(src).catch((e) => console.warn('comment skipped', String(e?.message || e).slice(0, 120)));
+  if (isNews(src, { live, knewAlready: knewAlready > 0 })) await tell();
   await putSource(src.containerKey, {
     contentHash, versionNumber: src.versionNumber, decisionCount: reconciled.decisions.length, findingCount: findings.length,
   });

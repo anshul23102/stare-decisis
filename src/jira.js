@@ -83,6 +83,7 @@ export async function fetchJiraIssue(issueIdOrKey) {
     ownerAccountId: issue.fields?.reporter?.accountId || null,
     decidedAt: utcSql(issue.fields?.updated) || null,
     versionNumber: null,
+    createdMs: Date.parse(issue.fields?.created) || 0,
     // Never comment where a customer reads along (service desks), or on work that is finished.
     quiet: CUSTOMER_FACING.has(issue.fields?.project?.projectTypeKey) || issue.fields?.status?.statusCategory?.key === 'done',
     summary: issue.fields?.summary || '',

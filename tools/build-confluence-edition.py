@@ -34,7 +34,7 @@ app_id = re.search(r'^\s*id: (ari:cloud:ecosystem::app/[\w-]+)', target_manifest
 for name in ('src', 'resources', 'test', 'eval', 'LICENSES'):
     shutil.rmtree(out / name, ignore_errors=True)
     shutil.copytree(root / name, out / name, ignore=shutil.ignore_patterns('node_modules'))
-for name in ('package.json', 'package-lock.json', 'README.md', 'THIRD_PARTY_NOTICES.md', 'PRIVACY.md', 'TERMS.md', 'SECURITY.md', '.gitignore', 'build.mjs'):
+for name in ('package.json', 'package-lock.json', 'README.md', 'THIRD_PARTY_NOTICES.md', 'LICENSE', 'PRIVACY.md', 'TERMS.md', 'SECURITY.md', '.gitignore', 'build.mjs'):
     if (root / name).exists():
         shutil.copy2(root / name, out / name)
 # the bundled embedding model and runtime (the app uses manual packaging; `npm run build` assembles ./out from these)

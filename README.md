@@ -151,4 +151,4 @@ To run it on your own site, install the [Forge CLI](https://developer.atlassian.
 
 The Marketplace edition for Confluence only is generated from this code by `tools/build-confluence-edition.py`.
 
-Bundled components are credited in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). See also [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md) and [TERMS.md](TERMS.md).
+Released under the [MIT licence](LICENSE). Bundled components keep their own licences, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). See also [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md) and [TERMS.md](TERMS.md).

@@ -54,6 +54,12 @@ We wrote both exams ourselves. Unseen 4 was studied afterwards, so its later sco
 On 2,674 sentences from real documents (odd-numbered PEPs; training used only even ones) the second reader raised **0** warnings
 (`node eval/stress-judge.mjs 0.34`).
 
+**Where it failed: watching a whole site by itself.** The first live version also let it speak during background scans. On our demo site
+(642 pages and work items, mostly Atlassian's own sample help-centre content) the rules found the 5 planted conflicts and nothing else. The second reader
+added 63 findings. We read 20 of them: nearly all were wrong ("Log in to your Tally account" against "We do not offer joint accounts"). A few false alarms per hundred
+hand-picked pairs become dozens when thousands of ordinary sentences are read, and the PEP test above did not show it. So background scans now use the rules only,
+and the second reader speaks when somebody asks: *Check a draft*, Rovo, or an MCP client. An admin can turn it on for scans with "Broad". It also skips steps of a guide.
+
 **Where it does not help much:** sentences that follow a decision in completely different words, when that decision is changed
 (`node eval/change-meaning.mjs`). Rules point out 1 of 13, both together 3 of 13, with 0 of 24 others wrongly shown. These are only listed for a person, never edited.
 

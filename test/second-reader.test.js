@@ -85,3 +85,16 @@ test('a rule told to the reader is checked, a how-to step is not, and rules alon
   assert.ok(opinionCounts(f), 'a rule fired and the second reader leans the same way');
   assert.ok(!opinionCounts({ ...f, opinion: 0.2 }));
 });
+
+test('background scans stay with the rules unless an admin chose Broad; a person who asks gets the second reader', async () => {
+  const { readerMaySpeak } = await import('../src/settings.js');
+  const may = (sensitivity, background) => readerMaySpeak({ sensitivity }, { background });
+  assert.deepEqual([may('strict', false), may('balanced', false), may('broad', false)], [false, true, true]);
+  assert.deepEqual([may('strict', true), may('balanced', true), may('broad', true)], [false, false, true]);
+});
+
+test('steps of a guide are not read as contradictions', async () => {
+  const { isStep } = await import('../src/engine/conflict.js');
+  for (const t of ['Log in to your account', 'Sign up for a business account', 'Confirm the details and select Accept and pay', 'At the payment step, choose the balance', 'For any other currency you can hold:']) assert.ok(isStep(t), t);
+  for (const t of ['Enterprise trials have no end date', 'Customers can order the honey online', 'We can return card payments', 'Selected partners get 20% off', 'Signed contracts are kept for 5 years']) assert.ok(!isStep(t), t);
+});

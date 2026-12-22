@@ -9,7 +9,7 @@ import { fetchJiraIssue } from '../jira.js';
 import { extractDecisions, checkableStatements } from '../engine/extract.js';
 import { findConflicts, openPairs, opinionCounts, LedgerIndex, bar } from '../engine/conflict.js';
 // Bump when indexing logic changes so every source is re-indexed once (hash changes).
-export const INDEX_VERSION = '19';
+export const INDEX_VERSION = '20';
 
 import {
   sha, reconcileContainerDecisions, candidateDecisions, replaceContainerFindings, getSource, putSource,
@@ -20,7 +20,7 @@ import { selectForCheck } from './select.js';
 export { selectForCheck };
 import { ensureVectors, semanticCandidates, similarStatements, invalidateDecisionVectors } from '../semantic/index.js';
 import { secondOpinions } from '../semantic/judge.js';
-import { getSettings, THRESHOLDS, OPINION_LEVELS, scopedScore, isExcluded } from '../settings.js';
+import { getSettings, THRESHOLDS, OPINION_LEVELS, scopedScore, isExcluded, readerMaySpeak } from '../settings.js';
 
 /** Turn fetched content into (decisions, statements) with per-comment attribution for Jira. */
 // Hard caps per page or issue: a handful of enormous documents must not dominate storage or indexing time.
@@ -79,11 +79,11 @@ export function applyPolicy(findings, newScope, settings) {
 /** Below the 0.55 line of "probably a real conflict": an opinion is always presented as "worth a quick look". */
 const OPINION_SCORE = 0.5;
 /** Ask the second reader about the pairs the rules left open. Without it, or when it fails, the rules carry on alone. */
-const askSecondReader = (statements, index, semantic, settings) => (settings.sensitivity === 'strict' || !semantic ? Promise.resolve(null)
+const askSecondReader = (statements, index, semantic, settings, { background }) => (!readerMaySpeak(settings, { background }) || !semantic ? Promise.resolve(null)
   : secondOpinions(openPairs(statements, index, { semantic })).catch((e) => { console.warn('second reader skipped', String(e?.message || e).slice(0, 120)); return null; }));
 
 /** Check statements against active decisions outside this container. */
-export async function checkStatements(statements, { excludeContainerKey = '', scopeKey = null } = {}) {
+export async function checkStatements(statements, { excludeContainerKey = '', scopeKey = null, background = false } = {}) {
   if (!statements.length) return [];
   const queryTerms = statements.flatMap((s) => LedgerIndex.docTerms(s));
   const candidates = await candidateDecisions(queryTerms, { excludeContainerKey });
@@ -99,7 +99,7 @@ export async function checkStatements(statements, { excludeContainerKey = '', sc
   for (const c of candidates) index.add(c.id, c);
   // Threshold 0 here: every relation is returned, then the admin policy decides what is flagged.
   const settings = await getSettings();
-  const opinions = await askSecondReader(statements, index, semantic, settings);
+  const opinions = await askSecondReader(statements, index, semantic, settings, { background });
   const raw = findConflicts(statements, index, { limit: 25, threshold: 0, semantic, opinions });
   const bySource = new Map(statements.map((s) => [s.statement, s.source]));
   return applyPolicy(raw.map((f) => ({ ...f, newSource: bySource.get(f.newStatement) })), scopeKey, settings);
@@ -127,7 +127,7 @@ export async function reverseCheck(newDecisions, { excludeContainerKey = '' } = 
     }
     const findings = [];
     const near = new Map(candidates.map((st) => [st.statement, sims.get(`${st.containerKey}|${st.statement}`)]).filter(([, sim]) => sim).map(([s, sim]) => [s, new Map([[d.id, sim]])]));
-    const opinions = await askSecondReader(candidates.filter((st) => near.has(st.statement)), index, near, settings);
+    const opinions = await askSecondReader(candidates.filter((st) => near.has(st.statement)), index, near, settings, { background: true });
     for (const st of candidates) {
       const sim = sims.get(`${st.containerKey}|${st.statement}`);
       const semantic = sim ? new Map([[st.statement, new Map([[d.id, sim]])]]) : null;
@@ -185,7 +185,7 @@ export async function indexContainer({ product, id, force = false }) {
   // Do not touch the findings table when there were no findings before and none now.
   const checkable = selectForCheck(statements);
   const findings = checkable.length
-    ? (await checkStatements(checkable, { excludeContainerKey: src.containerKey, scopeKey: src.scopeKey })).filter((f) => f.flagged)
+    ? (await checkStatements(checkable, { excludeContainerKey: src.containerKey, scopeKey: src.scopeKey, background: true })).filter((f) => f.flagged)
     : [];
   // Old findings must be re-judged even when this check found nothing. The page's own finding count does not include
   // findings that a NEW decision raised against it (reverse check), so look at what is actually stored.

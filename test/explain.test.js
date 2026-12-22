@@ -59,3 +59,11 @@ test('options are named the way people write them', async () => {
   assert.equal(spelled('friday', 'No production deploys on Fridays'), 'Friday');
   assert.equal(spelled('unknown', 'nothing here'), 'unknown');
 });
+
+test('a decision that was only related, or agrees, is not described as a conflict', () => {
+  const agrees = explainInWords({ relation: 'DUPLICATE', score: 0.41, reason: 'Restates the decision on PostgreSQL.', flagged: false }, { now: NOW });
+  assert.match(agrees, /^Agrees with an earlier decision/);
+  const related = explainInWords({ relation: 'RELATED', score: 0.22, reason: 'Covers the same topic.', flagged: false }, { now: NOW });
+  for (const t of [agrees, related]) assert.doesNotMatch(t, /different way|false alarm/);
+  assert.match(explainInWords({ relation: 'CONFLICT', score: 0.8, reason: 'x', flagged: true }, { now: NOW }), /different way/);
+});

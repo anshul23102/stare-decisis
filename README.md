@@ -59,7 +59,8 @@ guards for other plans, regions, audiences, exceptions and past events.
 |---|---|
 | Sentences that follow a changed decision, updated correctly | 15 of 17 on the first, blind run; 17 of 17 after two fixes |
 | Other sentences wrongly touched | **0 of 19**, both times |
-| Conflicts in everyday wording, hardest sealed exam, scored once | 12 of 26 found (4 with rules alone), 2 false alarms in 31 |
+| Conflicts in everyday wording, hardest sealed exam, scored once, when somebody asks | 12 of 26 found (4 with rules alone), 2 false alarms in 31 |
+| Background scan of our demo site, 642 pages and work items | the 5 planted conflicts, 0 false alarms (rules only) |
 | 15,154 sentences from 749 real design documents (Python PEPs) | **0** false warnings |
 | Lifecycle of 748 real proposals (accepted, rejected, superseded...) | **748** read correctly |
 | Checking a sentence against 20,000 decisions | about 2 ms |
@@ -82,7 +83,8 @@ Confluence and Jira events ─► queue ─► read the page or issue ─► ext
   share no words: "invoices will be stored in a document database" is checked against "PostgreSQL over MongoDB for billing". Then rules
   decide, with a reason you can read under **Why?**.
 - **A second reader for the rest.** We trained our own 23 MB model for one question: does this sentence contradict that decision? It reads only what
-  the rules left open. Its findings say "May contradict", never hold a ticket and never edit by themselves. See [training/](training/README.md).
+  the rules left open, and only when somebody asks (*Check a draft*, Rovo, MCP): scanning a whole site by itself, it raised too many false alarms.
+  Its findings say "May contradict", never hold a ticket and never edit by themselves. See [training/](training/README.md).
 - **Both directions.** New content is checked against old decisions, and a new decision against all existing content.
 - **It learns your site.** "Both, keep them" and "Not a conflict" are remembered. After 30 answers it sets its own warning threshold.
 - **Private.** Everyone sees only what they can open in Confluence and Jira. No data leaves Atlassian.
@@ -128,7 +130,7 @@ An admin first turns the tools on ([how](docs/JUDGES.md#use-it-from-claude-code-
 source ../env.sh          # Node 24 and the Forge CLI
 npm install
 npm run build             # required before every deploy: bundles the code, model and runtime into out/
-npm test                  # 210 tests
+npm test                  # 213 tests
 node eval/change.mjs      # the counterfactual test; other evaluations are listed in eval/RESULTS.md
 forge lint && forge deploy -e development
 ```

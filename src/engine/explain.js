@@ -65,6 +65,11 @@ export function explainFinding(f, { now = Date.now() } = {}) {
 
 /** One paragraph for chat surfaces (Rovo, MCP). */
 export function explainInWords(f, opts) {
+  // Decisions on the same topic that were looked at and not warned about must not read like a conflict.
+  if (f.flagged === false) {
+    if (f.suspicion) return `Not certain enough to warn about. ${f.reason} Read both sides.`;
+    return `${f.relation === 'DUPLICATE' ? 'Agrees with an earlier decision.' : 'Same topic as an earlier decision, no conflict found.'}${f.reason ? ` ${f.reason}` : ''}`;
+  }
   const e = explainFinding(f, opts);
   return `${e.confidence.label}. ${e.headline} ${e.points.join(' ')} Next: ${e.nextSteps[0]}`;
 }

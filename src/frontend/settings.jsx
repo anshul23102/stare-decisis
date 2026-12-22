@@ -7,8 +7,8 @@ import { call } from './api.js';
 
 const SENSITIVITY = [
   { label: 'Strict: only what a fixed rule can prove (fewest warnings)', value: 'strict' },
-  { label: 'Balanced: rules, plus the second reader when it is very sure (recommended)', value: 'balanced' },
-  { label: 'Broad: also weaker matches and less certain opinions (more warnings)', value: 'broad' },
+  { label: 'Balanced: rules watch the site, the second reader helps when you ask (recommended)', value: 'balanced' },
+  { label: 'Broad: the second reader also watches the site (many more warnings, most of them wrong)', value: 'broad' },
 ];
 const CROSS_SCOPE = [
   { label: 'Down-weight decisions from other spaces (recommended)', value: 'down-weight' },
@@ -49,7 +49,7 @@ function Settings() {
         <Label labelFor="sensitivity">Sensitivity</Label>
         <Select inputId="sensitivity" options={SENSITIVITY} value={pick(SENSITIVITY, state.sensitivity)}
           onChange={(o) => setState((s) => ({ ...s, sensitivity: o.value }))} />
-        <Text size="small">The second reader is a small language model trained for this app that runs inside it. Its findings say “May contradict a decision”. They never block a work item.</Text>
+        <Text size="small">The second reader is a small language model trained for this app that runs inside it. Its findings say “May contradict a decision”. They never block a work item. On Balanced it speaks only when somebody checks a draft or asks an agent.</Text>
       </Stack>
 
       <Stack space="space.100">

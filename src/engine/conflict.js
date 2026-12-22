@@ -405,6 +405,10 @@ const OPEN_PER_STATEMENT = 3, OPEN_MAX = 200;
 export const opinionCounts = (f, min = OPINION_MIN) => !f.settled && !f.hedged
   && ((f.opinion ?? 0) >= min || (!!f.toReader && FLAG_RELATIONS.has(f.relation) && (f.opinion ?? 0) >= 0.5)); // a rule fired and the model leans the same way
 
+/** "Log in to your account", "Confirm the details and select Accept": a step in a guide, not a statement that could contradict a decision. */
+const STEP = /^\s*(?:now\s+|then\s+|next,?\s+)?(?:log|sign)\s+(?:in|into|up|out)\b|^\s*(?:please\s+)?(?:click|tap|select|choose|enter|confirm|provide|open|press|type|scroll|download|copy|paste|visit|navigate|go\s+to|fill\s+(?:in|out))\b|^\s*(?:at|in|on)\s+the\s+[\w\s]{1,30}\b(?:step|screen|page|tab)\b|:\s*$/i;
+export const isStep = (text) => STEP.test(String(text || ''));
+
 /**
  * Pairs worth a second look: on the same topic by meaning, not flagged by a rule and not cleared by one.
  * @returns {{decision:string, statement:string, decisionId:string, sim:number}[]}
@@ -412,7 +416,7 @@ export const opinionCounts = (f, min = OPINION_MIN) => !f.settled && !f.hedged
 export function openPairs(newDecisions, index, { threshold = 0.45, semantic = null } = {}) {
   const out = [];
   for (const nu of newDecisions) {
-    if (nu.hedged) continue;
+    if (nu.hedged || isStep(nu.statement)) continue;
     out.push(...judgeAll([nu], index, { threshold, semantic, all: true }).filter((f) => !f.flagged && !f.settled && (f.similarity || 0) >= SEMANTIC_MIN_SIM)
       .sort((a, b) => b.similarity - a.similarity).slice(0, OPEN_PER_STATEMENT)
       .map((f) => ({ decision: f.existingStatement, statement: f.newStatement, decisionId: f.decisionId, sim: f.similarity })));
